@@ -1,0 +1,73 @@
+import type { CellKind, GameMap, Point } from "../sim/types";
+
+const LEGEND: Record<string, CellKind> = {
+  ".": "build",
+  "^": "raised",
+  "#": "rock",
+  "=": "path",
+  N: "path",
+  C: "path",
+  o: "deposit",
+  x: "deposit",
+};
+
+/** Reads a map sketch. The path is derived from it and must be one line without gaps, branches or touching bends. */
+export function parseMap(id: string, name: string, sketch: string): GameMap {
+  const rows = sketch.trim().split("\n").map((r) => r.trim());
+  const height = rows.length;
+  const width = rows[0].length;
+  const fail = (text: string): never => {
+    throw new Error(`Map ${id}: ${text}`);
+  };
+  const cells: CellKind[] = [];
+  const deposits: GameMap["deposits"] = [];
+  let nest: Point | undefined;
+  let core: Point | undefined;
+  rows.forEach((row, y) => {
+    if (row.length !== width) fail(`row ${y} has ${row.length} cells, expected ${width}`);
+    [...row].forEach((c, x) => {
+      cells.push(LEGEND[c] ?? fail(`unknown "${c}" at ${x},${y}`));
+      if (c === "N") nest = nest ? fail("two nests") : { x, y };
+      if (c === "C") core = core ? fail("two cores") : { x, y };
+      if (c === "o" || c === "x") deposits.push({ x, y, kind: c === "x" ? "xenite" : "ore" });
+    });
+  });
+  if (!nest || !core) return fail("needs one nest N and one core C");
+  const isPath = (x: number, y: number) => x >= 0 && y >= 0 && x < width && y < height && cells[y * width + x] === "path";
+  const path: Point[] = [nest];
+  let from: Point | undefined;
+  let at = nest;
+  while (at.x !== core.x || at.y !== core.y) {
+    const next = [[1, 0], [0, 1], [-1, 0], [0, -1]]
+      .map(([dx, dy]) => ({ x: at.x + dx, y: at.y + dy }))
+      .filter((p) => isPath(p.x, p.y) && !(from && p.x === from.x && p.y === from.y));
+    if (next.length !== 1) fail(`${next.length ? "branch" : "dead end"} at ${at.x},${at.y}`);
+    from = at;
+    at = next[0];
+    path.push(at);
+    if (path.length > cells.length) fail("the path loops");
+  }
+  const loose = cells.filter((c) => c === "path").length - path.length;
+  if (loose) fail(`${loose} path cells are not connected`);
+  return { id, name, width, height, cells, path, deposits };
+}
+
+export const LANDFALL = parseMap(
+  "landfall",
+  "Landfall",
+  `
+  ##...o....##....^.##
+  N=====....#.........
+  .....=..^......o..#.
+  .#.^.=...=====....##
+  .o...=...=...=...^..
+  ..====.o.=.^.=...C..
+  ..=..#...=...=...=..
+  o.=.^....=.x.=.^.=..
+  ..=...^..=...=...=.o
+  ..========.#.=...=..
+  #............=====..
+  ##..o...^.....^....#
+  ###.....##..o.....##
+  `,
+);

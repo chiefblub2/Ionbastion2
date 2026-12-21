@@ -1,0 +1,195 @@
+import { ALIENS } from "../content/aliens";
+import { DRILL, SELL_SHARE, WAVE_BONUS, depositSize } from "../content/economy";
+import { TOWERS } from "../content/towers";
+import { attack, moveAliens, moveShells } from "./combat";
+import { fnv, stable } from "./hash";
+import { depositAt, drillMaxHp, drillPrice, mine, repairPrice } from "./mining";
+import { pathDistance } from "./path";
+import type { Command, GameEvent, Mission, Refusal, Result, SpawnGroup, State } from "./types";
+
+export const STEP = 1 / 30;
+
+const no = (reason: Refusal): Result => ({ ok: false, reason });
+
+export const waveBonus = (wave: number) => WAVE_BONUS.base + WAVE_BONUS.perWave * wave;
+export const sellValue = (spent: number) => Math.floor(spent * SELL_SHARE);
+
+export function initialState(mission: Mission): State {
+  return {
+    status: "ready",
+    tick: 0,
+    wave: 0,
+    waveTime: 0,
+    ore: mission.ore,
+    xenite: 0,
+    core: mission.core,
+    kills: 0,
+    mined: 0,
+    towers: [],
+    drills: [],
+    deposits: mission.map.deposits.map((d) => {
+      const total = depositSize(d.kind, pathDistance(mission.map, d));
+      return { ...d, left: total, total };
+    }),
+    aliens: [],
+    shells: [],
+    spawns: [],
+    nextId: 1,
+  };
+}
+
+const schedule = (groups: SpawnGroup[]) =>
+  groups
+    .flatMap((g, order) => Array.from({ length: g.count }, (_, i) => ({ alien: g.alien, at: g.delay + i * g.interval, order })))
+    .sort((a, b) => a.at - b.at || a.order - b.order)
+    .map(({ alien, at }) => ({ alien, at }));
+
+export class Game {
+  readonly state: State;
+  events: GameEvent[] = [];
+
+  constructor(readonly mission: Mission) {
+    this.state = initialState(mission);
+  }
+
+  emit(event: GameEvent) {
+    this.events.push(event);
+  }
+
+  drain() {
+    const events = this.events;
+    this.events = [];
+    return events;
+  }
+
+  hash() {
+    return fnv(stable(this.state));
+  }
+
+  /** Why a tower cannot stand on a cell, or `undefined` when it can. */
+  blocked(x: number, y: number): Refusal | undefined {
+    const { map } = this.mission;
+    if (x < 0 || y < 0 || x >= map.width || y >= map.height) return "off-board";
+    const cell = map.cells[y * map.width + x];
+    if (cell !== "build" && cell !== "raised") return "blocked";
+    if (this.state.towers.some((t) => t.x === x && t.y === y)) return "occupied";
+  }
+
+  /** Why a drill cannot stand on a cell, or `undefined` when it can. */
+  drillBlocked(x: number, y: number): Refusal | undefined {
+    const deposit = depositAt(this.state, x, y);
+    if (!deposit) return "no-deposit";
+    if (!deposit.left) return "exhausted";
+    if (this.state.drills.some((d) => d.x === x && d.y === y)) return "occupied";
+  }
+
+  private pay(cost: number) {
+    if (this.state.ore < cost) return false;
+    this.state.ore -= cost;
+    return true;
+  }
+
+  command(c: Command): Result {
+    const s = this.state;
+    if (s.status === "won" || s.status === "lost") return no("over");
+    switch (c.type) {
+      case "wave": {
+        if (s.status === "wave") return no("wave-running");
+        s.spawns = schedule(this.mission.waves[s.wave]);
+        s.wave++;
+        s.waveTime = 0;
+        s.status = "wave";
+        this.emit({ type: "wave", wave: s.wave });
+        return { ok: true };
+      }
+      case "build": {
+        const reason = this.blocked(c.x, c.y);
+        if (reason) return no(reason);
+        const { cost } = TOWERS[c.tower].levels[0];
+        if (!this.pay(cost)) return no("no-ore");
+        const id = s.nextId++;
+        s.towers.push({ id, kind: c.tower, x: c.x, y: c.y, level: 1, cooldown: 0, spent: cost, priority: "first", damageDealt: 0, kills: 0 });
+        this.emit({ type: "build", at: { x: c.x, y: c.y } });
+        return { ok: true, id };
+      }
+      case "drill": {
+        const reason = this.drillBlocked(c.x, c.y);
+        if (reason) return no(reason);
+        const cost = drillPrice(s);
+        if (!this.pay(cost)) return no("no-ore");
+        const id = s.nextId++;
+        s.drills.push({ id, x: c.x, y: c.y, level: 1, hp: DRILL[0].hp, spent: cost, progress: 0 });
+        this.emit({ type: "build", at: { x: c.x, y: c.y } });
+        return { ok: true, id };
+      }
+      case "upgrade": {
+        const tower = s.towers.find((t) => t.id === c.id);
+        const drill = s.drills.find((d) => d.id === c.id);
+        const unit = tower ?? drill;
+        if (!unit) return no("missing");
+        const next = (tower ? TOWERS[tower.kind].levels : DRILL)[unit.level];
+        if (!next) return no("max-level");
+        if (!this.pay(next.cost)) return no("no-ore");
+        if (drill) drill.hp += DRILL[drill.level].hp - drillMaxHp(drill);
+        unit.level++;
+        unit.spent += next.cost;
+        this.emit({ type: "upgrade", at: { x: unit.x, y: unit.y } });
+        return { ok: true };
+      }
+      case "sell": {
+        const unit = [...s.towers, ...s.drills].find((u) => u.id === c.id);
+        if (!unit) return no("missing");
+        s.ore += sellValue(unit.spent);
+        s.towers = s.towers.filter((t) => t !== unit);
+        s.drills = s.drills.filter((d) => d !== unit);
+        this.emit({ type: "sell", at: { x: unit.x, y: unit.y } });
+        return { ok: true };
+      }
+      case "repair": {
+        const drill = s.drills.find((d) => d.id === c.id);
+        if (!drill) return no("missing");
+        if (drill.hp >= drillMaxHp(drill)) return no("intact");
+        if (!this.pay(repairPrice(drill))) return no("no-ore");
+        drill.hp = drillMaxHp(drill);
+        this.emit({ type: "repair", at: { x: drill.x, y: drill.y } });
+        return { ok: true };
+      }
+      case "priority": {
+        const tower = s.towers.find((t) => t.id === c.id);
+        if (!tower) return no("missing");
+        tower.priority = c.priority;
+        return { ok: true };
+      }
+    }
+  }
+
+  /** One fixed step. The clock stands still between waves. */
+  tick() {
+    const s = this.state;
+    if (s.status !== "wave") return;
+    s.tick++;
+    s.waveTime += STEP;
+    while (s.spawns.length && s.spawns[0].at <= s.waveTime) {
+      const { alien: kind } = s.spawns.shift()!;
+      const hp = Math.round(ALIENS[kind].hp * (1 + this.mission.hpGrowth * (s.wave - 1)));
+      s.aliens.push({ id: s.nextId++, kind, hp, maxHp: hp, distance: 0, pace: 1, biteCooldown: 0 });
+    }
+    moveAliens(this, STEP);
+    moveShells(this, STEP);
+    attack(this, STEP);
+    mine(this, STEP);
+    s.aliens = s.aliens.filter((a) => a.hp > 0);
+    if (s.core <= 0) return this.end(false);
+    if (s.spawns.length || s.aliens.length) return;
+    s.shells = [];
+    s.ore += waveBonus(s.wave);
+    this.emit({ type: "wave-clear", wave: s.wave });
+    if (s.wave >= this.mission.waves.length) this.end(true);
+    else s.status = "ready";
+  }
+
+  private end(won: boolean) {
+    this.state.status = won ? "won" : "lost";
+    this.emit({ type: "end", won });
+  }
+}
