@@ -16,11 +16,11 @@ const result = await page.evaluate(() => {
   const { game, view } = (window as never as Hook).__xeno;
   const s = game.state;
   s.ore = 1e6;
-  for (let y = 0; y < 13; y++) for (let x = 0; x < 20 && s.towers.length < 40; x++) game.command({ type: "build", tower: (x + y) % 3 ? "railgun" : "mortar", x, y });
+  for (let y = 0; y < 13; y++) for (let x = 0; x < 20 && s.towers.length < 40; x++) game.command({ type: "build", tower: (["railgun", "mortar", "arc", "acid", "flak", "cryo"] as const)[(x + y) % 6], x, y });
   s.wave = 7;
   game.command({ type: "wave" });
   s.spawns = [];
-  for (let i = 0; i < 200; i++) s.aliens.push({ id: s.nextId++, kind: i % 4 ? "skitter" : "gnawer", hp: 1e6, maxHp: 2e6, distance: (i / 200) * 46, pace: 1, biteCooldown: 0 });
+  for (let i = 0; i < 200; i++) s.aliens.push({ id: s.nextId++, kind: (["skitter", "mite", "gnawer", "drifter", "mite", "broodsac", "skitter", "bulwark"] as const)[i % 8], hp: 1e6, maxHp: 2e6, distance: (i / 200) * 46, pace: 1, act: 0 });
   const { renderer } = view.stage;
   renderer.info.autoReset = false;
   let sim = 0;

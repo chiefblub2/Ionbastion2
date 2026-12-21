@@ -1,4 +1,5 @@
-import { TOWERS } from "../src/content/towers";
+import { ALIENS } from "../src/content/aliens";
+import { TOWERS, TOWER_KINDS } from "../src/content/towers";
 import { RAISED_RANGE } from "../src/content/economy";
 import { Game } from "../src/sim/game";
 import { drillPrice } from "../src/sim/mining";
@@ -8,8 +9,26 @@ import type { Mission, Status, TowerKind } from "../src/sim/types";
 export interface Plan {
   /** Drills wanted before the given wave (index 0: before the first). */
   drills: number[];
-  /** Towers built in rotation. */
-  towers: TowerKind[];
+  /** Towers built in rotation, or `"smart"`: whatever the next two waves call for. */
+  towers: TowerKind[] | "smart";
+}
+
+/** How much of the spending each tower deserves against the next two waves. */
+function demand(mission: Mission, wave: number): Record<TowerKind, number> {
+  let all = 0;
+  let air = 0;
+  let armored = 0;
+  let crowd = 0;
+  for (const g of [...(mission.waves[wave] ?? []), ...(mission.waves[wave + 1] ?? [])]) {
+    const def = ALIENS[g.alien];
+    const hp = g.count * def.hp;
+    all += hp;
+    if (def.layer === "air") air += hp;
+    if (def.armor || def.phases) armored += hp;
+    if (def.hp < 60 || def.split) crowd += hp;
+  }
+  const ground = 1 - air / all;
+  return { railgun: 1, arc: 0.4 + crowd / all, flak: (air / all) * 2.5, acid: ground * 0.5 + (armored / all) * 1.5, mortar: ground * (0.5 + crowd / all / 2), cryo: 0.35 };
 }
 
 /** Plays a mission between waves only: drills first up to the plan, then the best free cell or the cheapest upgrade. */
@@ -22,7 +41,7 @@ export function play(mission: Mission, plan: Plan) {
   };
   const cells = map.cells.map((_, i) => ({ x: i % map.width, y: Math.floor(i / map.width) }));
   const best = Object.fromEntries(
-    plan.towers.map((kind) => [
+    TOWER_KINDS.map((kind) => [
       kind,
       cells.filter((c) => !game.blocked(c.x, c.y)).map((c) => ({ ...c, v: cover(kind, c.x, c.y) })).sort((a, b) => b.v - a.v || a.x - b.x || a.y - b.y),
     ]),
@@ -40,9 +59,16 @@ export function play(mission: Mission, plan: Plan) {
     }
     for (let done = false; !done; ) {
       done = true;
-      const kind = plan.towers[s.towers.length % plan.towers.length];
+      let kind: TowerKind | undefined;
+      let spare = s.towers;
+      if (plan.towers === "smart") {
+        const want = demand(mission, s.wave);
+        const spent = (k: TowerKind) => s.towers.filter((t) => t.kind === k).reduce((sum, t) => sum + t.spent, 0);
+        kind = TOWER_KINDS.filter((k) => want[k] > 0).sort((a, b) => (spent(a) + 40) / want[a] - (spent(b) + 40) / want[b])[0];
+        spare = s.towers.filter((t) => t.kind === kind);
+      } else kind = plan.towers[s.towers.length % plan.towers.length];
       if (!kind) break;
-      const upgrade = s.towers
+      const upgrade = spare
         .filter((t) => TOWERS[t.kind].levels[t.level])
         .sort((a, b) => TOWERS[a.kind].levels[a.level].cost - TOWERS[b.kind].levels[b.level].cost)[0];
       if (upgrade && s.towers.length >= 3 + s.wave && game.command({ type: "upgrade", id: upgrade.id }).ok) done = false;

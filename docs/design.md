@@ -39,7 +39,7 @@ Not in the slice: acts II and III, multiplayer, editor, campaign, phone layout, 
 - [x] 1 Scaffold
 - [x] 2 Simulation: path, waves, drills with ore and Xenite, Railgun, Mortar, Skitter, Gnawer
 - [x] 3 Look, on the first map (checkpoint: review before the remaining models are built)
-- [ ] 4 Content
+- [x] 4 Content: six towers, eight aliens and the mites they carry, the Hive Matriarch, four maps. Building only Railguns still wins as often as a mixed defense; mutations are meant to end that
 - [ ] 5 Xeno systems
 - [ ] 6 Run
 - [ ] 7 Polish

@@ -37,7 +37,7 @@ assert.equal((await state()).towers.length, 1);
 assert.match(await page.locator(".toast").innerText(), /can't build/);
 step("the path refuses a tower and says why");
 await page.keyboard.press("Escape");
-await page.keyboard.press("3");
+await page.keyboard.press("7");
 await click(7, 5);
 assert.equal((await state()).drills.length, 1);
 step("drill on a deposit");

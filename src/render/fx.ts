@@ -213,6 +213,73 @@ export class Effects {
     }
   }
 
+  /** Lightning through all points. */
+  arc(points: Vector3[], color: number) {
+    this.flash(points[0], color, 9);
+    for (let i = 1; i < points.length; i++) {
+      let from = points[i - 1];
+      const to = points[i];
+      const steps = 5;
+      for (let k = 1; k <= steps; k++) {
+        const next = from === to ? to : points[i - 1].clone().lerp(to, k / steps);
+        if (k < steps) next.add(new Vector3(this.random() - 0.5, this.random() - 0.5, this.random() - 0.5).multiplyScalar(0.26));
+        this.beam(from, next, color, 0.16 / Math.sqrt(i));
+        from = next;
+      }
+      this.burst(4, to, color, 2, { size: 0.05, life: 0.3 });
+    }
+  }
+
+  spray(from: Vector3, to: Vector3, radius: number, color: number) {
+    const c = new Color(color).multiplyScalar(0.8);
+    for (let i = 0; i < 14; i++) {
+      const goal = to.clone().add(new Vector3((this.random() - 0.5) * radius, 0, (this.random() - 0.5) * radius));
+      const t = 0.32 + this.random() * 0.12;
+      // The shader's drag shortens the way: divide by it, then add what gravity takes.
+      const v = goal.sub(from).divideScalar((1 - Math.exp(-t * 2.2)) / 2.2);
+      v.y += (4 * t * t) / 2 / ((1 - Math.exp(-t * 2.2)) / 2.2);
+      this.light.spawn({ at: from.clone(), velocity: v, color: c, life: t, size: 0.11 + this.random() * 0.08, grow: 1.5, gravity: 4 });
+    }
+    this.burst(6, to, 0x5d7a22, 0.7, { smoke: true, size: 0.16, grow: 2.2, life: 0.9, alpha: 0.3 });
+    this.stain(to, radius * 2, 0x4c6a08, 0.5);
+  }
+
+  flak(from: Vector3, to: Vector3, radius: number, color: number) {
+    this.flash(from, color, 5);
+    this.beam(from, to, color, 0.06);
+    this.light.spawn({ at: to.clone(), velocity: new Vector3(), color: new Color(color).multiplyScalar(1.4), life: 0.12, size: radius * 1.1, grow: 1.3 });
+    this.burst(9, to, color, 3.2 * radius, { size: 0.05, life: 0.35, gravity: 3 });
+    this.burst(4, to, 0x4a4643, 0.5, { smoke: true, size: 0.28, grow: 2, life: 0.9, alpha: 0.4 });
+  }
+
+  frost(at: Vector3, radius: number, color: number) {
+    this.shock(at, radius, color);
+    for (let i = 0; i < 16; i++) {
+      const a = this.random() * 6.283;
+      const r = Math.sqrt(this.random()) * radius;
+      this.light.spawn({ at: at.clone().add(new Vector3(Math.cos(a) * r, 0.1 + this.random() * 0.3, Math.sin(a) * r)), velocity: new Vector3(0, 0.25, 0), color: new Color(color), life: 0.9, size: 0.035, alpha: 0.8 });
+    }
+  }
+
+  heal(from: Vector3, to: Vector3, color: number) {
+    this.beam(from, to, color, 0.05);
+    this.burst(4, to, color, 0.7, { size: 0.06, life: 0.7, up: 1.6 });
+  }
+
+  screech(at: Vector3, radius: number) {
+    for (const k of [1, 0.7, 0.4]) this.shock(at, radius * k, 0xff4fb0);
+    this.burst(30, at, 0xff4fb0, radius * 2, { size: 0.08, life: 0.7 });
+  }
+
+  /** A silenced tower sparks. */
+  spark(at: Vector3) {
+    this.burst(2, at, 0xff6fc0, 1.4, { size: 0.045, life: 0.3, gravity: 4 });
+  }
+
+  dirt(at: Vector3) {
+    this.burst(2, at, 0x4a3038, 0.9, { smoke: true, size: 0.15, grow: 1.9, life: 0.6, alpha: 0.6 });
+  }
+
   launch(at: Vector3) {
     this.flash(at, 0xff9a4a, 9);
     this.light.spawn({ at: at.clone(), velocity: new Vector3(0, 0.5, 0), color: new Color(0xffb066).multiplyScalar(1.5), life: 0.13, size: 0.6, grow: 0.5 });

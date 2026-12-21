@@ -1,7 +1,7 @@
-import { ALIENS } from "../content/aliens";
 import { DRILL, SELL_SHARE, WAVE_BONUS, depositSize } from "../content/economy";
 import { TOWERS } from "../content/towers";
-import { attack, moveAliens, moveShells } from "./combat";
+import { moveAliens, spawn } from "./aliens";
+import { attack, moveShells, tickAcid } from "./combat";
 import { fnv, stable } from "./hash";
 import { depositAt, drillMaxHp, drillPrice, mine, repairPrice } from "./mining";
 import { pathDistance } from "./path";
@@ -25,6 +25,7 @@ export function initialState(mission: Mission): State {
     core: mission.core,
     kills: 0,
     mined: 0,
+    dealt: { kinetic: 0, thermal: 0, shock: 0, acid: 0 },
     towers: [],
     drills: [],
     deposits: mission.map.deposits.map((d) => {
@@ -170,11 +171,10 @@ export class Game {
     s.tick++;
     s.waveTime += STEP;
     while (s.spawns.length && s.spawns[0].at <= s.waveTime) {
-      const { alien: kind } = s.spawns.shift()!;
-      const hp = Math.round(ALIENS[kind].hp * (1 + this.mission.hpGrowth * (s.wave - 1)));
-      s.aliens.push({ id: s.nextId++, kind, hp, maxHp: hp, distance: 0, pace: 1, biteCooldown: 0 });
+      spawn(this, s.spawns.shift()!.alien);
     }
     moveAliens(this, STEP);
+    tickAcid(this, STEP);
     moveShells(this, STEP);
     attack(this, STEP);
     mine(this, STEP);
@@ -182,6 +182,7 @@ export class Game {
     if (s.core <= 0) return this.end(false);
     if (s.spawns.length || s.aliens.length) return;
     s.shells = [];
+    for (const t of s.towers) delete t.stunned;
     s.ore += waveBonus(s.wave);
     this.emit({ type: "wave-clear", wave: s.wave });
     if (s.wave >= this.mission.waves.length) this.end(true);

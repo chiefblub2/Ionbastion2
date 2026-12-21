@@ -174,7 +174,7 @@ const MOVE: Record<Motion, { head: string; body: string }> = {
   none: { head: "", body: "" },
   // `anim`: stride phase, stride strength, bite strength, death progress.
   limb: {
-    head: "attribute vec4 limb; attribute vec4 anim; attribute float flash; varying float vFlash; varying float vDeath;",
+    head: "attribute vec4 limb; attribute vec4 anim; attribute vec3 flash; varying vec3 vFlash; varying float vDeath;",
     body: /* glsl */ `
       vFlash = flash; vDeath = anim.w;
       float stride = anim.x + limb.x;
@@ -213,7 +213,7 @@ function patch(material: Material, motion: Motion, shaded: boolean) {
     shader.fragmentShader = shader.fragmentShader
       .replace(
         "#include <common>",
-        `#include <common>\nvarying vec3 vSurf; varying vec3 vObj;\n${limbs ? "varying float vFlash; varying float vDeath;" : ""}\n${NOISE}`,
+        `#include <common>\nvarying vec3 vSurf; varying vec3 vObj;\n${limbs ? "varying vec3 vFlash; varying float vDeath;" : ""}\n${NOISE}`,
       )
       // Grime and wear: large stains darken, fine grain breaks up the highlight.
       .replace(
@@ -222,7 +222,7 @@ function patch(material: Material, motion: Motion, shaded: boolean) {
         float stain = vnoise(vObj * 7.) * .6 + vnoise(vObj * 19.) * .4;
         float grain = vnoise(vObj * 60.);
         diffuseColor.rgb *= mix(1., .55 + .7 * stain, step(vSurf.z, .01));
-        ${limbs ? "float gone = vDeath * 1.15 - stain; if (vDeath > .0 && gone > 0.) discard;" : ""}`,
+        ${limbs ? "diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.55, .8, .95) * (.5 + stain), vFlash.y * .42); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.35, .55, .05), vFlash.z * smoothstep(.5, .68, stain) * .6); float gone = vDeath * 1.15 - stain; if (vDeath > .0 && gone > 0.) discard;" : ""}`,
       )
       .replace("#include <roughnessmap_fragment>", "float roughnessFactor = clamp(vSurf.y + (stain - .5) * .3 + (grain - .5) * .16, .06, 1.);")
       .replace("#include <metalnessmap_fragment>", "float metalnessFactor = vSurf.x;")
@@ -230,7 +230,7 @@ function patch(material: Material, motion: Motion, shaded: boolean) {
         "#include <emissivemap_fragment>",
         /* glsl */ `#include <emissivemap_fragment>
         totalEmissiveRadiance += vColor.rgb * vSurf.z;
-        ${limbs ? "totalEmissiveRadiance += vec3(1., .75, .6) * vFlash * .3; if (vDeath > 0.) totalEmissiveRadiance += vec3(1., .3, .75) * smoothstep(-.14, 0., gone) * 3.;" : ""}`,
+        ${limbs ? "totalEmissiveRadiance += vec3(1., .75, .6) * vFlash.x * .3 + vec3(.05, .14, .2) * vFlash.y + vec3(.12, .26, .01) * vFlash.z * smoothstep(.6, .75, stain); if (vDeath > 0.) totalEmissiveRadiance += vec3(1., .3, .75) * smoothstep(-.14, 0., gone) * 3.;" : ""}`,
       );
   };
   material.customProgramCacheKey = () => `${motion}-${shaded}`;

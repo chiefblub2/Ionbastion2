@@ -2,8 +2,8 @@ export type DamageType = "kinetic" | "thermal" | "shock" | "acid";
 export type Layer = "ground" | "air";
 export type Priority = "first" | "last" | "strong" | "close";
 export type OreKind = "ore" | "xenite";
-export type TowerKind = "railgun" | "mortar";
-export type AlienKind = "skitter" | "gnawer";
+export type TowerKind = "railgun" | "mortar" | "arc" | "acid" | "flak" | "cryo";
+export type AlienKind = "skitter" | "mite" | "gnawer" | "bulwark" | "drifter" | "broodsac" | "mender" | "burrower" | "matriarch";
 
 export interface Point {
   x: number;
@@ -27,7 +27,15 @@ export interface GameMap {
 /** How a tower hits. A new way to hit is a new member here plus a case in `combat.ts`. */
 export type Attack =
   | { kind: "rail"; pierce: number }
-  | { kind: "shell"; radius: number; speed: number; minRange: number };
+  | { kind: "shell"; radius: number; speed: number; minRange: number }
+  /** Jumps to `jumps` more aliens within `reach`, each hit `falloff` times the last. */
+  | { kind: "chain"; jumps: number; reach: number; falloff: number }
+  /** Covers aliens around the target in acid: damage over time, and their armor counts half. */
+  | { kind: "spray"; radius: number; dps: number; duration: number }
+  /** Bursts among flyers around the target. */
+  | { kind: "burst"; radius: number }
+  /** Slows everything in range to `factor` of its speed. */
+  | { kind: "frost"; factor: number; duration: number };
 
 export interface TowerLevel {
   /** Price of this level (level 1: the build price). */
@@ -42,7 +50,8 @@ export interface TowerLevel {
 export interface TowerDef {
   name: string;
   role: string;
-  type: DamageType;
+  /** Absent for towers that only control. */
+  type?: DamageType;
   targets: Layer[];
   levels: TowerLevel[];
 }
@@ -61,6 +70,25 @@ export interface AlienDef {
   size: number;
   /** Bites drills within `reach` while walking on, slowed to `slow` of its speed. */
   bite?: { damage: number; interval: number; reach: number; slow: number };
+  /** Taken off every direct hit, down to a quarter of it. Damage over time ignores it. */
+  armor?: number;
+  /** What it bursts into. */
+  split?: { alien: AlienKind; count: number };
+  /** Heals others within `radius` by a share of their full health every `interval` seconds. */
+  heal?: { share: number; radius: number; interval: number };
+  /** Of every `period` cells it walks the last `below` underground, out of reach. */
+  burrow?: { period: number; below: number };
+  /** Boss phases, from full health down; the last one whose `below` share is reached counts. */
+  phases?: BossPhase[];
+}
+
+export interface BossPhase {
+  below: number;
+  speed: number;
+  armor: number;
+  brood: { alien: AlienKind; count: number; every: number };
+  /** Silences towers within `radius` for `time` seconds. */
+  screech?: { radius: number; time: number; every: number };
 }
 
 export interface SpawnGroup {
@@ -95,6 +123,8 @@ export interface Tower {
   aim?: Point;
   damageDealt: number;
   kills: number;
+  /** Seconds it stays silenced; absent when it is not. */
+  stunned?: number;
 }
 
 export interface Drill {
@@ -125,7 +155,12 @@ export interface Alien {
   distance: number;
   /** Speed factor of the last tick, for prediction and animation. */
   pace: number;
-  biteCooldown: number;
+  /** Seconds until it acts again: bites, heals or lays brood. */
+  act: number;
+  /** Seconds until a boss screeches. */
+  screech?: number;
+  slow?: { factor: number; left: number };
+  acid?: { dps: number; left: number; source: number };
 }
 
 export interface Shell {
@@ -159,6 +194,8 @@ export interface State {
   core: number;
   kills: number;
   mined: number;
+  /** Damage dealt this mission by type; the swarm adapts to the highest. */
+  dealt: Record<DamageType, number>;
   towers: Tower[];
   drills: Drill[];
   deposits: Deposit[];
@@ -173,6 +210,14 @@ export type GameEvent =
   | { type: "rail"; tower: number; from: Point; to: Point; hits: number[] }
   | { type: "launch"; tower: number; to: Point }
   | { type: "blast"; at: Point; radius: number }
+  | { type: "arc"; tower: number; hits: number[] }
+  | { type: "spray"; tower: number; to: Point; radius: number; alien: number }
+  | { type: "burst"; tower: number; to: Point; radius: number; alien: number }
+  | { type: "frost"; tower: number; radius: number }
+  | { type: "heal"; alien: number; targets: number[] }
+  | { type: "brood"; at: Point; alien: number }
+  | { type: "phase"; alien: number; phase: number }
+  | { type: "screech"; alien: number; at: Point; radius: number }
   | { type: "hit"; alien: number; at: Point; amount: number; damage: DamageType }
   | { type: "death"; alien: number; kind: AlienKind; at: Point; damage: DamageType; bounty: number }
   | { type: "leak"; at: Point; amount: number }

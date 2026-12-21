@@ -1,10 +1,12 @@
 import { Mesh, MeshLambertMaterial, Plane, Raycaster, Vector2, Vector3 } from "three";
 import { ALIENS } from "../content/aliens";
+import { TOWERS } from "../content/towers";
+import { isBelow } from "../sim/aliens";
 import { towerStats } from "../sim/combat";
 import { STEP, type Game } from "../sim/game";
 import { drillMaxHp } from "../sim/mining";
 import type { Alien, AlienKind, Drill, GameEvent, GameMap, Point, Tower, TowerKind } from "../sim/types";
-import { type Pose, Swarm } from "./aliens";
+import { FLIGHT, type Pose, STRIDE, Swarm } from "./aliens";
 import { BoardCamera } from "./camera";
 import { Effects } from "./fx";
 import { type Model, createModel } from "./models";
@@ -169,8 +171,7 @@ export class BoardView {
         case "rail": {
           const u = this.units.get(e.tower);
           if (!u) break;
-          const target = this.poses.get(e.hits.at(-1)!);
-          const to = target ? new Vector3(target.x, low + 0.22, target.z) : this.toWorld(e.to, low + 0.22);
+          const to = this.body(e.hits.at(-1)!) ?? this.toWorld(e.to, low + 0.22);
           const root = u.model.root.position;
           u.yaw = turnTo(u.yaw, -Math.atan2(to.z - root.z, to.x - root.x));
           u.model.head.rotation.y = u.yaw;
@@ -189,6 +190,50 @@ export class BoardView {
           u.kick = 1;
           break;
         }
+        case "arc": {
+          const from = this.muzzle(e.tower);
+          if (!from) break;
+          const points = e.hits.flatMap((id) => this.body(id) ?? []);
+          if (points.length) this.fx.arc([from, ...points], FX.shock);
+          break;
+        }
+        case "spray":
+        case "burst": {
+          const u = this.units.get(e.tower);
+          const tower = towers.find((t) => t.id === e.tower);
+          if (!u || !tower) break;
+          u.yaw = this.aim(u, tower, e.to);
+          u.model.head.rotation.y = u.yaw;
+          u.follow = e.alien;
+          u.kick = 1;
+          const to = this.body(e.alien) ?? this.toWorld(e.to);
+          if (e.type === "spray") this.fx.spray(this.muzzle(e.tower)!, to.setY(low + 0.05), e.radius, FX.acid);
+          else this.fx.flak(this.muzzle(e.tower)!, to, e.radius, FX.burst);
+          break;
+        }
+        case "frost": {
+          const tower = towers.find((t) => t.id === e.tower);
+          if (tower) this.fx.frost(this.toWorld(tower, 0.08), e.radius, FX.frost);
+          break;
+        }
+        case "heal": {
+          const from = this.body(e.alien);
+          if (from) for (const id of e.targets) {
+            const to = this.body(id);
+            if (to) this.fx.heal(from.clone().setY(0.45), to, FX.heal);
+          }
+          break;
+        }
+        case "screech":
+          this.fx.screech(this.toWorld(e.at, 0.3), e.radius);
+          this.camera.kick(1);
+          break;
+        case "phase": {
+          const at = this.body(e.alien);
+          if (at) this.fx.screech(at, 1.6);
+          this.camera.kick(1);
+          break;
+        }
         case "blast":
           this.fx.blast(this.toWorld(e.at, low + 0.04), e.radius);
           this.camera.kick(0.35);
@@ -200,7 +245,11 @@ export class BoardView {
           const pose = this.poses.get(e.alien);
           if (!pose) break;
           this.dying.push({ kind: e.kind, pose: { ...pose, flash: 0.5, bite: 0 }, age: 0 });
-          this.fx.death(new Vector3(pose.x, low + 0.18, pose.z), ALIENS[e.kind].size);
+          this.fx.death(new Vector3(pose.x, pose.y + 0.3, pose.z), ALIENS[e.kind].size);
+          if (ALIENS[e.kind].phases) {
+            this.fx.blast(new Vector3(pose.x, 0.4, pose.z), 2.4);
+            this.camera.kick(1.6);
+          }
           break;
         }
         case "leak":
@@ -225,6 +274,12 @@ export class BoardView {
     }
   }
 
+  /** Middle of a drawn alien, where shots land. */
+  private body(id: number) {
+    const p = this.poses.get(id);
+    return p && new Vector3(p.x, p.y + (ALIENS[p.kind].layer === "air" ? 0 : ALIENS[p.kind].size * 0.75), p.z);
+  }
+
   private pose(alien: Alien, alpha: number, dt: number): Pose & { kind: AlienKind } {
     const def = ALIENS[alien.kind];
     const d = alien.distance - def.speed * alien.pace * STEP * (1 - alpha);
@@ -233,7 +288,12 @@ export class BoardView {
     const b = smoothAt(this.map, d + 0.12);
     const heading = Math.atan2(b.y - a.y, b.x - a.x);
     // Everyone keeps a lane, so a crowd fills the path instead of a line.
-    const lane = (hash01(alien.id, 3) - 0.5) * (0.62 - def.size * 0.7);
+    const lane = (hash01(alien.id, 3) - 0.5) * Math.max(0, 0.66 - def.size * 0.7);
+    const air = def.layer === "air";
+    // A burrower sinks and comes up over half a cell.
+    const { period, below } = def.burrow ?? { period: 1, below: 0 };
+    const phase = d % period;
+    const sunk = def.burrow ? Math.min(1, Math.max(0, Math.min((phase - (period - below)) / 0.5 + 0.5, 1)) + Math.max(0, 1 - phase / 0.5) * Number(d > period)) : 0;
     const flash = Math.max(0, (this.flashes.get(alien.id) ?? 0) - dt * 7);
     const bite = Math.max(0, (this.bites.get(alien.id) ?? 0) - dt * 0.9);
     this.flashes.set(alien.id, flash);
@@ -243,15 +303,17 @@ export class BoardView {
     return {
       kind: alien.kind,
       x: worldX(this.map, p.x) - Math.sin(heading) * lane,
-      y: -PATH_DEPTH - (1 - rise) * 0.45,
+      y: air ? FLIGHT * (0.25 + 0.75 * rise) + Math.sin(this.time * 2.2 + alien.id) * 0.06 : -PATH_DEPTH - (1 - rise) * 0.45 - sunk * 0.62,
       z: worldZ(this.map, p.y) + Math.cos(heading) * lane,
       heading: -heading,
       scale: 0.92 + hash01(alien.id, 4) * 0.2,
-      stride: d * (alien.kind === "skitter" ? 15 : 10) + alien.id,
+      stride: (air ? this.time : d) * STRIDE[alien.kind] + alien.id,
       strength: 1,
       bite,
       death: 0,
       flash,
+      frost: alien.slow ? (def.phases ? 0.35 : 1) : 0,
+      acid: alien.acid ? 1 : 0,
     };
   }
 
@@ -269,7 +331,10 @@ export class BoardView {
       const pose = this.pose(alien, alpha, dt);
       this.poses.set(alien.id, pose);
       this.swarm.put(alien.kind, pose);
-      if (alien.hp < alien.maxHp) this.bars.put(pose.x, ALIENS[alien.kind].size * 1.5 + 0.12, pose.z, 0.24 + ALIENS[alien.kind].size * 0.75, alien.hp / alien.maxHp);
+      const def = ALIENS[alien.kind];
+      const hidden = isBelow(alien);
+      if (hidden && dt && hash01(s.tick, alien.id) < 0.35) this.fx.dirt(new Vector3(pose.x, -PATH_DEPTH + 0.05, pose.z));
+      if (alien.hp < alien.maxHp && !hidden && !def.phases) this.bars.put(pose.x, (def.layer === "air" ? FLIGHT + 0.25 : def.size * 1.5 + 0.12), pose.z, 0.24 + ALIENS[alien.kind].size * 0.75, alien.hp / alien.maxHp);
     }
     for (const id of this.flashes.keys()) if (!this.poses.has(id)) this.flashes.delete(id);
     for (const id of this.bites.keys()) if (!this.poses.has(id)) this.bites.delete(id);
@@ -286,6 +351,9 @@ export class BoardView {
     for (const t of s.towers) {
       alive.add(t.id);
       const u = this.unit(t.id, t.kind, t.level, t);
+      if (t.stunned && dt && hash01(s.tick, t.id) < 0.2) this.fx.spark(u.model.root.position.clone().setY(u.model.root.position.y + 0.6));
+      // Coils and crystals have no aim; the crystal idles round.
+      if (TOWERS[t.kind].levels[0].attack.kind === "frost") u.yaw += dt * (t.stunned ? 0 : 0.9) + real * 0.15;
       const target = u.follow === undefined ? undefined : this.poses.get(u.follow);
       if (target) {
         const root = u.model.root.position;

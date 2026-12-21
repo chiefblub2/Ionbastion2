@@ -15,7 +15,7 @@ npx vite-node scripts/shots.ts -- high board     # screenshots into shots/, name
 npx vite-node scripts/bench.ts -- high           # script time, draw calls and triangles at 200 aliens and 40 towers
 ```
 
-URL switches: `?quality=low|medium|high`, `?fps` or the `F` key (frame meter). The page exposes `window.__xeno` (`game`, `view`) for scripts.
+URL switches: `?mission=<id>`, `?quality=low|medium|high`, `?fps` or the `F` key (frame meter). The page exposes `window.__xeno` (`game`, `view`) for scripts.
 
 Run `npm test` and `npm run build` before every push. `three` stays below 0.188 until `postprocessing` supports it.
 
@@ -26,6 +26,8 @@ Run `npm test` and `npm run build` before every push. `three` stays below 0.188 
 - Rendering and UI only read the state and interpolate between ticks. Render-side memory never flows back.
 - Randomness comes from `streamOf(seed, purpose, …)`, one stream per purpose.
 - Content is data in `src/content/`; tuning numbers live there, not in the systems.
+- `damage` in `sim/combat.ts` is the only way to hurt an alien. A new attack is a member of `Attack`, an entry in `FIRE` and its rows in `ui/facts.ts`; texts about values are always derived from the data.
+- What can be hit goes through `canHit` (layer, underground); armor through `armorOf`.
 - Everything is English: code, comments, docs and player-facing text.
 - Tests assert rules and relations, not tuning numbers.
 

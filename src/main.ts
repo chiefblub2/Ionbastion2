@@ -2,12 +2,12 @@ import "@fontsource/chakra-petch/latin-400.css";
 import "@fontsource/chakra-petch/latin-600.css";
 import "@fontsource/chakra-petch/latin-700.css";
 import "./style.css";
-import { MISSION_LANDFALL } from "./content/missions";
+import { MISSIONS } from "./content/missions";
 import { modelIcons } from "./render/icons";
 import { QUALITY, type QualityLevel, loadQuality, saveQuality } from "./render/quality";
 import { BoardView } from "./render/view";
 import { Game, STEP } from "./sim/game";
-import type { Command, Drill, Point, Tower } from "./sim/types";
+import type { Command, Drill, Mission, Point, Tower } from "./sim/types";
 import { Hud, TOOLS, type Tool } from "./ui/hud";
 
 const app = document.querySelector<HTMLElement>("#app")!;
@@ -17,6 +17,7 @@ app.append(board);
 
 const icons = modelIcons(TOOLS);
 const query = new URLSearchParams(location.search);
+let mission = MISSIONS.find((m) => m.id === query.get("mission")) ?? MISSIONS[0];
 let level: QualityLevel = loadQuality();
 let game: Game;
 let view: BoardView;
@@ -64,6 +65,8 @@ function show() {
     pause: () => void (paused = !paused),
     speed: () => void (speed = speed === 3 ? 1 : speed + 1),
     restart: start,
+    next: () => load(MISSIONS[MISSIONS.indexOf(mission) + 1]),
+    mission: (id) => load(MISSIONS.find((m) => m.id === id) ?? mission),
     quality: () => {
       level = level === "high" ? "low" : level === "low" ? "medium" : "high";
       saveQuality(level);
@@ -73,8 +76,13 @@ function show() {
   Object.assign(window, { __xeno: { game, view, command, pick } });
 }
 
+function load(next: Mission) {
+  mission = next;
+  start();
+}
+
 function start() {
-  game = new Game(MISSION_LANDFALL);
+  game = new Game(mission);
   tool = selected = undefined;
   paused = false;
   debt = 0;

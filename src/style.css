@@ -84,3 +84,20 @@ kbd { font: 600 11px/1 "Chakra Petch", monospace; color: var(--dim); }
 .end .panel { padding: 32px 44px 36px; text-align: center; } .end h1 { margin: 0; font-size: 42px; } .end p { color: var(--dim); margin: 6px 0 24px; } .end .go { margin: auto; }
 .fps { position: absolute; left: 16px; bottom: 16px; font-size: 13px; color: var(--dim); pointer-events: none; }
 .fps[hidden] { display: none; }
+
+/* Seven tools, traits and the boss bar */
+.tool { width: 96px; padding-inline: 2px; }
+.tool span { font-size: 14px; }
+.controls select { font: inherit; color: inherit; background: transparent; border: 0; padding: 0 6px; max-width: 150px; }
+.controls option { background: #101d22; }
+.forecast { flex-wrap: wrap; row-gap: 2px; }
+.alien small { margin-left: 5px; }
+.alien.drifter { color: #b7a8ff; } .alien.bulwark { color: #8bd6ff; } .alien.mender { color: #7dff9a; } .alien.burrower { color: #ffa27a; } .alien.matriarch { color: #ffd24a; font-weight: 700; }
+.boss { position: absolute; top: 104px; left: 50%; translate: -50% 0; width: min(520px, 60vw); padding: 7px 14px 11px; pointer-events: none; }
+.boss[hidden], .go[hidden] { display: none; }
+.boss div { display: flex; justify-content: space-between; } .boss span { color: var(--dim); }
+.boss i { display: block; height: 8px; margin-top: 4px; background: linear-gradient(90deg, #ff3f9e calc(var(--share) * 100%), #2a1424 0); }
+.type.shock { color: #b79bff; } .type.acid { color: #b6ff4a; }
+.end-acts { display: flex; gap: 12px; justify-content: center; } .end .end-acts .go { margin: 0; }
+.go.plain { background: none; color: var(--text); border: 1px solid var(--line); } .go.plain:hover { border-color: var(--ion); }
+@media (max-width: 1180px) { .tool { width: 78px; } .tool img { width: 54px; height: 54px; } .go { padding: 0 14px; } }

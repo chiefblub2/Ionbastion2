@@ -1,7 +1,7 @@
 import { BufferAttribute, type BufferGeometry, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, Quaternion, Vector3 } from "three";
 import type { AlienKind } from "../sim/types";
 import { BIO, BONE, FLESH, SHELL } from "./palette";
-import { CHITIN, CHITIN_DEPTH, Parts, ball, limb } from "./surface";
+import { CHITIN, CHITIN_DEPTH, Parts, ball, limb, slab, turned } from "./surface";
 
 /** Bodies look along +x. Legs move by vertex weights, so a whole swarm is one draw call per kind. */
 const leg = (p: Parts, x: number, side: number, phase: number, size: number, reach: number, finish = SHELL) => {
@@ -57,7 +57,178 @@ function gnawer() {
   return p.build();
 }
 
-const BODIES: Record<AlienKind, () => BufferGeometry> = { skitter, gnawer };
+const hue = (color: number, glow = 1.6) => ({ ...BIO, color, glow });
+
+/** A skitter's young: few faces, because they come by the dozen. */
+function mite() {
+  const p = new Parts();
+  for (const side of [-1, 1]) [0.06, -0.05].forEach((x, i) => p.add(
+    limb([[x, 0.07, side * 0.03], [x + 0.02, 0.13, side * 0.09], [x + 0.03 - i * 0.05, 0, side * 0.15]], 0.014, 0.003, 4, 4),
+    SHELL,
+    { limb: (v) => [i * Math.PI + (side > 0 ? Math.PI : 0), 0.05 * Math.abs(v.z) * 6, 0.04 * Math.abs(v.z) * 6, 0] },
+  ));
+  p.add(ball(0.08, 10), SHELL, { at: [0.01, 0.085, 0], scale: [1.25, 0.7, 0.85] });
+  p.add(ball(0.055, 8), hue(0xff3fa8, 1.2), { at: [-0.08, 0.1, 0], scale: [1.2, 0.8, 0.9] });
+  for (const side of [-1, 1]) p.add(ball(0.013, 5), BIO, { at: [0.105, 0.1, side * 0.025] });
+  return p.build();
+}
+
+/** A walking wall: layered slabs and a horned shield for a face. */
+function bulwark() {
+  const p = new Parts();
+  const plateFinish = { color: 0x554a63, metal: 0.45, rough: 0.5 };
+  const hide = { ...FLESH, color: 0x33203f };
+  for (const side of [-1, 1]) [0.26, 0, -0.26].forEach((x, i) => p.add(
+    limb([[x, 0.28, side * 0.18], [x + 0.03, 0.34, side * 0.36], [x + 0.02, 0, side * 0.42]], 0.095, 0.06, 7, 6),
+    hide,
+    { limb: (v) => { const w = Math.min(1, Math.max(0, (0.34 - v.y) / 0.3)); return [i * 2.1 + (side > 0 ? Math.PI : 0), 0.09 * w, 0.07 * w, 0]; } },
+  ));
+  p.add(ball(0.33, 16), hide, { at: [-0.03, 0.32, 0], scale: [1.25, 0.72, 0.95] });
+  p.add(ball(0.3, 14), hue(0x55c8ff, 0.8), { at: [-0.05, 0.37, 0], scale: [1.2, 0.75, 0.95] });
+  // Overlapping roof tiles, each with a raised keel.
+  for (let i = 0; i < 4; i++) {
+    const x = 0.24 - i * 0.19;
+    const w = [0.62, 0.76, 0.72, 0.52][i];
+    const y = [0.45, 0.5, 0.48, 0.41][i];
+    for (const side of [-1, 1]) p.add(slab([[-0.13, 0], [0.12, 0.02], [0.09, 0.07], [-0.13, 0.05]], w / 2, 0.018), plateFinish, { at: [x, y, side * w * 0.215], rot: [side * 0.55, 0, 0.12 - i * 0.12] });
+    p.add(slab([[-0.12, 0], [0.12, 0], [0.02, 0.09], [-0.14, 0.13]], 0.07, 0.015), BONE, { at: [x, y + 0.07, 0], rot: [0, 0, -i * 0.12] });
+  }
+  p.add(slab([[-0.05, -0.17], [0.05, -0.2], [0.11, 0.02], [0.05, 0.22], [-0.05, 0.18]], 0.52, 0.03), plateFinish, { at: [0.45, 0.3, 0] });
+  for (const side of [-1, 1]) {
+    p.add(limb([[0.5, 0.42, side * 0.17], [0.68, 0.5, side * 0.23], [0.8, 0.66, side * 0.2]], 0.052, 0.006, 7, 8), BONE);
+    p.add(ball(0.03, 7), hue(0x55c8ff, 2.2), { at: [0.555, 0.34, side * 0.12] });
+  }
+  p.add(limb([[0.5, 0.2, 0], [0.64, 0.22, 0], [0.74, 0.32, 0]], 0.045, 0.006, 6, 6), BONE);
+  return p.build();
+}
+
+/** A gliding ray with light in its belly. Its wings beat with the stride. */
+function drifter() {
+  const p = new Parts();
+  const skin = { color: 0x35306a, metal: 0.1, rough: 0.35 };
+  const beat = (v: { z: number }): [number, number, number, number] => [0, 0, 0.34 * Math.max(0, Math.abs(v.z) - 0.05), 0];
+  p.add(ball(0.14, 14), skin, { at: [0.02, 0, 0], scale: [1.7, 0.6, 0.9] });
+  p.add(ball(0.11, 12), hue(0x7a6bff, 1.6), { at: [0.0, -0.045, 0], scale: [1.5, 0.5, 0.75] });
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 6; i++) {
+      const t = i / 6;
+      const chord = 0.23 * (1 - t) ** 0.7 + 0.03;
+      p.add(ball(1, 8), i % 2 ? skin : { ...skin, color: 0x4a3f8c }, { at: [0.05 - t * t * 0.24, 0.01, side * (0.09 + t * 0.4)], scale: [chord, 0.022 - t * 0.012, 0.062], limb: beat });
+    }
+    p.add(limb([[0.2, 0.02, side * 0.08], [0.1, 0.03, side * 0.3], [-0.16, 0.01, side * 0.52]], 0.02, 0.004, 5, 8), BONE, { limb: beat });
+    p.add(ball(0.02, 6), hue(0xb7a8ff, 2), { at: [0.23, 0.035, side * 0.05] });
+    p.add(limb([[-0.2, 0, side * 0.03], [-0.42, 0.03, side * 0.05], [-0.62, 0, side * 0.02]], 0.022, 0.002, 5, 8), skin);
+  }
+  return p.build();
+}
+
+/** A bloated sac of young on thin legs. */
+function broodsac() {
+  const p = new Parts();
+  for (const side of [-1, 1]) [0.17, 0.02, -0.14].forEach((x, i) => leg(p, x, side, i * 2.1 + (side > 0 ? Math.PI : 0), 0.7, 0.14 - i * 0.14));
+  p.add(ball(0.13, 12), SHELL, { at: [0.24, 0.2, 0], scale: [1.2, 0.8, 1] });
+  for (const side of [-1, 1]) p.add(ball(0.022, 6), BIO, { at: [0.375, 0.225, side * 0.05] });
+  p.add(ball(0.25, 16), { color: 0x8a3d7a, rough: 0.2 }, { at: [-0.08, 0.32, 0], scale: [1.15, 0.95, 1] });
+  for (let i = 0; i < 17; i++) {
+    const y = 0.95 - (i / 17) * 1.25;
+    const a = i * 2.4;
+    const r = Math.sqrt(Math.max(0, 1 - y * y));
+    p.add(ball(0.062 + (i % 3) * 0.012, 8), hue(i % 3 ? 0xff5fb8 : 0xffa0d0, 0.85), { at: [-0.08 + Math.cos(a) * r * 0.25, 0.32 + y * 0.21, Math.sin(a) * r * 0.22] });
+  }
+  for (let i = 0; i < 5; i++) {
+    const a = i * 1.257 + 0.3;
+    p.add(limb([[-0.08, 0.57, 0], [-0.08 + Math.cos(a) * 0.22, 0.46, Math.sin(a) * 0.21], [-0.08 + Math.cos(a) * 0.3, 0.28, Math.sin(a) * 0.27]], 0.02, 0.012, 5, 7), SHELL);
+  }
+  return p.build();
+}
+
+/** A slender keeper with a glowing fan; green is the healers' colour alone. */
+function mender() {
+  const p = new Parts();
+  const skin = { ...SHELL, color: 0x3a4a45 };
+  const light = hue(0x58ff7a, 1.5);
+  for (const side of [-1, 1]) [0.12, -0.08].forEach((x, i) => leg(p, x, side, i * Math.PI + (side > 0 ? Math.PI : 0), 0.72, 0.1 - i * 0.16, skin));
+  p.add(ball(0.12, 12), skin, { at: [-0.04, 0.22, 0], scale: [1.7, 0.75, 0.8] });
+  p.add(limb([[0.1, 0.22, 0], [0.2, 0.36, 0], [0.24, 0.5, 0]], 0.07, 0.045, 8, 8), skin);
+  p.add(ball(0.075, 12), skin, { at: [0.28, 0.53, 0], scale: [1.35, 0.85, 0.9] });
+  for (const side of [-1, 1]) p.add(ball(0.02, 6), light, { at: [0.36, 0.55, side * 0.04] });
+  for (let i = -3; i <= 3; i++) {
+    const a = i * 0.3;
+    p.add(limb([[-0.06, 0.28, 0], [-0.12, 0.28 + Math.cos(a) * 0.22, Math.sin(a) * 0.24], [-0.2, 0.28 + Math.cos(a) * 0.44, Math.sin(a) * 0.46]], 0.014, 0.008, 5, 6), BONE);
+    p.add(ball(0.036, 8), light, { at: [-0.2, 0.28 + Math.cos(a) * 0.45, Math.sin(a) * 0.47] });
+  }
+  p.add(ball(0.08, 10), light, { at: [-0.14, 0.27, 0], scale: [1.2, 0.8, 0.8] });
+  return p.build();
+}
+
+/** A segmented digger behind a ring of teeth. */
+function burrower() {
+  const p = new Parts();
+  const armour = { color: 0x5a3b34, metal: 0.2, rough: 0.5 };
+  for (let i = 0; i < 7; i++) {
+    const x = 0.2 - i * 0.115;
+    const r = 0.17 - Math.abs(i - 1.5) * 0.017;
+    const wave = (): [number, number, number, number] => [i * 0.9, 0, 0.05, 0];
+    p.add(ball(r * 0.93, 12), hue(0xff7a3a, 0.7), { at: [x, 0.17, 0], scale: [0.7, 0.9, 0.95], limb: wave });
+    p.add(ball(r, 12), armour, { at: [x + 0.03, 0.18, 0], scale: [0.42, 0.95, 1.06], limb: wave });
+    for (const side of [-1, 1]) p.add(limb([[x, 0.1, side * r * 0.8], [x - 0.03, 0.08, side * (r + 0.1)], [x - 0.06, 0, side * (r + 0.13)]], 0.022, 0.003, 4, 4), BONE, { limb: () => [i * 0.9 + (side > 0 ? Math.PI : 0), 0.05, 0.03, 0] });
+  }
+  p.add(turned([[0.09, 0], [0.17, 0.03], [0.16, 0.12], [0.1, 0.16], [0.06, 0.1]], 16), armour, { at: [0.24, 0.18, 0], rot: [0, 0, -Math.PI / 2] });
+  p.add(ball(0.07, 8), hue(0xff7a3a, 1.8), { at: [0.33, 0.18, 0] });
+  for (let i = 0; i < 6; i++) {
+    const a = i * 1.047;
+    p.add(limb([[0.36, 0.18 + Math.cos(a) * 0.13, Math.sin(a) * 0.13], [0.48, 0.18 + Math.cos(a) * 0.12, Math.sin(a) * 0.12], [0.55, 0.18 + Math.cos(a) * 0.03, Math.sin(a) * 0.03]], 0.028, 0.002, 5, 6), BONE);
+  }
+  return p.build();
+}
+
+/** The boss: a crowned queen dragging a brood chamber. */
+function matriarch() {
+  const p = new Parts();
+  const armour = { color: 0x2a1c40, metal: 0.35, rough: 0.3 };
+  const flesh = { ...FLESH, color: 0x6b2a60 };
+  for (const side of [-1, 1]) [0.42, 0.22, 0.02, -0.18].forEach((x, i) => p.add(
+    limb([[x, 0.5, side * 0.2], [x + 0.12 - i * 0.05, 0.95, side * 0.5], [x + 0.25 - i * 0.16, 0.5, side * 0.78], [x + 0.3 - i * 0.2, 0, side * 0.9]], 0.075, 0.014, 7, 12),
+    armour,
+    { limb: (v) => { const w = Math.min(1, Math.max(0, (Math.abs(v.z) - 0.2) / 0.6)); return [i * 1.7 + (side > 0 ? Math.PI : 0), 0.15 * w, 0.17 * w, 0]; } },
+  ));
+  // Brood chamber: ribbed plates over glowing eggs.
+  p.add(ball(0.48, 24), flesh, { at: [-0.62, 0.55, 0], scale: [1.35, 0.92, 1] });
+  for (let i = 0; i < 26; i++) {
+    const a = i * 2.4;
+    const y = 0.75 - (i / 26) * 1.3;
+    const r = Math.sqrt(Math.max(0, 1 - y * y));
+    p.add(ball(0.085 + (i % 3) * 0.018, 9), hue(i % 4 ? 0xff3fa0 : 0xffa24a, 1), { at: [-0.62 + Math.cos(a) * r * 0.6, 0.55 + y * 0.41, Math.sin(a) * r * 0.44] });
+  }
+  for (const x of [-0.4, -0.2, 0, 0.2, 0.4]) {
+    const cut = Math.sqrt(1 - (x / 0.72) ** 2);
+    p.add(ball(0.48, 20), armour, { at: [-0.62 + x, 0.58, 0], scale: [0.15, 0.96 * cut, 1.08 * cut], rot: [0, 0, -x * 0.5] });
+    p.add(limb([[-0.62 + x, 0.98 * cut + 0.02, 0], [-0.7 + x, 1.2 * cut, 0], [-0.86 + x, 1.32 * cut, 0]], 0.06, 0.004, 6, 7), BONE);
+  }
+  p.add(ball(0.3, 18), armour, { at: [0.15, 0.58, 0], scale: [1.4, 0.85, 1] });
+  p.add(ball(0.2, 14), hue(0xff3fa0, 1.4), { at: [0.18, 0.72, 0], scale: [1.4, 0.7, 0.55] });
+  p.add(limb([[0.42, 0.62, 0], [0.62, 0.86, 0], [0.76, 0.98, 0]], 0.17, 0.11, 9, 8), flesh);
+  p.add(ball(0.2, 18), armour, { at: [0.86, 1, 0], scale: [1.35, 0.8, 0.95] });
+  for (const side of [-1, 1]) {
+    for (const [dx, dy, dz] of [[1.08, 1.05, 0.06], [1.03, 1.1, 0.11], [1.06, 0.98, 0.12]]) p.add(ball(0.032, 8), hue(0xffd24a, 2.4), { at: [dx, dy, side * dz] });
+    p.add(limb([[1, 0.92, side * 0.12], [1.2, 0.84, side * 0.26], [1.36, 0.76, side * 0.12], [1.4, 0.74, side * 0.02]], 0.06, 0.008, 7, 10), BONE, { limb: (v) => [0, 0, 0, side * 0.3 * Math.max(0, v.x - 1)] });
+    p.add(limb([[0.4, 0.52, side * 0.22], [0.8, 0.6, side * 0.5], [1.15, 0.35, side * 0.42], [1.35, 0.12, side * 0.2]], 0.07, 0.006, 7, 12), armour);
+  }
+  // The crown.
+  for (let i = -3; i <= 3; i++) {
+    const a = i * 0.36;
+    const h = 0.62 - Math.abs(i) * 0.06;
+    p.add(limb([[0.8, 1.1, Math.sin(a) * 0.13], [0.72, 1.1 + Math.cos(a) * h * 0.6, Math.sin(a) * h * 0.75], [0.5, 1.1 + Math.cos(a) * h, Math.sin(a) * h * 1.05]], 0.045, 0.005, 6, 8), BONE);
+  }
+  return p.build();
+}
+
+const BODIES: Record<AlienKind, () => BufferGeometry> = { skitter, mite, gnawer, bulwark, drifter, broodsac, mender, burrower, matriarch };
+
+/** Stride per cell walked; flyers beat their wings with time instead. */
+export const STRIDE: Record<AlienKind, number> = { skitter: 15, mite: 22, gnawer: 10, bulwark: 9, drifter: 9, broodsac: 12, mender: 11, burrower: 9, matriarch: 7 };
+/** Height of a flyer's body over the path. */
+export const FLIGHT = 1.05;
 
 export interface Pose {
   x: number;
@@ -70,6 +241,9 @@ export interface Pose {
   bite: number;
   death: number;
   flash: number;
+  /** 0 to 1: slowed, covered in acid. */
+  frost: number;
+  acid: number;
 }
 
 const CAPACITY = 400;
@@ -89,7 +263,7 @@ export class Swarm {
       const g = BODIES[kind]();
       if (!g.attributes.limb) g.setAttribute("limb", new BufferAttribute(new Float32Array(g.attributes.position.count * 4), 4));
       const anim = new InstancedBufferAttribute(new Float32Array(CAPACITY * 4), 4);
-      const flash = new InstancedBufferAttribute(new Float32Array(CAPACITY), 1);
+      const flash = new InstancedBufferAttribute(new Float32Array(CAPACITY * 3), 3);
       for (const a of [anim, flash]) a.setUsage(DynamicDrawUsage);
       g.setAttribute("anim", anim);
       g.setAttribute("flash", flash);
@@ -117,7 +291,7 @@ export class Swarm {
     this.m.compose(this.p.set(pose.x, pose.y, pose.z), this.q.setFromAxisAngle(UP, pose.heading), this.s.setScalar(pose.scale));
     mesh.setMatrixAt(i, this.m);
     anim.setXYZW(i, pose.stride, pose.strength, pose.bite, pose.death);
-    flash.setX(i, pose.flash);
+    flash.setXYZ(i, pose.flash, pose.frost, pose.acid);
   }
 
   end() {
