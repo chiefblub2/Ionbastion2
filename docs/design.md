@@ -37,8 +37,8 @@ Not in the slice: acts II and III, multiplayer, editor, campaign, phone layout, 
 ## Progress
 
 - [x] 1 Scaffold
-- [ ] 2 Simulation graybox
-- [ ] 3 Look (checkpoint: review before the remaining models are built)
+- [x] 2 Simulation: path, waves, drills with ore and Xenite, Railgun, Mortar, Skitter, Gnawer
+- [x] 3 Look, on the first map (checkpoint: review before the remaining models are built)
 - [ ] 4 Content
 - [ ] 5 Xeno systems
 - [ ] 6 Run

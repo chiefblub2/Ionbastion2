@@ -15,4 +15,15 @@ npm test         # unit tests
 npm run build    # production build to dist/
 ```
 
+## Controls
+
+| Input | Action |
+| --- | --- |
+| `1`–`3`, click a cell | Pick and build; Shift+click builds several |
+| Click a tower or drill | Upgrade, repair, sell, target priority (`U` upgrades) |
+| `N` · Space · `X` | Start the wave · pause · speed 1–3× |
+| Drag, `WASD` · right drag, `Q` `E` · wheel · `R` | Move · turn · zoom · reset the camera |
+| Right click, Esc | Cancel |
+| `F` | Frame rate |
+
 Built with TypeScript, Three.js and Vite. Every model is generated in code. Notes for contributors are in [CLAUDE.md](CLAUDE.md).

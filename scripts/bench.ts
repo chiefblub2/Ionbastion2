@@ -1,0 +1,50 @@
+import type { Game } from "../src/sim/game";
+import type { BoardView } from "../src/render/view";
+import { launch } from "./browser";
+
+/**
+ * Load of a full board: 200 aliens and 40 towers. Draw calls, triangles and script time carry over to a real GPU;
+ * the frame rate does not (software WebGL here). For that open the game with `?fps`.
+ */
+type Hook = { __xeno: { game: Game; view: BoardView } };
+const quality = process.argv.slice(2).find((a) => a !== "--") ?? "high";
+const browser = await launch();
+const page = await browser.newPage({ viewport: { width: 960, height: 540 } });
+await page.goto(`http://localhost:4180/?quality=${quality}`);
+await page.waitForFunction("window.__xeno");
+const result = await page.evaluate(() => {
+  const { game, view } = (window as never as Hook).__xeno;
+  const s = game.state;
+  s.ore = 1e6;
+  for (let y = 0; y < 13; y++) for (let x = 0; x < 20 && s.towers.length < 40; x++) game.command({ type: "build", tower: (x + y) % 3 ? "railgun" : "mortar", x, y });
+  s.wave = 7;
+  game.command({ type: "wave" });
+  s.spawns = [];
+  for (let i = 0; i < 200; i++) s.aliens.push({ id: s.nextId++, kind: i % 4 ? "skitter" : "gnawer", hp: 1e6, maxHp: 2e6, distance: (i / 200) * 46, pace: 1, biteCooldown: 0 });
+  const { renderer } = view.stage;
+  renderer.info.autoReset = false;
+  let sim = 0;
+  let draw = 0;
+  const frames = 6;
+  for (let f = 0; f < frames; f++) {
+    let t = performance.now();
+    game.tick();
+    game.tick();
+    sim += performance.now() - t;
+    renderer.info.reset();
+    // Only the work of the script: the picture itself is skipped.
+    const { render } = view.stage;
+    view.stage.render = () => {};
+    t = performance.now();
+    view.consume(game.drain());
+    view.render(0.5, 1 / 60, 1 / 60);
+    draw += performance.now() - t;
+    view.stage.render = render;
+  }
+  renderer.info.reset();
+  view.stage.render(1 / 60);
+  const { calls, triangles } = renderer.info.render;
+  return { "sim ms per tick": sim / frames / 2, "view script ms per frame": draw / frames, "draw calls": calls, triangles };
+});
+console.log(quality, result);
+await browser.close();

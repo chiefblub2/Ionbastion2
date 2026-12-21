@@ -1,0 +1,321 @@
+import { type BufferGeometry, Color, Group, InstancedMesh, type Material, Matrix4, Mesh, PointLight, Quaternion, Vector3 } from "three";
+import type { GameMap } from "../sim/types";
+import { fbm, hash01 } from "./noise";
+import { BIO, BONE, CONCRETE, DARK, FLESH, ION, LAMP, ORANGE, PAINT, ROCK, SHELL, STEEL } from "./palette";
+import { PATH_DEPTH, worldX, worldZ } from "./space";
+import { Parts, PLANT, SOLID, ball, box, cyl, limb, plate, ring, turned } from "./surface";
+import { outside, wildHeight } from "./terrain";
+
+interface Spot {
+  x: number;
+  y: number;
+  z: number;
+  turn: number;
+  scale: number;
+  tint?: number;
+}
+
+const UP = new Vector3(0, 1, 0);
+
+function scatter(geometry: BufferGeometry, material: Material, spots: Spot[], shadow = true) {
+  const mesh = new InstancedMesh(geometry, material, Math.max(1, spots.length));
+  mesh.count = spots.length;
+  const m = new Matrix4();
+  const c = new Color();
+  spots.forEach((s, i) => {
+    m.compose(new Vector3(s.x, s.y, s.z), new Quaternion().setFromAxisAngle(UP, s.turn), new Vector3(s.scale, s.scale, s.scale));
+    mesh.setMatrixAt(i, m);
+    const v = s.tint ?? 1;
+    mesh.setColorAt(i, c.setRGB(v, v, v));
+  });
+  mesh.castShadow = shadow;
+  mesh.receiveShadow = true;
+  mesh.computeBoundingSphere();
+  return mesh;
+}
+
+/** A boulder: a ball cut by random planes, then roughened. Flat faces and worn edges instead of a sphere. */
+function lump(seed: number, detail = 15) {
+  const g = ball(1, detail);
+  const p = g.attributes.position;
+  const v = new Vector3();
+  const cuts = Array.from({ length: 13 }, (_, i) => {
+    const y = 1 - (2 * (i + 0.5)) / 13;
+    const a = i * 2.4 + hash01(seed, i, 60) * 1.6;
+    const r = Math.sqrt(1 - y * y);
+    return { n: new Vector3(Math.cos(a) * r, y, Math.sin(a) * r), d: 0.62 + hash01(seed, i, 61) * 0.3 };
+  });
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i).normalize();
+    let r = 1.08;
+    for (const { n, d } of cuts) {
+      const c = v.dot(n);
+      if (c > 0.05) r = Math.min(r, d / c);
+    }
+    r *= 0.96 + 0.09 * fbm(v.x * 3 + seed * 7 + v.y * 2, v.z * 3 + v.y * 3.3 + seed, seed, 3);
+    p.setXYZ(i, v.x * r, v.y * r, v.z * r);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+
+const rocks = (seed: number) =>
+  new Parts()
+    .add(lump(seed), ROCK, { at: [0, 0.16, 0], scale: [0.44, 0.42, 0.38] })
+    .add(lump(seed + 3), { ...ROCK, color: 0x4d565c }, { at: [0.26, 0.06, 0.2], scale: [0.22, 0.2, 0.2], rot: [0.3, 1, 0] })
+    .add(lump(seed + 5), { ...ROCK, color: 0x67706f }, { at: [-0.28, 0.04, 0.18], scale: [0.16, 0.15, 0.14] })
+    .add(lump(seed + 8), { color: 0x1f4a3c, rough: 0.95 }, { at: [-0.05, 0.33, -0.02], scale: [0.31, 0.16, 0.28] })
+    .build();
+
+/** A towering cap plant with glowing gills. */
+function capTree(seed: number) {
+  const parts = new Parts();
+  const bark = { color: 0x4b3a4e, rough: 0.8 };
+  const lean = (hash01(seed, 1) - 0.5) * 0.5;
+  parts.add(limb([[0, -0.1, 0], [lean * 0.3, 0.6, 0.05], [lean * 0.8, 1.2, 0], [lean, 1.75, 0]], 0.13, 0.07, 7, 7), bark);
+  parts.around(5, limb([[0.02, 0.22, 0], [0.16, 0.08, 0.02], [0.34, -0.06, 0]], 0.05, 0.015, 5, 4), bark, { radius: 0, start: seed });
+  const cap = (x: number, y: number, z: number, r: number) => {
+    parts.add(turned([[0, 0.34], [0.3, 0.3], [0.62, 0.17], [0.9, -0.02], [1, -0.16], [0.93, -0.17], [0.5, -0.02], [0.12, -0.02]], 18), { color: 0x1c5a5e, rough: 0.42 }, { at: [x, y, z], scale: r });
+    parts.add(turned([[0.14, -0.05], [0.5, -0.05], [0.88, -0.185]], 18), { color: 0x38ffd0, glow: 0.75 }, { at: [x, y, z], scale: r });
+    parts.around(7, ball(0.05, 6), { color: 0x7dffe2, glow: 1.1 }, { radius: r * 0.66, at: [0, y + r * 0.15, 0], scale: r, start: seed * 2 });
+  };
+  cap(lean, 1.75, 0, 0.72);
+  parts.add(limb([[lean * 0.6, 0.9, 0], [lean * 0.6 + 0.2, 1.05, 0.16], [lean * 0.6 + 0.34, 1.22, 0.22]], 0.05, 0.03, 7, 6), bark);
+  cap(lean * 0.6 + 0.34, 1.22, 0.22, 0.3);
+  return parts.build();
+}
+
+function fern() {
+  const parts = new Parts();
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 7) * Math.PI * 2 + (i % 2) * 0.3;
+    const r = 0.2 + (i % 3) * 0.035;
+    const p = (t: number, y: number): [number, number, number] => [Math.cos(a) * r * t, y, Math.sin(a) * r * t];
+    parts.add(limb([p(0, 0), p(0.45, 0.17), p(0.85, 0.2), p(1.2, 0.09)], 0.022, 0.004, 4, 7), { color: i % 2 ? 0x2c7a52 : 0x1f6757, rough: 0.7 });
+  }
+  return parts.build();
+}
+
+const tuft = () => {
+  const parts = new Parts();
+  for (let i = 0; i < 6; i++) {
+    const a = i * 2.4;
+    const r = 0.03 + (i % 3) * 0.018;
+    const h = 0.11 + (i % 4) * 0.028;
+    parts.add(cyl(0.001, 0.009, h, 3), { color: [0x2f8059, 0x3c8f5a, 0x27695a][i % 3], rough: 0.8 }, { at: [Math.cos(a) * r, h / 2, Math.sin(a) * r], rot: [Math.sin(a) * 0.4, 0, -Math.cos(a) * 0.4] });
+  }
+  return parts.build();
+};
+
+const bulbs = () => {
+  const parts = new Parts();
+  for (const [x, z, h, r] of [[0, 0, 0.24, 0.05], [0.09, 0.05, 0.16, 0.036], [-0.07, 0.07, 0.12, 0.03]]) {
+    parts.add(limb([[x * 0.4, 0, z * 0.4], [x * 0.8, h * 0.6, z], [x, h, z]], 0.012, 0.008, 5, 5), { color: 0x35604f, rough: 0.7 });
+    parts.add(ball(r, 10), { color: 0x2fd9ac, glow: 1 }, { at: [x, h + r * 0.7, z], scale: [1, 1.3, 1] });
+  }
+  return parts.build();
+};
+
+/** A colony habitat the jungle has taken back. */
+function ruin() {
+  const p = new Parts();
+  p.add(plate(0.5, 0.07, 8, 0.02), DARK);
+  p.add(turned([[0.43, 0], [0.43, 0.3], [0.4, 0.42], [0.28, 0.54], [0.12, 0.6], [0, 0.61]], 16), PAINT, { at: [0, 0.06, 0] });
+  p.add(ring(0.435, 0.022, 16), ORANGE, { at: [0, 0.3, 0] });
+  p.around(8, box(0.03, 0.34, 0.07, 0.01), STEEL, { radius: 0.435, at: [0, 0.2, 0] });
+  p.add(box(0.1, 0.27, 0.21, 0.02), DARK, { at: [0.42, 0.2, 0] });
+  p.add(box(0.02, 0.05, 0.12, 0.005), LAMP, { at: [0.475, 0.37, 0] });
+  p.add(cyl(0.012, 0.018, 0.5, 8), STEEL, { at: [-0.12, 0.85, 0.1], rot: [0.12, 0, 0.1] });
+  p.add(ball(0.022, 8), { color: 0xff3b30, glow: 2 }, { at: [-0.145, 1.1, 0.13] });
+  p.add(box(0.2, 0.14, 0.24, 0.03), STEEL, { at: [0.02, 0.66, -0.12], rot: [0.2, 0.4, 0] });
+  for (let i = 0; i < 5; i++) {
+    const a = 1.6 + i * 0.8;
+    const c = Math.cos(a);
+    const s = Math.sin(a);
+    p.add(limb([[c * 0.6, 0, s * 0.6], [c * 0.47, 0.2, s * 0.47], [c * 0.38, 0.45, s * 0.38], [c * 0.15, 0.62, s * 0.15 + 0.05]], 0.035, 0.01, 6, 9), { color: 0x245444, rough: 0.85 });
+  }
+  return p.build();
+}
+
+const crates = () => {
+  const p = new Parts();
+  const crate = (x: number, y: number, z: number, t: number, paint = PAINT) => {
+    p.add(box(0.4, 0.26, 0.28, 0.025), paint, { at: [x, y + 0.13, z], rot: [0, t, 0] });
+    p.add(box(0.42, 0.04, 0.3, 0.012), DARK, { at: [x, y + 0.06, z], rot: [0, t, 0] });
+    p.add(box(0.42, 0.04, 0.3, 0.012), DARK, { at: [x, y + 0.21, z], rot: [0, t, 0] });
+  };
+  crate(-0.16, 0, 0.13, 0.2, ORANGE);
+  crate(0.2, 0, -0.14, -0.5);
+  crate(0, 0.265, 0, 0.7);
+  p.add(cyl(0.1, 0.1, 0.27, 16), { color: 0x2f6f7c, metal: 0.4, rough: 0.5 }, { at: [-0.25, 0.135, -0.25] });
+  p.add(cyl(0.1, 0.1, 0.27, 16), { color: 0x2f6f7c, metal: 0.4, rough: 0.5 }, { at: [0.3, 0.1, 0.3], rot: [Math.PI / 2, 0, 0.6] });
+  return p.build();
+};
+
+export function createScenery(map: GameMap, pathDistance: (x: number, z: number) => number, density: number) {
+  const group = new Group();
+  const cells = map.cells.flatMap((kind, i) => (kind === "rock" ? [{ x: i % map.width, y: Math.floor(i / map.width) }] : []));
+  const groups: Spot[][] = [[], [], [], [], [], []];
+  for (const c of cells) {
+    const edge = c.x === 0 || c.y === 0 || c.x === map.width - 1 || c.y === map.height - 1;
+    const roll = hash01(c.x, c.y, 1);
+    // Tall trees only at the far and side edges; near and inside the board low pieces keep the view open.
+    const kind = edge && c.y < map.height - 2 ? (roll < 0.45 ? 2 : roll < 0.6 ? 3 : roll < 0.8 ? 0 : 1) : roll < 0.35 ? 4 : roll < 0.6 ? 5 : roll < 0.8 ? 0 : 1;
+    groups[kind].push({ x: worldX(map, c.x), y: 0, z: worldZ(map, c.y), turn: hash01(c.x, c.y, 2) * 6.28, scale: 0.92 + hash01(c.x, c.y, 3) * 0.2 });
+  }
+  for (let i = 0; i < 520; i++) {
+    const x = (hash01(i, 5) - 0.5) * (map.width + 44);
+    const z = (hash01(i, 6) - 0.62) * (map.height + 30);
+    const out = outside(map, x, z);
+    if (out < 0.9) continue;
+    const tree = hash01(i, 7) < 0.42 && out > 2.6 && z < map.height / 2 - 2;
+    if (!tree && hash01(i, 8) < 0.45) continue;
+    const scale = tree ? 0.8 + hash01(i, 9) * Math.min(1.5, out * 0.2) : 0.7 + hash01(i, 9) ** 2 * Math.min(3, out * 0.5);
+    groups[(tree ? 2 : 0) + (hash01(i, 10) < 0.5 ? 1 : 0)].push({ x, y: wildHeight(map, x, z) - 0.05, z, turn: hash01(i, 11) * 6.28, scale, tint: 0.7 + hash01(i, 12) * 0.5 });
+  }
+  const models = [rocks(1), rocks(12), capTree(1), capTree(4), ruin(), crates()];
+  models.forEach((g, i) => {
+    const material = i === 2 || i === 3 ? PLANT : SOLID;
+    // Only pieces whose shadow can reach the picture's centre pay for one.
+    const near = (p: Spot) => outside(map, p.x, p.z) < 4.5;
+    group.add(scatter(g, material, groups[i].filter(near)), scatter(g, material, groups[i].filter((p) => !near(p)), false));
+  });
+
+  const grass: Spot[] = [];
+  const ferns: Spot[] = [];
+  const glowing: Spot[] = [];
+  const count = Math.round(16000 * density);
+  for (let i = 0; i < count; i++) {
+    const x = (hash01(i, 21) - 0.5) * (map.width + 16);
+    const z = (hash01(i, 22) - 0.5) * (map.height + 14);
+    const out = outside(map, x, z);
+    const cx = Math.round(x + (map.width - 1) / 2);
+    const cy = Math.round(z + (map.height - 1) / 2);
+    const cell = out ? "rock" : map.cells[cy * map.width + cx];
+    if (cell === "raised" || cell === "deposit" || pathDistance(x, z) < 0.85) continue;
+    const lush = fbm(x * 0.45 + 9, z * 0.45 + 3, 31, 3);
+    // Building cells stay readable: plants keep to their seams.
+    const seam = Math.max(Math.abs(x + map.width / 2 - 0.5 - cx), Math.abs(z + map.height / 2 - 0.5 - cy));
+    if (cell !== "rock" && (seam < 0.4 || lush < 0.5)) continue;
+    if (cell === "rock" && lush < 0.4) continue;
+    const spot = { x, y: out ? wildHeight(map, x, z) : 0, z, turn: hash01(i, 23) * 6.28, scale: 0.7 + hash01(i, 24) * 0.8, tint: 0.65 + lush * 0.7 };
+    const roll = hash01(i, 25);
+    if (cell === "rock" && roll < 0.1) ferns.push({ ...spot, scale: spot.scale * 1.2 });
+    else if (cell === "rock" && roll < 0.125) glowing.push(spot);
+    else grass.push(spot);
+  }
+  group.add(scatter(tuft(), PLANT, grass, false), scatter(fern(), PLANT, ferns), scatter(bulbs(), PLANT, glowing, false));
+  return group;
+}
+
+/** The hive mouth the swarm crawls out of. */
+export function createNest(map: GameMap) {
+  const p = new Parts();
+  p.add(turned([[1.05, -0.2], [0.98, 0.1], [0.8, 0.38], [0.62, 0.5], [0.5, 0.42], [0.42, 0.15], [0.36, -0.25]], 30), FLESH);
+  p.add(cyl(0.44, 0.38, 0.02, 24), { ...BIO, glow: 1.6 }, { at: [0, -0.02, 0] });
+  for (let i = 0; i < 11; i++) {
+    const a = (i / 11) * Math.PI * 2;
+    const c = Math.cos(a);
+    const s = Math.sin(a);
+    const front = c > 0.75;
+    const h = front ? 0.3 : 0.75 + hash01(i, 3) * 0.6;
+    p.add(limb([[c * 1.15, -0.2, s * 1.15], [c * 1.0, h * 0.5, s * 1.0], [c * 0.72, h * 0.9, s * 0.72], [c * 0.32, h * 1.12, s * 0.32]], 0.13, 0.014, 8, 14), i % 2 ? SHELL : { ...FLESH, color: 0x43254a });
+    p.add(ball(0.09, 10), BIO, { at: [c * 0.88, 0.32, s * 0.88], scale: [1, 0.7, 1] });
+    p.add(limb([[c * 1.0, 0, s * 1.0], [c * 1.5, 0.05, s * 1.5 + 0.1], [c * 2.0, -0.12, s * 2.0 - 0.1]], 0.1, 0.02, 7, 9), FLESH);
+  }
+  for (let i = 0; i < 9; i++) p.around(1, limb([[0, 0, 0], [-0.05, 0.12, 0], [-0.14, 0.2, 0]], 0.03, 0.002, 6, 5), BONE, { radius: 0.56, at: [0, 0.46, 0], start: i * 0.7 });
+  const mesh = new Mesh(p.build(), SOLID);
+  mesh.castShadow = mesh.receiveShadow = true;
+  const { x, y } = map.path[0];
+  const next = map.path[1];
+  const group = new Group();
+  group.position.set(worldX(map, x) - (next.x - x) * 0.25, 0, worldZ(map, y) - (next.y - y) * 0.25);
+  group.rotation.y = Math.atan2(-(next.y - y), next.x - x);
+  const light = new PointLight(0xff3f9e, 9, 6, 1.8);
+  light.position.set(0, 1.1, 0);
+  group.add(mesh, light);
+  return { group, update: (time: number) => void (light.intensity = 8 + Math.sin(time * 1.7) * 3) };
+}
+
+/** The reactor to defend. */
+export function createCore(map: GameMap) {
+  const { x, y } = map.path.at(-1)!;
+  const group = new Group();
+  group.position.set(worldX(map, x), -PATH_DEPTH, worldZ(map, y));
+  const p = new Parts();
+  p.add(plate(0.86, 0.16, 8, 0.04), DARK);
+  p.add(plate(0.74, 0.12, 8, 0.03), STEEL, { at: [0, 0.14, 0] });
+  p.add(ring(0.6, 0.02, 40), ION, { at: [0, 0.27, 0] });
+  p.add(plate(0.42, 0.14, 12, 0.03), DARK, { at: [0, 0.24, 0] });
+  p.around(4, box(0.2, 0.72, 0.17, 0.04), PAINT, { radius: 0.56, at: [0, 0.56, 0], rot: [0, 0, 0.18], start: Math.PI / 4 });
+  p.around(4, box(0.1, 0.5, 0.19, 0.02), ORANGE, { radius: 0.62, at: [0, 0.52, 0], rot: [0, 0, 0.18], start: Math.PI / 4 });
+  p.around(4, box(0.035, 0.36, 0.05, 0.01), ION, { radius: 0.455, at: [0, 0.62, 0], rot: [0, 0, 0.18], start: Math.PI / 4 });
+  p.add(turned([[0.2, 1.34], [0.27, 1.3], [0.27, 1.2], [0.16, 1.14], [0, 1.14]], 20), STEEL);
+  p.add(cyl(0.05, 0.18, 0.12, 16), DARK, { at: [0, 1.38, 0] });
+  const body = new Mesh(p.build(), SOLID);
+  const plasma = new Mesh(new Parts().add(ball(0.23, 24), { color: 0x2fc4f5, glow: 1.7 }).add(cyl(0.035, 0.035, 0.8, 10), { color: 0x9feaff, glow: 1.8 }).build(), SOLID);
+  plasma.position.y = 0.78;
+  const rings = [0.36, 0.3].map((r, i) => {
+    const mesh = new Mesh(new Parts().add(ring(r, 0.016, 40), i ? ION : COPPER_RING).around(3, box(0.07, 0.05, 0.05, 0.01), DARK, { radius: r }).build(), SOLID);
+    mesh.position.y = 0.78;
+    return mesh;
+  });
+  body.castShadow = body.receiveShadow = true;
+  const light = new PointLight(0x4fd9ff, 5, 6, 1.7);
+  light.position.set(0, 1.2, 0);
+  group.add(body, plasma, ...rings, light);
+  let alarm = 0;
+  return {
+    group,
+    hit: () => void (alarm = 1),
+    update: (time: number, dt: number) => {
+      alarm = Math.max(0, alarm - dt * 1.2);
+      rings[0].rotation.set(Math.sin(time * 0.7) * 0.5, time * 0.9, 0);
+      rings[1].rotation.set(Math.PI / 2 + Math.sin(time) * 0.4, 0, time * 1.4);
+      plasma.scale.set(1 + Math.sin(time * 3) * 0.05, 1, 1 + Math.sin(time * 3) * 0.05);
+      light.color.set(0x4fd9ff).lerp(new Color(0xff3020), alarm);
+      light.intensity = 5 + Math.sin(time * 3) + alarm * 30;
+    },
+  };
+}
+const COPPER_RING = { color: 0xd08a55, metal: 0.95, rough: 0.28 };
+
+/** Crystals on every deposit. They shrink as the drill empties it. */
+export function createDeposits(map: GameMap) {
+  const crystal = (color: number, seed: number) => {
+    const p = new Parts();
+    p.add(lump(seed + 20), { ...CONCRETE, color: 0x3a4346 }, { at: [0, -0.02, 0], scale: [0.42, 0.1, 0.4] });
+    return { rock: p.build(), shards: shards(color, seed) };
+  };
+  return map.deposits.map((d, i) => {
+    const { rock, shards } = crystal(d.kind === "xenite" ? 0xb04cff : 0x25d6a8, i);
+    const group = new Group();
+    group.position.set(worldX(map, d.x), 0, worldZ(map, d.y));
+    group.rotation.y = hash01(i, 40) * 6;
+    const base = new Mesh(rock, SOLID);
+    const mesh = new Mesh(shards, SOLID);
+    for (const m of [base, mesh]) m.castShadow = m.receiveShadow = true;
+    group.add(base, mesh);
+    return { group, setLeft: (share: number) => mesh.scale.set(0.5 + share * 0.5, Math.max(0.05, share), 0.5 + share * 0.5) };
+  });
+}
+
+function shards(color: number, seed: number) {
+  const p = new Parts();
+  for (let i = 0; i < 9; i++) {
+    const a = i * 2.4 + seed;
+    const r = i ? 0.1 + (i % 4) * 0.065 : 0;
+    const h = (i ? 0.2 + hash01(i, seed, 50) * 0.24 : 0.52) * (1 - r * 0.6);
+    const w = 0.045 + hash01(i, seed, 51) * 0.035;
+    const tilt = r * 1.5;
+    p.add(turned([[0, 0], [w, 0.02], [w * 1.1, h * 0.7], [0, h]], 6).toNonIndexed(), { color, rough: 0.14, metal: 0.1, glow: 0.35 + hash01(i, seed, 52) * 0.5 }, {
+      at: [Math.cos(a) * r, 0, Math.sin(a) * r],
+      rot: [Math.sin(a) * tilt, 0, -Math.cos(a) * tilt],
+    });
+  }
+  const g = p.build();
+  // Facets, not smooth bodies.
+  g.computeVertexNormals();
+  return g;
+}
+
