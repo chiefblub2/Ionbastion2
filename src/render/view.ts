@@ -63,7 +63,7 @@ export class BoardView {
     this.nest = createNest(this.map);
     this.core = createCore(this.map);
     this.deposits = createDeposits(this.map);
-    this.swarm = new Swarm(Object.keys(ALIENS) as AlienKind[]);
+    this.swarm = new Swarm(Object.keys(ALIENS) as AlienKind[], game.mission.swarm);
     this.fx = new Effects(quality.flashLights);
     this.range = new RangeView(this.map);
     this.stage.scene.add(
@@ -120,7 +120,7 @@ export class BoardView {
     }
     if (this.ghost?.key !== kind) {
       if (this.ghost) this.stage.scene.remove(this.ghost.model.root);
-      const model = createModel(kind, 1);
+      const model = createModel(kind, 1, this.genome(kind));
       model.root.traverse((o) => {
         if (!(o instanceof Mesh)) return;
         o.material = this.ghostMaterial;
@@ -131,19 +131,21 @@ export class BoardView {
     }
     this.ghostMaterial.color.set(ok ? 0x59d9ff : 0xff3b47);
     this.ghost.model.root.position.copy(this.toWorld(at, cellHeight(this.map, at.x, at.y)));
-    this.range.show(at, kind === "drill" ? 0 : towerStats(this.map, { kind, level: 1, ...at }).range, ok);
+    this.range.show(at, kind === "drill" ? 0 : towerStats(this.game.mission, { kind, level: 1, ...at }).range, ok);
   }
 
   select(unit: Tower | Drill | undefined) {
     if (!unit) this.range.hide();
-    else this.range.show(unit, "kind" in unit ? towerStats(this.map, unit).range : 0);
+    else this.range.show(unit, "kind" in unit ? towerStats(this.game.mission, unit).range : 0);
   }
+
+  private genome = (kind: TowerKind | "drill") => (kind === "drill" ? undefined : this.game.mission.hybrids?.[kind]);
 
   private unit(id: number, kind: TowerKind | "drill", level: number, at: Point) {
     const key = `${kind}-${level}`;
     let u = this.units.get(id);
     if (u?.key === key) return u;
-    const model = createModel(kind, level);
+    const model = createModel(kind, level, this.genome(kind));
     model.root.position.copy(this.toWorld(at, cellHeight(this.map, at.x, at.y)));
     if (u) this.stage.scene.remove(u.model.root);
     u = { model, key, yaw: u?.yaw ?? -Math.PI / 2 + (hash01(id) - 0.5), kick: 0, follow: u?.follow };
@@ -211,6 +213,9 @@ export class BoardView {
           else this.fx.flak(this.muzzle(e.tower)!, to, e.radius, FX.burst);
           break;
         }
+        case "spores":
+          this.fx.spores(this.toWorld(e.at, 0.1), e.radius);
+          break;
         case "frost": {
           const tower = towers.find((t) => t.id === e.tower);
           if (tower) this.fx.frost(this.toWorld(tower, 0.08), e.radius, FX.frost);
@@ -331,6 +336,10 @@ export class BoardView {
       const pose = this.pose(alien, alpha, dt);
       this.poses.set(alien.id, pose);
       this.swarm.put(alien.kind, pose);
+      if (dt && (alien.crack || alien.stun) && hash01(s.tick, alien.id) < 0.12) {
+        const at = this.body(alien.id);
+        if (at) this.fx.mark(at, alien.stun && alien.stun.left > 0 ? 0xc58bff : 0xffb35a);
+      }
       const def = ALIENS[alien.kind];
       const hidden = isBelow(alien);
       if (hidden && dt && hash01(s.tick, alien.id) < 0.35) this.fx.dirt(new Vector3(pose.x, -PATH_DEPTH + 0.05, pose.z));
@@ -381,7 +390,7 @@ export class BoardView {
         u.model.head.position.x = Math.sin(u.kick * 60) * 0.004;
         if (hash01(s.tick, d.id) < dt * 14) this.fx.dig(this.toWorld(d, 0.12), FX[deposit.kind]);
       }
-      const max = drillMaxHp(d);
+      const max = drillMaxHp(this.game.mission, d);
       if (d.hp < max) this.bars.put(worldX(this.map, d.x), 1.15, worldZ(this.map, d.y), 0.62, d.hp / max, true);
     }
     for (const [id, u] of this.units) {

@@ -1,7 +1,8 @@
-import { DRILL, SELL_SHARE, WAVE_BONUS, depositSize } from "../content/economy";
+import { DRILL, WAVE_BONUS, depositSize } from "../content/economy";
+import { BASE_MODS } from "../content/relics";
 import { TOWERS } from "../content/towers";
 import { moveAliens, spawn } from "./aliens";
-import { attack, moveShells, tickAcid } from "./combat";
+import { attack, moveShells, tickAcid, towerStats } from "./combat";
 import { fnv, stable } from "./hash";
 import { depositAt, drillMaxHp, drillPrice, mine, repairPrice } from "./mining";
 import { pathDistance } from "./path";
@@ -11,8 +12,8 @@ export const STEP = 1 / 30;
 
 const no = (reason: Refusal): Result => ({ ok: false, reason });
 
-export const waveBonus = (wave: number) => WAVE_BONUS.base + WAVE_BONUS.perWave * wave;
-export const sellValue = (spent: number) => Math.floor(spent * SELL_SHARE);
+export const waveBonus = ({ mods = BASE_MODS }: Mission, wave: number) => WAVE_BONUS.base + WAVE_BONUS.perWave * wave + mods.waveBonus;
+export const sellValue = ({ mods = BASE_MODS }: Mission, spent: number) => Math.floor(spent * mods.sell);
 
 export function initialState(mission: Mission): State {
   return {
@@ -21,8 +22,8 @@ export function initialState(mission: Mission): State {
     wave: 0,
     waveTime: 0,
     ore: mission.ore,
-    xenite: 0,
-    core: mission.core,
+    xenite: mission.xenite ?? 0,
+    core: mission.coreLeft ?? mission.core,
     kills: 0,
     mined: 0,
     dealt: { kinetic: 0, thermal: 0, shock: 0, acid: 0 },
@@ -106,7 +107,7 @@ export class Game {
       case "build": {
         const reason = this.blocked(c.x, c.y);
         if (reason) return no(reason);
-        const { cost } = TOWERS[c.tower].levels[0];
+        const { cost } = towerStats(this.mission, { kind: c.tower, level: 1, x: c.x, y: c.y });
         if (!this.pay(cost)) return no("no-ore");
         const id = s.nextId++;
         s.towers.push({ id, kind: c.tower, x: c.x, y: c.y, level: 1, cooldown: 0, spent: cost, priority: "first", damageDealt: 0, kills: 0 });
@@ -119,7 +120,9 @@ export class Game {
         const cost = drillPrice(s);
         if (!this.pay(cost)) return no("no-ore");
         const id = s.nextId++;
-        s.drills.push({ id, x: c.x, y: c.y, level: 1, hp: DRILL[0].hp, spent: cost, progress: 0 });
+        s.drills.push({ id, x: c.x, y: c.y, level: 1, hp: 0, spent: cost, progress: 0 });
+        const drill = s.drills.at(-1)!;
+        drill.hp = drillMaxHp(this.mission, drill);
         this.emit({ type: "build", at: { x: c.x, y: c.y } });
         return { ok: true, id };
       }
@@ -128,19 +131,19 @@ export class Game {
         const drill = s.drills.find((d) => d.id === c.id);
         const unit = tower ?? drill;
         if (!unit) return no("missing");
-        const next = (tower ? TOWERS[tower.kind].levels : DRILL)[unit.level];
-        if (!next) return no("max-level");
-        if (!this.pay(next.cost)) return no("no-ore");
-        if (drill) drill.hp += DRILL[drill.level].hp - drillMaxHp(drill);
+        if (!(tower ? TOWERS[tower.kind].levels : DRILL)[unit.level]) return no("max-level");
+        const cost = tower ? towerStats(this.mission, { ...tower, level: tower.level + 1 }).cost : DRILL[unit.level].cost;
+        if (!this.pay(cost)) return no("no-ore");
+        if (drill) drill.hp += drillMaxHp(this.mission, { ...drill, level: drill.level + 1 }) - drillMaxHp(this.mission, drill);
         unit.level++;
-        unit.spent += next.cost;
+        unit.spent += cost;
         this.emit({ type: "upgrade", at: { x: unit.x, y: unit.y } });
         return { ok: true };
       }
       case "sell": {
         const unit = [...s.towers, ...s.drills].find((u) => u.id === c.id);
         if (!unit) return no("missing");
-        s.ore += sellValue(unit.spent);
+        s.ore += sellValue(this.mission, unit.spent);
         s.towers = s.towers.filter((t) => t !== unit);
         s.drills = s.drills.filter((d) => d !== unit);
         this.emit({ type: "sell", at: { x: unit.x, y: unit.y } });
@@ -149,9 +152,9 @@ export class Game {
       case "repair": {
         const drill = s.drills.find((d) => d.id === c.id);
         if (!drill) return no("missing");
-        if (drill.hp >= drillMaxHp(drill)) return no("intact");
-        if (!this.pay(repairPrice(drill))) return no("no-ore");
-        drill.hp = drillMaxHp(drill);
+        if (drill.hp >= drillMaxHp(this.mission, drill)) return no("intact");
+        if (!this.pay(repairPrice(this.mission, drill))) return no("no-ore");
+        drill.hp = drillMaxHp(this.mission, drill);
         this.emit({ type: "repair", at: { x: drill.x, y: drill.y } });
         return { ok: true };
       }
@@ -183,7 +186,7 @@ export class Game {
     if (s.spawns.length || s.aliens.length) return;
     s.shells = [];
     for (const t of s.towers) delete t.stunned;
-    s.ore += waveBonus(s.wave);
+    s.ore += waveBonus(this.mission, s.wave);
     this.emit({ type: "wave-clear", wave: s.wave });
     if (s.wave >= this.mission.waves.length) this.end(true);
     else s.status = "ready";

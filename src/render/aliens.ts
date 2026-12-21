@@ -1,5 +1,7 @@
 import { BufferAttribute, type BufferGeometry, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, Quaternion, Vector3 } from "three";
-import type { AlienKind } from "../sim/types";
+import { ALIENS } from "../content/aliens";
+import type { AlienKind, Swarm as Mutations } from "../sim/types";
+import { mutate } from "./xeno";
 import { BIO, BONE, FLESH, SHELL } from "./palette";
 import { CHITIN, CHITIN_DEPTH, Parts, ball, limb, slab, turned } from "./surface";
 
@@ -258,9 +260,9 @@ export class Swarm {
   private p = new Vector3();
   private s = new Vector3();
 
-  constructor(kinds: AlienKind[]) {
+  constructor(kinds: AlienKind[], mutations: Mutations = {}) {
     for (const kind of kinds) {
-      const g = BODIES[kind]();
+      const g = mutate(BODIES[kind](), ALIENS[kind].size, mutations);
       if (!g.attributes.limb) g.setAttribute("limb", new BufferAttribute(new Float32Array(g.attributes.position.count * 4), 4));
       const anim = new InstancedBufferAttribute(new Float32Array(CAPACITY * 4), 4);
       const flash = new InstancedBufferAttribute(new Float32Array(CAPACITY * 3), 3);

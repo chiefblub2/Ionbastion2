@@ -1,0 +1,47 @@
+import { launch } from "./browser";
+import { type Outcome, type Run, choose, finishMission, leaveCamp, newRun, splice, takeRelic } from "../src/run/run";
+
+/** Pictures of every screen of a run into `shots/` (`npm run dev` running), and a check that nothing overflows sideways. `-- map camp` picks some. */
+const won = (dealt: Partial<Outcome["dealt"]>): Outcome => ({ status: "won", core: 14, xenite: 26, kills: 118, mined: 640, dealt: { kinetic: 0, thermal: 0, shock: 0, acid: 0, ...dealt } });
+const states: Record<string, Run | undefined> = { title: undefined };
+let run = finishMission(choose(newRun(5), 0), won({ kinetic: 9 }));
+states.reward = run;
+run = states.map = takeRelic(run, run.offers[0]);
+run = finishMission(choose(run, 0), won({ kinetic: 9 }));
+run = choose(takeRelic(run, run.offers[1]), 0);
+states.camp = run;
+const genome = (["chitin", "spore", "synapse"] as const).find((g) => run.genomes[g])!;
+run = states["map-elite"] = leaveCamp(splice(run, "railgun", genome));
+run = { ...choose(run, 1), hybrids: { railgun: "chitin", mortar: "spore", arc: "synapse", acid: "chitin", flak: "spore", cryo: "synapse" } };
+states.hybrids = run;
+states.mutants = { ...run, swarm: { plating: 2, frenzy: 1, regrowth: 1, mucus: 1 } };
+states["mutants-heat"] = { ...run, swarm: { heatscale: 2, insulation: 2 } };
+states.result = finishMission(run, { ...won({}), status: "lost", core: 0 });
+
+const INJECT: Record<string, string> = {
+  hybrids: `["railgun", "mortar", "arc", "acid", "flak", "cryo"].forEach((kind, i) => { for (const level of [1, 3]) game.state.towers.push({ id: 100 + i * 3 + level, kind, x: 6 + i * 1.4, y: 5 + level * 0.9, level, cooldown: 0, spent: 0, priority: "first", damageDealt: 0, kills: 0 }); }); view.camera.look(-0.2, 0.2, 0.36, 0.1);`,
+  mutants: `game.state.aliens = ["skitter", "mite", "gnawer", "broodsac", "mender", "bulwark", "burrower", "drifter"].map((kind, i) => ({ id: 900 + i, kind, hp: 9e5, maxHp: 9e5, distance: 15.4 + i * 1.12 + (kind === "burrower" ? 1.5 : 0), pace: 1, act: 1 })); const p = game.mission.map.path[19]; view.camera.look(p.x - 9.5, p.y - 6, 0.4, 0);`,
+};
+INJECT["mutants-heat"] = INJECT.mutants;
+
+const only = process.argv.slice(2).filter((a) => a !== "--");
+const browser = await launch();
+await Promise.all(
+  Object.entries(states).filter(([name]) => !only.length || only.includes(name)).map(async ([name, state]) => {
+    const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    if (state) await context.addInitScript((text) => localStorage.setItem("xeno:run", text), JSON.stringify(state));
+    const page = await context.newPage();
+    page.on("pageerror", (e) => console.log("PAGE ERROR", name, e.message));
+    await page.goto(`http://localhost:4180/?quality=${INJECT[name] ? "high" : "low"}`);
+    await page.waitForFunction("window.__xeno");
+    if (state) await page.evaluate("window.__xeno.enter()");
+    if (INJECT[name]) await page.evaluate(`{ const { game, view } = window.__xeno; ${INJECT[name]} }`);
+    await page.waitForTimeout(2500);
+    const wide = await page.evaluate(() => [...document.querySelectorAll(".screen *, .hud *")].filter((e) => e.getClientRects().length && e.getBoundingClientRect().right > innerWidth + 1).length);
+    if (wide) console.log(`OVERFLOW ${name}: ${wide} elements`);
+    await page.screenshot({ path: `shots/screen-${name}.png`, timeout: 60000 });
+    console.log(`shots/screen-${name}.png`);
+    await context.close();
+  }),
+);
+await browser.close();

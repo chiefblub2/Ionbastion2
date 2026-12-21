@@ -1,0 +1,163 @@
+import { expect, test } from "vitest";
+import { GENOME_KINDS, HYBRIDS } from "../content/genomes";
+import { REACH } from "../content/maps";
+import { ANSWER, MAX_MUTATION, MUTATIONS, MUTATION_KINDS, RESIST_CAP } from "../content/mutations";
+import { BASE_MODS, RELICS, RELIC_KINDS, modsOf } from "../content/relics";
+import { TOWER_KINDS } from "../content/towers";
+import { vary } from "../content/vary";
+import { spawn } from "../sim/aliens";
+import { attack, damage, towerStats } from "../sim/combat";
+import { Game, STEP } from "../sim/game";
+import { damageFactor } from "../sim/mutation";
+import { pathDistance } from "../sim/path";
+import { streamOf } from "../sim/rng";
+import type { DamageType } from "../sim/types";
+import { newJournal, replay } from "./journal";
+import { type Outcome, type Run, actOf, canSplice, choose, finishMission, leaveCamp, missionOf, newRun, repair, splice, takeRelic } from "./run";
+import { parseRun } from "./storage";
+
+const outcome = (type: DamageType, over: Partial<Outcome> = {}): Outcome => ({ status: "won", core: 15, xenite: 20, kills: 1, mined: 1, dealt: { kinetic: 0, thermal: 0, shock: 0, acid: 0, [type]: 9 }, ...over });
+/** Plays on paper up to the first camp. */
+function atCamp(seed = 5): Run {
+  let run = choose(newRun(seed), 0);
+  run = finishMission(run, outcome("kinetic"));
+  run = choose(takeRelic(run, run.offers[0]), 1);
+  run = finishMission(run, outcome("kinetic"));
+  return choose(takeRelic(run, run.offers[0]), 0);
+}
+
+test("the swarm answers the damage that hurt it most, one mission later", () => {
+  for (const type of Object.keys(ANSWER) as DamageType[]) {
+    const run = finishMission(choose(newRun(3), 0), outcome(type));
+    expect(run.adapting).toBe(ANSWER[type]);
+    const next = choose(takeRelic(run, run.offers[0]), 0);
+    expect(next.swarm[ANSWER[type]]).toBeGreaterThanOrEqual(1);
+    expect(damageFactor(next.swarm, type)).toBeLessThan(1);
+  }
+});
+
+test("resistance is capped, every mutation has a weak side, hybrids cut through", () => {
+  const worst = Object.fromEntries(MUTATION_KINDS.map((k) => [k, MAX_MUTATION]));
+  for (const kind of MUTATION_KINDS) {
+    const m = MUTATIONS[kind];
+    expect(m.weakTo || (m.hp ?? 0) < 0 || (m.speed ?? 0) < 0).toBeTruthy();
+    if (!m.resists) continue;
+    expect(damageFactor(worst, m.resists)).toBeGreaterThanOrEqual(1 - RESIST_CAP);
+    expect(damageFactor({ [kind]: 1 }, m.weakTo!)).toBeGreaterThan(1);
+    expect(damageFactor({ [kind]: 1 }, m.resists, true)).toBeGreaterThan(damageFactor({ [kind]: 1 }, m.resists));
+  }
+});
+
+test("every hybrid marks what it hits", () => {
+  const map = { ...REACH };
+  for (const tower of TOWER_KINDS) {
+    for (const genome of GENOME_KINDS) {
+      const game = new Game({ id: "t", name: "T", map, ore: 9999, core: 20, hpGrowth: 0, toughness: 50, hybrids: { [tower]: genome }, waves: [[{ alien: "mite", count: 1, interval: 1, delay: 9999 }]] });
+      game.command({ type: "build", tower, x: 6, y: 2 });
+      game.command({ type: "wave" });
+      const aliens = [11, 11.5, 12].map((d) => spawn(game, tower === "flak" ? "drifter" : "gnawer", d));
+      const mark = HYBRIDS[tower][genome].kind;
+      let marked = false;
+      for (let i = 0; i < 1200 && !marked; i++) {
+        aliens.forEach((a, k) => (a.distance = 11 + k / 2));
+        game.tick();
+        marked = aliens.some((a) => a[mark]);
+      }
+      expect(marked, `${genome} ${tower}`).toBe(true);
+    }
+  }
+});
+
+test("infested aliens hurt their neighbours when they die, cracked ones take more", () => {
+  const game = new Game({ id: "t", name: "T", map: REACH, ore: 0, core: 20, hpGrowth: 0, waves: [[]] });
+  const [a, b] = [spawn(game, "gnawer", 5), spawn(game, "gnawer", 5.5)];
+  a.spores = { share: 0.3, radius: 1, left: 1, source: 0 };
+  damage(game, a, { amount: 1e5, type: "kinetic", source: 0 });
+  expect(b.maxHp - b.hp).toBeCloseTo(a.maxHp * 0.3);
+  const before = b.hp;
+  b.crack = { share: 0.5, left: 1 };
+  damage(game, b, { amount: 10, type: "kinetic", source: 0 });
+  expect(before - b.hp).toBeCloseTo(15);
+});
+
+test("a camp gives either repairs or splices, and splices cost", () => {
+  const camp = atCamp();
+  expect(camp.phase).toBe("camp");
+  const genome = GENOME_KINDS.find((g) => camp.genomes[g])!;
+  const spliced = splice(camp, "railgun", genome);
+  expect(spliced.hybrids.railgun).toBe(genome);
+  expect(spliced.xenite).toBeLessThan(camp.xenite);
+  expect(spliced.genomes[genome]).toBe(camp.genomes[genome] - 1);
+  expect(repair(spliced)).toBe(spliced);
+  const repaired = repair(camp);
+  expect(repaired.core).toBeGreaterThan(camp.core);
+  expect(canSplice(repaired, "railgun", genome)).toBe(false);
+  expect(choose(leaveCamp(spliced), 0).phase).toBe("mission");
+});
+
+test("core and Xenite carry over, a loss ends the run, the boss wins it", () => {
+  let run = leaveCamp(atCamp());
+  run = choose(run, 0);
+  expect(missionOf(run)).toMatchObject({ coreLeft: run.core, xenite: run.xenite });
+  expect(new Game(missionOf(run)).state).toMatchObject({ core: run.core, xenite: run.xenite });
+  expect(finishMission(run, outcome("acid", { status: "lost", core: 0 })).phase).toBe("lost");
+  run = finishMission(run, outcome("acid"));
+  run = choose(leaveCamp(choose(takeRelic(run, run.offers[0]), 0)), 0);
+  expect(finishMission(run, outcome("acid")).phase).toBe("won");
+});
+
+test("offers never repeat an owned relic, and every relic changes something", () => {
+  const run = finishMission({ ...choose(newRun(9), 0), relics: RELIC_KINDS.slice(0, 6) }, outcome("shock"));
+  expect(new Set(run.offers).size).toBe(run.offers.length);
+  expect(run.offers.some((r) => run.relics.includes(r))).toBe(false);
+  for (const r of RELIC_KINDS) expect(RELICS[r].core || JSON.stringify(modsOf([r])) !== JSON.stringify(BASE_MODS), r).toBeTruthy();
+  const at = { kind: "railgun", level: 1, x: 6, y: 2 } as const;
+  expect(towerStats({ map: REACH, mods: modsOf(["tungsten"]) }, at).damage).toBeGreaterThan(towerStats({ map: REACH }, at).damage);
+});
+
+test("varied maps keep path, amounts and distances", () => {
+  const varied = vary(REACH, streamOf(4, "x"));
+  const worth = (m: typeof REACH) => m.deposits.map((d) => `${d.kind}${Math.min(4, Math.round(pathDistance(m, d)))}`).sort();
+  expect(varied.path).toEqual(REACH.path);
+  expect(worth(varied)).toEqual(worth(REACH));
+  expect([...varied.cells].sort()).toEqual([...REACH.cells].sort());
+  expect(varied.cells).not.toEqual(REACH.cells);
+  for (const d of varied.deposits) expect(varied.cells[d.y * varied.width + d.x]).toBe("deposit");
+  expect(actOf(77)).toEqual(actOf(77));
+});
+
+test("a journal rebuilds a mission exactly, and a foreign one is refused", () => {
+  const mission = missionOf(choose(newRun(12), 0));
+  const game = new Game(mission);
+  const journal = newJournal(mission);
+  const give = (c: Parameters<Game["command"]>[0]) => {
+    const tick = game.state.tick;
+    if (game.command(c).ok) journal.entries.push([tick, c]);
+  };
+  const free = mission.map.cells.flatMap((_, i) => (game.blocked(i % 20, Math.floor(i / 20)) ? [] : [i]));
+  give({ type: "build", tower: "railgun", x: free[40] % 20, y: Math.floor(free[40] / 20) });
+  give({ type: "wave" });
+  for (let i = 0; i < 400; i++) game.tick();
+  give({ type: "build", tower: "cryo", x: free[50] % 20, y: Math.floor(free[50] / 20) });
+  for (let i = 0; i < 100; i++) game.tick();
+  Object.assign(journal, { tick: game.state.tick, hash: game.hash() });
+  expect(replay(mission, JSON.parse(JSON.stringify(journal)))?.hash()).toBe(game.hash());
+  expect(replay(mission, { ...journal, hash: 1 })).toBeUndefined();
+  expect(replay({ ...mission, id: "other" }, journal)).toBeUndefined();
+});
+
+test("stored runs survive, damaged ones read as none", () => {
+  const run = atCamp();
+  expect(parseRun(JSON.stringify(run))).toEqual(run);
+  for (const bad of [null, "", "{}", "[]", JSON.stringify({ ...run, relics: ["nope"] }), JSON.stringify({ ...run, column: 99 }), JSON.stringify({ ...run, v: 2 })]) expect(parseRun(bad), String(bad)).toBeUndefined();
+});
+
+test("a hybrid's paralysis never locks an alien for good", () => {
+  const game = new Game({ id: "t", name: "T", map: REACH, ore: 9999, core: 20, hpGrowth: 0, toughness: 99, hybrids: { railgun: "synapse" }, waves: [[{ alien: "mite", count: 1, interval: 1, delay: 9999 }]] });
+  for (const x of [5, 6, 7]) for (const y of [1, 2]) game.command({ type: "build", tower: "railgun", x, y });
+  game.command({ type: "wave" });
+  const alien = spawn(game, "bulwark", 10);
+  for (let i = 0; i < 300; i++) game.tick();
+  expect(alien.distance).toBeGreaterThan(11);
+  attack(game, STEP);
+});

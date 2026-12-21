@@ -2,6 +2,7 @@ import { ALIENS } from "../src/content/aliens";
 import { TOWERS, TOWER_KINDS } from "../src/content/towers";
 import { RAISED_RANGE } from "../src/content/economy";
 import { Game } from "../src/sim/game";
+import { damageFactor } from "../src/sim/mutation";
 import { drillPrice } from "../src/sim/mining";
 import { coverage, pathDistance } from "../src/sim/path";
 import type { Mission, Status, TowerKind } from "../src/sim/types";
@@ -28,7 +29,11 @@ function demand(mission: Mission, wave: number): Record<TowerKind, number> {
     if (def.hp < 60 || def.split) crowd += hp;
   }
   const ground = 1 - air / all;
-  return { railgun: 1, arc: 0.4 + crowd / all, flak: (air / all) * 2.5, acid: ground * 0.5 + (armored / all) * 1.5, mortar: ground * (0.5 + crowd / all / 2), cryo: 0.35 };
+  // A hybrid is worth more, a resisted damage type less.
+  const factor = (k: TowerKind) => damageFactor(mission.swarm, TOWERS[k].type ?? "kinetic", !!mission.hybrids?.[k]) ** 2 * (mission.hybrids?.[k] ? 1.3 : 1);
+  const want = { railgun: 1, arc: 0.4 + crowd / all, flak: (air / all) * 2.5, acid: ground * 0.5 + (armored / all) * 1.5, mortar: ground * (0.5 + crowd / all / 2), cryo: 0.35 };
+  for (const k of TOWER_KINDS) want[k] *= factor(k);
+  return want;
 }
 
 /** Plays a mission between waves only: drills first up to the plan, then the best free cell or the cheapest upgrade. */
@@ -48,6 +53,9 @@ export function play(mission: Mission, plan: Plan) {
   );
   // Safe ore first: the bot does not defend its drills on purpose.
   const spots = map.deposits.filter((d) => d.kind === "ore").sort((a, b) => pathDistance(map, a) - pathDistance(map, b));
+  // The third drill goes for Xenite.
+  const xenite = map.deposits.find((d) => d.kind === "xenite");
+  if (xenite) spots.splice(2, 0, xenite);
   const lives: number[] = [];
   while (game.state.status === "ready") {
     const s = game.state;

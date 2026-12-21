@@ -1,0 +1,26 @@
+import { Game } from "../sim/game";
+import type { Command, Mission } from "../sim/types";
+
+/** A mission under way as its commands and the tick each was given at: enough to rebuild it exactly. */
+export interface Journal {
+  mission: string;
+  entries: [tick: number, command: Command][];
+  tick: number;
+  hash: number;
+}
+
+export const newJournal = (mission: Mission): Journal => ({ mission: mission.id, entries: [], tick: 0, hash: 0 });
+
+/** Rebuilds the mission, or gives `undefined` when the outcome differs (the game's rules changed since). */
+export function replay(mission: Mission, journal: Journal): Game | undefined {
+  if (journal.mission !== mission.id) return;
+  const game = new Game(mission);
+  const until = (tick: number) => {
+    while (game.state.tick < tick && game.state.status === "wave") game.tick();
+    return game.state.tick === tick;
+  };
+  for (const [tick, command] of journal.entries) if (!until(tick) || !game.command(command).ok) return;
+  if (!until(journal.tick) || game.hash() !== journal.hash) return;
+  game.drain();
+  return game;
+}

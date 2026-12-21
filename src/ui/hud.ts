@@ -1,13 +1,15 @@
 import { ALIENS } from "../content/aliens";
-import { DRILL, SELL_SHARE } from "../content/economy";
+import { DRILL } from "../content/economy";
 import { TOWERS, TOWER_KINDS } from "../content/towers";
-import { MISSIONS } from "../content/missions";
+import { GENOMES, HYBRIDS } from "../content/genomes";
+import { MUTATIONS, MUTATION_KINDS } from "../content/mutations";
 import { phaseOf } from "../sim/aliens";
 import { towerStats } from "../sim/combat";
-import type { Game } from "../sim/game";
-import { depositAt, drillMaxHp, drillPrice, repairPrice } from "../sim/mining";
+import { type Game, sellValue } from "../sim/game";
+import { depositAt, drillMaxHp, drillPrice, drillRate, repairPrice } from "../sim/mining";
 import type { AlienKind, Command, Drill, Point, Priority, Refusal, Tower, TowerKind } from "../sim/types";
-import { alienTraits, targetText, towerRows } from "./facts";
+import { alienTraits, graftText, mutationText, roman, targetText, towerRows } from "./facts";
+import { guideOf } from "./guide";
 
 export type Tool = TowerKind | "drill";
 export const TOOLS: Tool[] = [...TOWER_KINDS, "drill"];
@@ -33,9 +35,10 @@ export interface HudActions {
   deselect: () => void;
   pause: () => void;
   speed: () => void;
-  restart: () => void;
+  /** Leaves an ended mission. */
   next: () => void;
-  mission: (id: string) => void;
+  menu: () => void;
+  sound: () => void;
   quality: () => void;
 }
 
@@ -45,6 +48,7 @@ export interface HudState {
   paused: boolean;
   speed: number;
   quality: string;
+  sound: boolean;
 }
 
 const el = <T extends HTMLElement>(root: ParentNode, q: string) => root.querySelector<T>(q)!;
@@ -55,7 +59,7 @@ export class Hud {
   private cache = new Map<string, string>();
   private toastTimer = 0;
 
-  constructor(host: HTMLElement, private game: Game, actions: HudActions, icons: Map<string, string>) {
+  constructor(host: HTMLElement, private game: Game, actions: HudActions, icon: (tool: Tool) => string, private guide: boolean) {
     this.root = document.createElement("div");
     this.root.className = "hud";
     this.root.innerHTML = `
@@ -68,33 +72,32 @@ export class Hud {
         <div class="panel wave">
           <div class="wave-head"><b data-t="wave"></b><span data-t="phase"></span></div>
           <div class="forecast" data-h="forecast"></div>
+          <div class="swarm-now">${MUTATION_KINDS.filter((k) => game.mission.swarm?.[k]).map((k) => `<span title="${mutationText(k, game.mission.swarm![k]!)}">${MUTATIONS[k].name} ${roman(game.mission.swarm![k]!)}</span>`).join("")}</div>
         </div>
         <div class="panel controls">
-          <select title="Mission" aria-label="Mission">${MISSIONS.map((m, i) => `<option value="${m.id}"${m.id === game.mission.id ? " selected" : ""}>${i + 1} ${m.name}</option>`).join("")}</select>
           <button data-a="pause" title="Pause (Space)"></button>
           <button data-a="speed" title="Game speed (X)"></button>
+          <button data-a="sound" title="Sound"></button>
           <button data-a="quality" title="Graphics quality"></button>
+          <button data-a="menu" title="Back to the menu; the mission is kept">Menu</button>
         </div>
       </header>
       <div class="panel boss" hidden><div><b data-t="boss"></b><span data-t="boss-phase"></span></div><i></i></div>
       <aside class="panel card" hidden></aside>
       <div class="floats"></div>
+      <div class="panel guide" hidden></div>
       <div class="toast" role="status"></div>
       <footer class="bottom">
         <div class="panel tools">${TOOLS.map((t, i) => {
-          const name = t === "drill" ? "Drill" : TOWERS[t].name;
+          const genome = t === "drill" ? undefined : game.mission.hybrids?.[t];
+          const name = t === "drill" ? "Drill" : genome ? HYBRIDS[t][genome].name : TOWERS[t].name;
           const role = t === "drill" ? "Mines ore and Xenite during waves" : TOWERS[t].role;
-          return `<button class="tool" data-tool="${t}" title="${role}"><kbd>${i + 1}</kbd><img src="${icons.get(t)}" alt=""><span>${name}</span><b data-t="price-${t}"></b></button>`;
+          return `<button class="tool" data-tool="${t}" title="${role}"><kbd>${i + 1}</kbd><img src="${icon(t)}" alt=""><span>${name}</span><b data-t="price-${t}"></b></button>`;
         }).join("")}</div>
         <button class="go" data-a="wave"><span data-t="go"></span><kbd>N</kbd></button>
       </footer>
-      <div class="end" hidden><div class="panel"><h1 data-t="end-title"></h1><p data-t="end-text"></p><div class="end-acts"><button class="go" data-a="next">Next mission</button><button class="go plain" data-a="restart">Play again</button></div></div></div>`;
+      <div class="end" hidden><div class="panel"><h1 data-t="end-title"></h1><p data-t="end-text"></p><div class="end-acts"><button class="go" data-a="next">Continue</button></div></div></div>`;
     host.append(this.root);
-    el<HTMLSelectElement>(this.root, "select").addEventListener("change", (e) => {
-      const s = e.currentTarget as HTMLSelectElement;
-      s.blur();
-      actions.mission(s.value);
-    });
     this.root.addEventListener("click", (e) => {
       const b = (e.target as HTMLElement).closest<HTMLElement>("button");
       if (!b) return;
@@ -102,7 +105,7 @@ export class Hud {
       const { tool, a, id, priority } = b.dataset;
       if (tool) return actions.pick(this.tool === tool ? undefined : (tool as Tool));
       if (a === "wave") return actions.command({ type: "wave" });
-      if (a === "pause" || a === "speed" || a === "restart" || a === "next" || a === "quality") return actions[a]();
+      if (a === "pause" || a === "speed" || a === "next" || a === "quality" || a === "sound" || a === "menu") return actions[a]();
       if (a === "close") return actions.deselect();
       if (a === "upgrade" || a === "sell" || a === "repair") return actions.command({ type: a, id: Number(id) });
       if (priority) actions.command({ type: "priority", id: Number(id), priority: priority as Priority });
@@ -110,6 +113,7 @@ export class Hud {
   }
 
   private tool: Tool | undefined;
+  private seen = { selected: false };
 
   private text(key: string, value: string) {
     if (this.cache.get(key) === value) return;
@@ -165,7 +169,7 @@ export class Hud {
         : "<em>Last wave</em>",
     );
     for (const t of TOOLS) {
-      const price = t === "drill" ? drillPrice(s) : TOWERS[t].levels[0].cost;
+      const price = t === "drill" ? drillPrice(s) : towerStats(this.game.mission, { kind: t, level: 1, x: 0, y: 0 }).cost;
       this.text(`price-${t}`, String(price));
       const b = el(this.root, `[data-tool="${t}"]`);
       b.classList.toggle("active", v.tool === t);
@@ -178,6 +182,11 @@ export class Hud {
     el(this.root, '[data-a="pause"]').classList.toggle("active", v.paused);
     this.html("speed", el(this.root, '[data-a="speed"]'), `${v.speed}×`);
     this.html("quality", el(this.root, '[data-a="quality"]'), v.quality);
+    this.html("sound", el(this.root, '[data-a="sound"]'), v.sound ? "Sound on" : "Sound off");
+    if (v.selected) this.seen.selected = true;
+    const hint = this.guide ? guideOf(s, this.seen) : undefined;
+    el(this.root, ".guide").hidden = !hint;
+    if (hint) this.html("guide", el(this.root, ".guide"), hint);
     const boss = s.aliens.find((a) => ALIENS[a.kind].phases);
     const bar = el(this.root, ".boss");
     bar.hidden = !boss;
@@ -192,8 +201,7 @@ export class Hud {
     el(this.root, ".end").hidden = !over;
     if (over) {
       this.text("end-title", s.status === "won" ? `${this.game.mission.name} holds` : "Core lost");
-      el(this.root, '[data-a="next"]').hidden = s.status === "lost" || this.game.mission === MISSIONS.at(-1);
-      this.text("end-text", `${s.kills} aliens killed · ${s.mined} ore mined · ${s.xenite} Xenite secured`);
+      this.text("end-text", `${s.kills} aliens killed · ${s.mined} ore mined · ${s.xenite} Xenite in store`);
     }
   }
 
@@ -211,10 +219,13 @@ export class Hud {
     let extra = "";
     if ("kind" in unit) {
       const def = TOWERS[unit.kind];
-      const now = towerStats(mission.map, unit);
-      const up = def.levels[unit.level] ? towerStats(mission.map, { ...unit, level: unit.level + 1 }) : undefined;
-      title = def.name;
+      const now = towerStats(mission, unit);
+      const up = def.levels[unit.level] ? towerStats(mission, { ...unit, level: unit.level + 1 }) : undefined;
+      const genome = mission.hybrids?.[unit.kind];
+      const graft = genome && HYBRIDS[unit.kind][genome];
+      title = graft?.name ?? def.name;
       sub = `${def.type ? `<span class="type ${def.type}">${def.type}</span> ` : ""}${targetText(def)}${unit.stunned ? " · silenced" : ""}`;
+      if (graft) extra = `<p class="graft" style="--g:${GENOMES[genome].color}">${graftText(graft)}</p>`;
       cost = up?.cost;
       const later = new Map(up ? towerRows(up) : []);
       const current = towerRows(now);
@@ -222,16 +233,15 @@ export class Hud {
         current.map(([label, value]) => row(label, value, later.get(label))).join("") +
         [...later].filter(([label]) => !current.some(([l]) => l === label)).map(([label, value]) => row(label, "0", value)).join("") +
         row("Kills", String(unit.kills));
-      if (now.attack.kind !== "frost") extra = `<div class="seg" role="group" aria-label="Target priority">${PRIORITIES.map((p) => `<button data-priority="${p}" data-id="${unit.id}" class="${unit.priority === p ? "on" : ""}">${p}</button>`).join("")}</div>`;
+      if (now.attack.kind !== "frost") extra += `<div class="seg" role="group" aria-label="Target priority">${PRIORITIES.map((p) => `<button data-priority="${p}" data-id="${unit.id}" class="${unit.priority === p ? "on" : ""}">${p}</button>`).join("")}</div>`;
     } else {
       const deposit = depositAt(state, unit.x, unit.y)!;
-      const now = DRILL[unit.level - 1];
-      const up = DRILL[unit.level];
+            const up = DRILL[unit.level];
       title = "Drill";
       sub = `<span class="type ${deposit.kind}">${deposit.kind}</span> ${deposit.left} of ${deposit.total} left`;
       cost = up?.cost;
-      rows = row("Hull", `${Math.max(0, unit.hp)}/${drillMaxHp(unit)}`, up && String(up.hp)) + row("Speed", `${Math.round(now.rate * 100)}%`, up && `${Math.round(up.rate * 100)}%`);
-      if (unit.hp < drillMaxHp(unit)) extra = `<button class="act" data-a="repair" data-id="${unit.id}">Repair <b>${repairPrice(unit)}</b></button>`;
+      rows = row("Hull", `${Math.max(0, unit.hp)}/${drillMaxHp(mission, unit)}`, up && String(drillMaxHp(mission, { ...unit, level: unit.level + 1 }))) + row("Speed", `${Math.round(drillRate(mission, unit.level) * 100)}%`, up && `${Math.round(drillRate(mission, unit.level + 1) * 100)}%`);
+      if (unit.hp < drillMaxHp(mission, unit)) extra = `<button class="act" data-a="repair" data-id="${unit.id}">Repair <b>${repairPrice(mission, unit)}</b></button>`;
     }
     this.html(
       "card",
@@ -239,8 +249,12 @@ export class Hud {
       `<div class="card-head"><h2>${title}</h2><span class="pips">${pips}</span><button data-a="close" aria-label="Close">✕</button></div>
        <p>${sub}</p><ul>${rows}</ul>${extra}
        <div class="acts">${cost === undefined ? `<span class="max">Top level</span>` : `<button class="act main${state.ore < cost ? " poor" : ""}" data-a="upgrade" data-id="${unit.id}">Upgrade <b>${cost}</b></button>`}
-       <button class="act" data-a="sell" data-id="${unit.id}">Sell <b>+${Math.floor(unit.spent * SELL_SHARE)}</b></button></div>`,
+       <button class="act" data-a="sell" data-id="${unit.id}">Sell <b>+${sellValue(mission, unit.spent)}</b></button></div>`,
     );
+  }
+
+  hide(hidden: boolean) {
+    this.root.hidden = hidden;
   }
 
   dispose() {

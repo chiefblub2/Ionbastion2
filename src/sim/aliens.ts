@@ -1,12 +1,13 @@
 import { ALIENS } from "../content/aliens";
 import type { Game } from "./game";
+import { swarmHp, swarmRegrow, swarmSpeed } from "./mutation";
 import { dist, pathLength, pointAt } from "./path";
 import type { Alien, AlienKind, BossPhase, Layer } from "./types";
 
 export function spawn(game: Game, kind: AlienKind, distance = 0) {
   const s = game.state;
   const { hp: base, heal, phases } = ALIENS[kind];
-  const hp = Math.round(base * (1 + game.mission.hpGrowth * (s.wave - 1)));
+  const hp = Math.round(base * (1 + game.mission.hpGrowth * (s.wave - 1)) * swarmHp(game.mission.swarm) * (game.mission.toughness ?? 1));
   const alien: Alien = { id: s.nextId++, kind, hp, maxHp: hp, distance: Math.max(0, distance), pace: 1, act: heal?.interval ?? phases?.[0].brood.every ?? 0 };
   s.aliens.push(alien);
   return alien;
@@ -31,14 +32,28 @@ export function moveAliens(game: Game, dt: number) {
   const s = game.state;
   const map = game.mission.map;
   const end = pathLength(map);
+  const speed = swarmSpeed(game.mission.swarm);
+  const regrow = swarmRegrow(game.mission.swarm);
   for (const alien of [...s.aliens]) {
     const def = ALIENS[alien.kind];
     const phase = phaseOf(alien);
-    alien.pace = phase?.speed ?? 1;
+    alien.pace = (phase?.speed ?? 1) * speed;
     if (alien.slow) {
       alien.pace *= alien.slow.factor;
       alien.slow.left -= dt;
       if (alien.slow.left <= 0) delete alien.slow;
+    }
+    // Bosses are too big to regrow at the full rate.
+    if (regrow) alien.hp = Math.min(alien.maxHp, alien.hp + alien.maxHp * regrow * (phase ? 0.15 : 1) * dt);
+    if (alien.crack && (alien.crack.left -= dt) <= 0) delete alien.crack;
+    if (alien.spores && (alien.spores.left -= dt) <= 0) delete alien.spores;
+    if (alien.stun) {
+      if (alien.stun.left > 0) {
+        alien.stun.left -= dt;
+        alien.pace = 0;
+        continue;
+      }
+      if ((alien.stun.rest -= dt) <= 0) delete alien.stun;
     }
     alien.act = Math.max(0, alien.act - dt);
     if (def.bite) bite(game, alien);

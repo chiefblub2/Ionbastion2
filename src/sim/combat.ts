@@ -1,19 +1,29 @@
 import { ALIENS } from "../content/aliens";
 import { RAISED_RANGE } from "../content/economy";
 import { TOWERS } from "../content/towers";
+import { BASE_MODS } from "../content/relics";
 import { armorOf, canHit, phaseOf, spawn } from "./aliens";
 import type { Game } from "./game";
+import { damageFactor, graftOf, infect } from "./mutation";
 import { dist, pointAt } from "./path";
-import type { Alien, Attack, DamageType, GameMap, Point, Tower, TowerLevel } from "./types";
+import type { Alien, Attack, DamageType, Mission, Point, Tower, TowerLevel } from "./types";
 
 /** A direct hit always does at least this share of its damage, however thick the armor. */
 const ARMOR_FLOOR = 0.25;
 
-/** A tower's values at its level, with the bonus of a raised cell. */
-export function towerStats(map: GameMap, tower: Pick<Tower, "kind" | "level" | "x" | "y">): TowerLevel {
-  const base = TOWERS[tower.kind].levels[tower.level - 1];
+/** A tower's values at its level, with raised cell and relics. */
+export function towerStats({ map, mods = BASE_MODS }: Pick<Mission, "map" | "mods">, tower: Pick<Tower, "kind" | "level" | "x" | "y">): TowerLevel {
+  const { type, levels } = TOWERS[tower.kind];
+  const base = levels[tower.level - 1];
   const raised = map.cells[tower.y * map.width + tower.x] === "raised";
-  return raised ? { ...base, range: base.range + RAISED_RANGE } : base;
+  const power = type ? mods.damage[type] : 1;
+  return {
+    ...base,
+    cost: Math.round(base.cost * mods.price),
+    damage: base.damage * power,
+    range: base.range + (raised ? RAISED_RANGE : 0) + mods.range,
+    attack: base.attack.kind === "spray" ? { ...base.attack, dps: base.attack.dps * power } : base.attack,
+  };
 }
 
 interface Hit {
@@ -29,11 +39,13 @@ export function damage(game: Game, alien: Alien, { amount, type, source, overTim
   if (alien.hp <= 0) return;
   const s = game.state;
   const before = phaseOf(alien);
+  const tower = s.towers.find((t) => t.id === source);
+  const hybrid = !!tower && !!graftOf(game.mission, tower.kind);
+  amount *= damageFactor(game.mission.swarm, type, hybrid) * (1 + (alien.crack?.share ?? 0));
   const dealt = Math.min(alien.hp, overTime ? amount : Math.max(amount * ARMOR_FLOOR, amount - armorOf(alien)));
   const at = pointAt(game.mission.map, alien.distance);
   alien.hp -= dealt;
   s.dealt[type] += dealt;
-  const tower = s.towers.find((t) => t.id === source);
   if (tower) tower.damageDealt += dealt;
   if (!overTime) game.emit({ type: "hit", alien: alien.id, at, amount: dealt, damage: type });
   const def = ALIENS[alien.kind];
@@ -47,6 +59,13 @@ export function damage(game: Game, alien: Alien, { amount, type, source, overTim
   s.ore += def.bounty;
   game.emit({ type: "death", alien: alien.id, kind: alien.kind, at, damage: type, bounty: def.bounty });
   for (let i = 0; i < (def.split?.count ?? 0); i++) spawn(game, def.split!.alien, alien.distance + 0.25 - i * 0.16);
+  const { spores } = alien;
+  if (!spores) return;
+  game.emit({ type: "spores", at, radius: spores.radius });
+  for (const other of [...s.aliens]) {
+    if (other.hp <= 0 || dist(at, pointAt(game.mission.map, other.distance)) > spores.radius) continue;
+    damage(game, other, { amount: alien.maxHp * spores.share, type: "acid", source: spores.source, overTime: true });
+  }
 }
 
 export function tickAcid(game: Game, dt: number) {
@@ -81,7 +100,7 @@ export function attack(game: Game, dt: number) {
     tower.cooldown = Math.max(0, tower.cooldown - dt);
     if (tower.cooldown > 0) continue;
     const def = TOWERS[tower.kind];
-    const stats = towerStats(map, tower);
+    const stats = towerStats(game.mission, tower);
     const min = stats.attack.kind === "shell" ? stats.attack.minRange : 0;
     let target: Alien | undefined;
     for (const alien of s.aliens) {
@@ -93,6 +112,11 @@ export function attack(game: Game, dt: number) {
     if (!target) continue;
     tower.cooldown = stats.interval;
     tower.aim = at(target);
+    const graft = graftOf(game.mission, tower.kind);
+    if (graft?.kind === "stun") {
+      tower.shots = (tower.shots ?? 0) + 1;
+      tower.charged = tower.shots % graft.every === 0;
+    }
     fire(game, tower, stats, target, at);
   }
 }
@@ -157,6 +181,7 @@ const FIRE: Fire = {
       // Bosses shrug off half of it.
       const factor = ALIENS[alien.kind].phases ? 1 - (1 - spec.factor) / 2 : spec.factor;
       if (!alien.slow || alien.slow.factor >= factor) alien.slow = { factor, left: spec.duration };
+      infect(game.mission, tower, alien);
     }
   },
 };
@@ -166,7 +191,11 @@ function fire<K extends Attack["kind"]>(game: Game, tower: Tower, stats: TowerLe
   (FIRE[spec.kind as K] as Fire[K])(game, tower, stats, spec, target, at);
 }
 
-const strike = (game: Game, tower: Tower, alien: Alien, amount: number) => damage(game, alien, { amount, type: TOWERS[tower.kind].type!, source: tower.id });
+/** A direct hit. The genome works before the damage, so spores also count for the killing shot. */
+function strike(game: Game, tower: Tower, alien: Alien, amount: number) {
+  infect(game.mission, tower, alien);
+  damage(game, alien, { amount, type: TOWERS[tower.kind].type!, source: tower.id });
+}
 
 const around = (game: Game, tower: Tower, center: Point, radius: number, at: (a: Alien) => Point) =>
   game.state.aliens.filter((a) => canHit(TOWERS[tower.kind].targets, a) && dist(center, at(a)) <= radius);
@@ -194,12 +223,14 @@ export function moveShells(game: Game, dt: number) {
     shell.time += dt;
     if (shell.time < shell.flight) continue;
     game.emit({ type: "blast", at: shell.to, radius: shell.radius });
+    const tower = s.towers.find((t) => t.id === shell.tower);
     for (const alien of [...s.aliens]) {
       if (!canHit(["ground"], alien)) continue;
       const d = dist(shell.to, pointAt(game.mission.map, alien.distance));
       if (d > shell.radius + ALIENS[alien.kind].size) continue;
       // Full damage in the inner half, half of it at the rim.
       const share = d < shell.radius / 2 ? 1 : 0.5;
+      if (tower) infect(game.mission, tower, alien);
       damage(game, alien, { amount: shell.damage * share, type: shell.type, source: shell.tower });
     }
   }

@@ -160,7 +160,7 @@ export function limb(points: [number, number, number][], from: number, to: numbe
 /** Seconds, shared by every shader. */
 export const TIME = { value: 0 };
 
-type Motion = "none" | "limb" | "sway";
+type Motion = "none" | "pulse" | "limb" | "sway";
 
 const NOISE = /* glsl */ `
 float h13(vec3 p){ p = fract(p * .1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
@@ -172,6 +172,8 @@ float vnoise(vec3 p){
 
 const MOVE: Record<Motion, { head: string; body: string }> = {
   none: { head: "", body: "" },
+  // Living tissue swells and glows in a slow beat.
+  pulse: { head: "", body: "transformed += normal * .009 * sin(uTime * 2.6 + position.y * 9.);" },
   // `anim`: stride phase, stride strength, bite strength, death progress.
   limb: {
     head: "attribute vec4 limb; attribute vec4 anim; attribute vec3 flash; varying vec3 vFlash; varying float vDeath;",
@@ -213,7 +215,7 @@ function patch(material: Material, motion: Motion, shaded: boolean) {
     shader.fragmentShader = shader.fragmentShader
       .replace(
         "#include <common>",
-        `#include <common>\nvarying vec3 vSurf; varying vec3 vObj;\n${limbs ? "varying vec3 vFlash; varying float vDeath;" : ""}\n${NOISE}`,
+        `#include <common>\nvarying vec3 vSurf; varying vec3 vObj; uniform float uTime;\n${limbs ? "varying vec3 vFlash; varying float vDeath;" : ""}\n${NOISE}`,
       )
       // Grime and wear: large stains darken, fine grain breaks up the highlight.
       .replace(
@@ -229,7 +231,7 @@ function patch(material: Material, motion: Motion, shaded: boolean) {
       .replace(
         "#include <emissivemap_fragment>",
         /* glsl */ `#include <emissivemap_fragment>
-        totalEmissiveRadiance += vColor.rgb * vSurf.z;
+        totalEmissiveRadiance += vColor.rgb * vSurf.z${motion === "pulse" ? " * (.75 + .35 * sin(uTime * 2.6 + vObj.y * 9.))" : ""};
         ${limbs ? "totalEmissiveRadiance += vec3(1., .75, .6) * vFlash.x * .3 + vec3(.05, .14, .2) * vFlash.y + vec3(.12, .26, .01) * vFlash.z * smoothstep(.6, .75, stain); if (vDeath > 0.) totalEmissiveRadiance += vec3(1., .3, .75) * smoothstep(-.14, 0., gone) * 3.;" : ""}`,
       );
   };
@@ -241,6 +243,8 @@ const standard = () => new MeshStandardMaterial({ vertexColors: true });
 
 /** Built things and rocks. */
 export const SOLID = patch(standard(), "none", true) as MeshStandardMaterial;
+/** Alien tissue on hybrid towers. */
+export const TISSUE = patch(standard(), "pulse", true) as MeshStandardMaterial;
 /** Plants that move in the wind. */
 export const PLANT = patch(standard(), "sway", true) as MeshStandardMaterial;
 /** Aliens: chitin that shifts its colour with the angle. */

@@ -107,6 +107,44 @@ export interface Mission {
   waves: SpawnGroup[][];
   /** HP factor added per wave after the first. */
   hpGrowth: number;
+  /* What a run brings along; all absent in a mission of its own. */
+  /** Core points left at the start; the full core when absent. */
+  coreLeft?: number;
+  xenite?: number;
+  swarm?: Swarm;
+  hybrids?: Partial<Record<TowerKind, Genome>>;
+  mods?: Mods;
+  /** Factor on all alien health. */
+  toughness?: number;
+}
+
+export type MutationKind = "plating" | "heatscale" | "insulation" | "mucus" | "frenzy" | "regrowth";
+/** Mutation levels the whole swarm carries. */
+export type Swarm = Partial<Record<MutationKind, number>>;
+export type Genome = "chitin" | "spore" | "synapse";
+
+/** What a genome adds to a tower's hits. */
+export type Graft = { name: string } & (
+  | { kind: "crack"; share: number; time: number }
+  | { kind: "spores"; share: number; radius: number; time: number }
+  | { kind: "stun"; every: number; time: number }
+);
+
+export type RelicKind =
+  | "tungsten" | "thermite" | "capacitor" | "catalyst" | "optics" | "prefab" | "bits" | "hull" | "supply" | "stockpile" | "salvage" | "bulkhead";
+
+/** The sum of a run's relics. */
+export interface Mods {
+  damage: Record<DamageType, number>;
+  range: number;
+  price: number;
+  drillRate: number;
+  drillHp: number;
+  waveBonus: number;
+  /** Extra ore at the start of a mission. */
+  ore: number;
+  /** Share of the price a sale returns. */
+  sell: number;
 }
 
 export interface Tower {
@@ -125,6 +163,9 @@ export interface Tower {
   kills: number;
   /** Seconds it stays silenced; absent when it is not. */
   stunned?: number;
+  /** Synapse hybrids only: shots fired, and whether the last one paralyses. */
+  shots?: number;
+  charged?: boolean;
 }
 
 export interface Drill {
@@ -161,6 +202,10 @@ export interface Alien {
   screech?: number;
   slow?: { factor: number; left: number };
   acid?: { dps: number; left: number; source: number };
+  /** Marks of hybrid towers. `stun` first holds for `left`, then protects for `rest`. */
+  crack?: { share: number; left: number };
+  spores?: { share: number; radius: number; left: number; source: number };
+  stun?: { left: number; rest: number };
 }
 
 export interface Shell {
@@ -213,6 +258,7 @@ export type GameEvent =
   | { type: "arc"; tower: number; hits: number[] }
   | { type: "spray"; tower: number; to: Point; radius: number; alien: number }
   | { type: "burst"; tower: number; to: Point; radius: number; alien: number }
+  | { type: "spores"; at: Point; radius: number }
   | { type: "frost"; tower: number; radius: number }
   | { type: "heal"; alien: number; targets: number[] }
   | { type: "brood"; at: Point; alien: number }

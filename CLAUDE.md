@@ -8,14 +8,16 @@ Notes for agents working on ION BASTION 2: XENO. Design and progress: `docs/desi
 npm run dev      # game on :4180
 npm test         # unit tests
 npm run build    # tsc --noEmit && vite build
-npx vite-node scripts/balance.ts                 # bot plays every mission with different build orders
+npx vite-node scripts/run-balance.ts -- 40       # bot plays whole runs with different plans, about a minute; `-- 40 smart` picks plans
+npx vite-node scripts/balance.ts                 # the same for single missions without mutations
 # with `npm run dev` running (headless Chrome, software WebGL):
-npx vite-node scripts/playtest.ts                # real mouse and keyboard through the interface, about 15 s
+npx vite-node scripts/playtest.ts                # real mouse and keyboard plays a whole run through the interface, about 30 s
+npx vite-node scripts/screens.ts -- map camp     # run screens, hybrids and mutants into shots/, checks overflow
 npx vite-node scripts/shots.ts -- high board     # screenshots into shots/, names in SHOTS; about 20 s each
 npx vite-node scripts/bench.ts -- high           # script time, draw calls and triangles at 200 aliens and 40 towers
 ```
 
-URL switches: `?mission=<id>`, `?quality=low|medium|high`, `?fps` or the `F` key (frame meter). The page exposes `window.__xeno` (`game`, `view`) for scripts.
+URL switches: `?mission=<id>` (one mission outside a run), `?quality=low|medium|high`, `?fps` or the `F` key (frame meter). The page exposes `window.__xeno` (`game`, `view`) for scripts.
 
 Run `npm test` and `npm run build` before every push. `three` stays below 0.188 until `postprocessing` supports it.
 
@@ -31,7 +33,17 @@ Run `npm test` and `npm run build` before every push. `three` stays below 0.188 
 - Everything is English: code, comments, docs and player-facing text.
 - Tests assert rules and relations, not tuning numbers.
 
+## Run
+
+- `src/run/run.ts` is pure: every step takes a `Run` and returns the next one. The act (`actOf`) follows from the seed and is never stored. `content/act.ts` holds the tuning.
+- A mission gets everything from the run through optional `Mission` fields (`swarm`, `hybrids`, `mods`, `coreLeft`, `xenite`, `toughness`); the simulation knows nothing about runs.
+- `sim/mutation.ts` turns mutations into factors and applies a hybrid's genome. `MUTATIONS`, `HYBRIDS` and `RELICS` are data.
+- `run/journal.ts`: commands with their tick rebuild a mission after a reload; a differing hash starts it over. Changing the rules therefore resets open missions, not runs.
+- `ui/screens.ts` draws everything outside a mission. Balance goal: a mixed defense wins far more runs than any single damage type, and neither drills first nor no drills is best.
+
 ## Rendering
+
+- `render/xeno.ts` grows genomes onto towers and mutations onto alien bodies.
 
 - `render/surface.ts` is the kit: `Parts` merges shapes with a `Finish` (colour, metal, roughness, glow) into one geometry per model, drawn with the shared materials `SOLID`, `PLANT` (wind) or `CHITIN` (aliens). Colours come from `palette.ts`: human technology is steel with cyan and orange, everything xeno violet with magenta light.
 - A new tower is a `Design` in `render/models.ts` (base, turning head, pitching barrel, muzzle); a new alien a body in `render/aliens.ts` looking along +x, whose legs and jaws move through `limb` vertex weights. One instanced mesh per kind.

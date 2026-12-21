@@ -2,22 +2,32 @@ import "@fontsource/chakra-petch/latin-400.css";
 import "@fontsource/chakra-petch/latin-600.css";
 import "@fontsource/chakra-petch/latin-700.css";
 import "./style.css";
+import "./ui/screens.css";
+import { Sound } from "./audio/sound";
 import { MISSIONS } from "./content/missions";
+import { TOWER_KINDS } from "./content/towers";
 import { modelIcons } from "./render/icons";
 import { QUALITY, type QualityLevel, loadQuality, saveQuality } from "./render/quality";
 import { BoardView } from "./render/view";
+import { type Journal, newJournal, replay } from "./run/journal";
+import { type Run, choose, finishMission, leaveCamp, missionOf, newRun, repair, splice, takeRelic } from "./run/run";
+import { loadJournal, loadRun, saveJournal, saveRun } from "./run/storage";
 import { Game, STEP } from "./sim/game";
-import type { Command, Drill, Mission, Point, Tower } from "./sim/types";
+import type { Command, Drill, Point, Tower } from "./sim/types";
 import { Hud, TOOLS, type Tool } from "./ui/hud";
+import { Screens } from "./ui/screens";
 
 const app = document.querySelector<HTMLElement>("#app")!;
 const board = document.createElement("div");
 board.className = "board";
 app.append(board);
 
-const icons = modelIcons(TOOLS);
 const query = new URLSearchParams(location.search);
-let mission = MISSIONS.find((m) => m.id === query.get("mission")) ?? MISSIONS[0];
+/** `?mission=<id>` opens one mission outside any run, for scripts and testing. */
+const single = MISSIONS.find((m) => m.id === query.get("mission"));
+const sound = new Sound();
+let run = loadRun();
+let journal: Journal | undefined;
 let level: QualityLevel = loadQuality();
 let game: Game;
 let view: BoardView;
@@ -28,6 +38,73 @@ let hover: Point | undefined;
 let paused = false;
 let speed = 1;
 let debt = 0;
+
+const screens = new Screens(app, {
+  start: () => {
+    // The seed is the one place where chance enters; everything after follows from it.
+    run = newRun(crypto.getRandomValues(new Uint32Array(1))[0]);
+    go(choose(run, 0));
+  },
+  resume: () => enter(),
+  choose: (lane) => go(choose(run!, lane)),
+  relic: (relic) => go(takeRelic(run!, relic)),
+  splice: (tower, genome) => go(splice(run!, tower, genome)),
+  repair: () => go(repair(run!)),
+  leave: () => go(leaveCamp(run!)),
+  title: () => title(),
+}, (kind, genome) => modelIcons(TOWER_KINDS.map((k) => [k, genome]))(kind, genome));
+
+function go(next: Run) {
+  run = next;
+  saveRun(run);
+  enter();
+}
+
+/** Shows whatever the run stands at. */
+function enter() {
+  if (run!.phase !== "mission") return screens.show("run", run);
+  const mission = missionOf(run!);
+  if (game?.mission.id === mission.id && journal && game.state.status !== "won" && game.state.status !== "lost") return play();
+  const saved = loadJournal();
+  const restored = saved && replay(mission, saved);
+  journal = restored ? saved : newJournal(mission);
+  load(restored ?? new Game(mission));
+  play();
+  if (saved?.mission === mission.id && saved.entries.length && !restored) hud.toast("The game was updated: this mission starts over", true);
+}
+
+function play() {
+  view.camera.reset();
+  screens.hide();
+  hud.hide(false);
+}
+
+function title() {
+  keep();
+  pick(undefined);
+  hud.hide(true);
+  screens.show("title", run);
+}
+
+/** Leaves an ended mission. */
+function finish() {
+  if (!run || !journal) return load(new Game(game.mission));
+  journal = undefined;
+  hud.hide(true);
+  pick(undefined);
+  go(finishMission(run, game.state));
+}
+
+/** Stores the mission under way, so a reload picks it up at the same tick. */
+function keep() {
+  if (!journal) return;
+  journal.tick = game.state.tick;
+  journal.hash = game.hash();
+  saveJournal(journal);
+}
+addEventListener("pagehide", keep);
+document.addEventListener("visibilitychange", () => document.hidden && keep());
+setInterval(() => game.state.status === "wave" && !paused && !screens.open && keep(), 4000);
 
 const unitAt = (p: Point): Tower | Drill | undefined => [...game.state.towers, ...game.state.drills].find((u) => u.x === p.x && u.y === p.y);
 const selectedUnit = () => [...game.state.towers, ...game.state.drills].find((u) => u.id === selected);
@@ -48,7 +125,12 @@ function pick(next: Tool | undefined) {
 }
 
 function command(c: Command) {
+  const tick = game.state.tick;
   const result = game.command(c);
+  if (result.ok && journal) {
+    journal.entries.push([tick, c]);
+    keep();
+  }
   if (!result.ok) hud.refuse(result.reason);
   refresh();
   return result;
@@ -64,25 +146,20 @@ function show() {
     deselect: () => pick(undefined),
     pause: () => void (paused = !paused),
     speed: () => void (speed = speed === 3 ? 1 : speed + 1),
-    restart: start,
-    next: () => load(MISSIONS[MISSIONS.indexOf(mission) + 1]),
-    mission: (id) => load(MISSIONS.find((m) => m.id === id) ?? mission),
+    next: finish,
+    menu: title,
+    sound: () => sound.toggle(),
     quality: () => {
       level = level === "high" ? "low" : level === "low" ? "medium" : "high";
       saveQuality(level);
       show();
     },
-  }, icons);
-  Object.assign(window, { __xeno: { game, view, command, pick } });
+  }, (t) => modelIcons(TOOLS.map((k) => [k, k === "drill" ? undefined : game.mission.hybrids?.[k]]))(t, t === "drill" ? undefined : game.mission.hybrids?.[t]), run?.column === 0 && !!journal);
+  Object.assign(window, { __xeno: { game, view, command, pick, enter } });
 }
 
-function load(next: Mission) {
-  mission = next;
-  start();
-}
-
-function start() {
-  game = new Game(mission);
+function load(next: Game) {
+  game = next;
   tool = selected = undefined;
   paused = false;
   debt = 0;
@@ -133,6 +210,7 @@ board.addEventListener("wheel", (e) => {
 
 const held = new Set<string>();
 addEventListener("keydown", (e) => {
+  if (screens.open) return;
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   held.add(e.code);
   if (e.repeat) return;
@@ -177,8 +255,9 @@ function frame(now: number) {
     }
   }
   last = now;
-  steer(real);
-  const dt = paused || game.state.status !== "wave" ? 0 : real * speed;
+  if (screens.open) view.camera.turn(real * 0.03);
+  else steer(real);
+  const dt = paused || screens.open || game.state.status !== "wave" ? 0 : real * speed;
   debt += dt;
   while (debt >= STEP) {
     game.tick();
@@ -187,6 +266,7 @@ function frame(now: number) {
   if (game.state.status !== "wave") debt = 0;
   const events = game.drain();
   view.consume(events);
+  sound.play(events);
   for (const e of events) {
     if (e.type === "mine") hud.float(view.project(e.at, 0.9), `+${e.amount}`, e.kind);
     if (e.type === "wave-clear") hud.toast(`Wave ${e.wave} cleared`);
@@ -196,8 +276,9 @@ function frame(now: number) {
     }
   }
   view.render(debt / STEP, dt, real);
-  hud.update({ tool, selected: selectedUnit(), paused, speed, quality: level });
+  hud.update({ tool, selected: selectedUnit(), paused, speed, quality: level, sound: sound.on });
 }
 
-start();
+load(new Game(single ?? MISSIONS[0]));
+if (!single) title();
 requestAnimationFrame(frame);

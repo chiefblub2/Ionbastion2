@@ -271,6 +271,17 @@ export class Effects {
     this.burst(30, at, 0xff4fb0, radius * 2, { size: 0.08, life: 0.7 });
   }
 
+  spores(at: Vector3, radius: number) {
+    this.shock(at, radius, 0x9dff6a);
+    this.burst(16, at, 0x9dff6a, radius * 2.4, { size: 0.07, life: 0.7, gravity: 1.5 });
+    this.burst(5, at, 0x3c5a28, 0.8, { smoke: true, size: 0.3, grow: 2, life: 1, alpha: 0.4 });
+  }
+
+  /** Shows a hybrid's mark on an alien. */
+  mark(at: Vector3, color: number) {
+    this.burst(2, at, color, 1, { size: 0.05, life: 0.35, up: 1.5 });
+  }
+
   /** A silenced tower sparks. */
   spark(at: Vector3) {
     this.burst(2, at, 0xff6fc0, 1.4, { size: 0.045, life: 0.3, gravity: 4 });

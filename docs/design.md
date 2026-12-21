@@ -22,7 +22,7 @@
 
 | Area | Scope |
 | --- | --- |
-| Act | 4 missions (two normal, one normal or elite, a boss) with a camp in between |
+| Act | 4 missions (two normal, one normal or elite, a boss) with two camps in between |
 | Towers | Railgun, Mortar, Arc Coil, Acid Sprayer, Flak, Cryo Field; three levels each |
 | Mining | one drill with three levels; ore and Xenite deposits |
 | Aliens | runner, swarm, tank, flyer, splitter, healer, burrower, gnawer |
@@ -39,7 +39,14 @@ Not in the slice: acts II and III, multiplayer, editor, campaign, phone layout, 
 - [x] 1 Scaffold
 - [x] 2 Simulation: path, waves, drills with ore and Xenite, Railgun, Mortar, Skitter, Gnawer
 - [x] 3 Look, on the first map (checkpoint: review before the remaining models are built)
-- [x] 4 Content: six towers, eight aliens and the mites they carry, the Hive Matriarch, four maps. Building only Railguns still wins as often as a mixed defense; mutations are meant to end that
-- [ ] 5 Xeno systems
-- [ ] 6 Run
-- [ ] 7 Polish
+- [x] 4 Content: six towers, eight aliens and the mites they carry, the Hive Matriarch, four maps
+- [x] 5 Xeno systems: mutations with forecast, genomes, Splice Lab, 18 hybrids with their own looks
+- [x] 6 Run: act map, relics, camps, save and resume inside a wave, result
+- [ ] 7 Polish: sound effects, hints in the first mission and bot balance are done; open are play feedback and the frame rate on real hardware
+
+## Decided while building
+
+- The act has two camps, one before the third mission and one before the boss. With one camp a run saw too few hybrids.
+- A camp gives repairs or splices, not both.
+- Each stop adds its own wild mutation, so the route decides part of what the swarm becomes and which genomes it leaves.
+- Hybrids ignore part of the swarm's resistances.

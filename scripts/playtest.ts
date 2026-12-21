@@ -16,35 +16,47 @@ await page.waitForTimeout(500);
 
 // The first pictures were real, so shader errors show; from here on only the interface matters and software WebGL is slow.
 const skipPictures = () => page.evaluate(() => void ((window as never as Hook).__xeno.view.stage.render = () => {}));
-await skipPictures();
-
 const state = () => page.evaluate(() => (window as never as Hook).__xeno.game.state);
-const cell = (x: number, y: number) => page.evaluate(([x, y]) => (window as never as Hook).__xeno.view.project({ x, y }), [x, y]);
-const click = async (x: number, y: number) => {
-  const p = await cell(x, y);
-  await page.mouse.click(p.x, p.y);
+const click = async (p: { x: number; y: number }) => {
+  const at = await page.evaluate((p) => (window as never as Hook).__xeno.view.project(p), p);
+  await page.mouse.click(at.x, at.y);
   await page.waitForTimeout(150);
 };
+/** A cell in the middle of the board, away from the panels, that satisfies a test. */
+const find = (what: "free" | "path" | "ore") =>
+  page.evaluate((what) => {
+    const { game } = (window as never as Hook).__xeno;
+    const { map } = game.mission;
+    const spots = what === "ore" ? map.deposits.filter((d) => d.kind === "ore") : map.cells.map((_, i) => ({ x: i % map.width, y: Math.floor(i / map.width) })).filter((p) => (what === "free" ? !game.blocked(p.x, p.y) : map.cells[p.y * map.width + p.x] === "path"));
+    const off = (p: { x: number; y: number }) => Math.abs(p.x - 8) + Math.abs(p.y - 5) * 1.6;
+    const { x, y } = spots.sort((a, b) => off(a) - off(b))[0];
+    return { x, y };
+  }, what);
 const step = (name: string) => console.log("ok", name);
+const visible = (q: string) => page.locator(q).isVisible();
 
+await page.click('[data-a="start"]');
+await page.waitForTimeout(400);
+await skipPictures();
+assert.match(await page.locator(".guide").innerText(), /Railgun/);
+step("a run starts with a hint");
 await page.click('[data-tool="railgun"]');
-await click(4, 2);
-assert.deepEqual((await state()).towers.map((t) => [t.kind, t.x, t.y]), [["railgun", 4, 2]]);
+const spot = await find("free");
+await click(spot);
+assert.equal((await state()).towers.length, 1);
 step("build with the mouse");
-await page.keyboard.press("1");
-await click(5, 2);
+await page.keyboard.press("2");
+await click(await find("path"));
 assert.equal((await state()).towers.length, 1);
 assert.match(await page.locator(".toast").innerText(), /can't build/);
-step("the path refuses a tower and says why");
 await page.keyboard.press("Escape");
+step("the path refuses a tower and says why");
 await page.keyboard.press("7");
-await click(7, 5);
+await click(await find("ore"));
 assert.equal((await state()).drills.length, 1);
 step("drill on a deposit");
-await click(4, 2);
-assert.match(await page.locator(".card").innerText(), /Railgun/);
+await click(spot);
 await page.click('[data-a="upgrade"]');
-await page.waitForTimeout(150);
 assert.equal((await state()).towers[0].level, 2);
 await page.click('[data-priority="strong"]');
 assert.equal((await state()).towers[0].priority, "strong");
@@ -61,18 +73,70 @@ await page.waitForFunction((t) => (window as never as Hook).__xeno.game.state.ti
 step("wave starts, pauses and resumes");
 await page.waitForFunction(() => (window as never as Hook).__xeno.game.state.mined > 0, null, { timeout: 20000 });
 step("the drill pays ore");
+
+await page.keyboard.press("Space");
+await page.waitForTimeout(200);
+const before = await state();
+await page.reload();
+await page.waitForFunction("window.__xeno");
+await page.click('[data-a="resume"]');
+await page.waitForTimeout(300);
+await skipPictures();
+const after = await state();
+assert.ok(after.tick >= before.tick && after.towers.length === 1 && after.drills.length === 1, `resumed at ${after.tick}, left at ${before.tick}`);
+step("a reload resumes the mission in the middle of the wave");
+await click(spot);
 await page.click('[data-a="sell"]');
 await page.waitForTimeout(150);
 assert.equal((await state()).towers.length, 0);
 step("sell");
-await page.evaluate(() => {
-  const { game } = (window as never as Hook).__xeno;
-  for (let i = 0; i < 20000 && game.state.status !== "lost"; i++) if (game.state.status === "ready") game.command({ type: "wave" }); else game.tick();
-});
-await page.click('[data-a="restart"]');
-await page.waitForTimeout(800);
-const fresh = await state();
-assert.deepEqual([fresh.status, fresh.wave, fresh.towers.length], ["ready", 0, 0]);
-step("losing shows the end, Play again starts over");
+
+const end = async (status: "won" | "lost") => {
+  await page.evaluate((status) => {
+    const s = (window as never as Hook).__xeno.game.state;
+    s.dealt.kinetic = 9;
+    s.xenite += 12;
+    s.core = status === "won" ? 12 : 0;
+    s.status = status;
+  }, status);
+  await page.click('[data-a="next"]');
+};
+await end("won");
+await page.click(".relic >> nth=0");
+assert.match(await page.locator(".stop >> nth=0").innerText(), /Plating I/);
+step("reward, then the forecast shows the swarm's answer");
+await page.click('[data-choose="1"]');
+await skipPictures();
+assert.match(await page.locator(".swarm-now").innerText(), /Plating I/);
+await end("won");
+await page.click(".relic >> nth=1");
+await page.click('[data-choose="0"]');
+await page.click("[data-genome]:has(b:not(:text-is('0'))) >> nth=0");
+await page.click('[data-splice="railgun"]');
+assert.ok(await visible(".splice.own"));
+assert.ok(await page.locator('[data-a="repair"]').isDisabled());
+await page.click('[data-a="leave"]');
+step("the lab splices a hybrid and gives up the repair");
+await page.click('[data-choose="1"]');
+await skipPictures();
+assert.notEqual(await page.locator('[data-tool="railgun"] span').innerText(), "Railgun");
+await end("won");
+await page.click(".relic >> nth=2");
+await page.click('[data-choose="0"]');
+await page.click('[data-a="repair"]');
+await page.click('[data-a="leave"]');
+await page.click('[data-choose="0"]');
+await skipPictures();
+await end("won");
+assert.match(await page.locator("main h1").innerText(), /hive is broken/i);
+step("camp, elite and boss: the act is won");
+await page.click('[data-a="start"]');
+await skipPictures();
+await end("lost");
+assert.match(await page.locator("main h1").innerText(), /core is lost/i);
+await page.reload();
+await page.waitForFunction("window.__xeno");
+assert.ok(!(await visible('[data-a="resume"]')));
+step("a loss ends the run for good");
 assert.deepEqual(errors, []);
 await browser.close();

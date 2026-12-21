@@ -1,7 +1,8 @@
 import { Group, Mesh } from "three";
-import type { TowerKind } from "../sim/types";
+import type { Genome, TowerKind } from "../sim/types";
 import { ACID, COPPER, DARK, EMBER, FROST, ION, LAMP, ORANGE, PAINT, STEEL, VOLT } from "./palette";
-import { Parts, SOLID, ball, box, cyl, limb, plate, ring, slab, turned } from "./surface";
+import { Parts, SOLID, TISSUE, ball, box, cyl, limb, plate, ring, slab, turned } from "./surface";
+import { growth } from "./xeno";
 
 /** A tower or drill in the scene. `head` turns, `barrel` pitches and recoils, `muzzle` is the tip in barrel space. */
 export interface Model {
@@ -234,12 +235,14 @@ const limbLeg = () => slab([[0.43, 0.02], [0.48, 0.02], [0.24, 0.66], [0.17, 0.6
 const DESIGNS: Record<TowerKind | "drill", (level: number) => Design> = { railgun, mortar, arc, acid, flak, cryo, drill };
 const cache = new Map<string, Design>();
 
-export function createModel(kind: TowerKind | "drill", level: number): Model {
+const growths = new Map<string, ReturnType<typeof growth>>();
+
+export function createModel(kind: TowerKind | "drill", level: number, genome?: Genome): Model {
   const key = `${kind}-${level}`;
   let d = cache.get(key);
   if (!d) cache.set(key, (d = DESIGNS[kind](level)));
-  const mesh = (g: Geometry) => {
-    const m = new Mesh(g, SOLID);
+  const mesh = (g: Geometry, material = SOLID) => {
+    const m = new Mesh(g, material);
     m.castShadow = m.receiveShadow = true;
     return m;
   };
@@ -252,5 +255,12 @@ export function createModel(kind: TowerKind | "drill", level: number): Model {
   barrel.add(mesh(d.barrel));
   head.add(mesh(d.head), barrel);
   root.add(mesh(d.base), head);
+  if (genome && kind !== "drill") {
+    const id = `${kind}-${genome}`;
+    let g = growths.get(id);
+    if (!g) growths.set(id, (g = growth(kind, genome, d.headY)));
+    root.add(mesh(g.base, TISSUE));
+    if (g.head) head.add(mesh(g.head, TISSUE));
+  }
   return { root, head, barrel, muzzle: d.muzzle, pitch: d.pitch, recoil: d.recoil };
 }

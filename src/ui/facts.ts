@@ -1,4 +1,5 @@
-import type { AlienDef, Attack, TowerDef, TowerLevel } from "../sim/types";
+import { MUTATIONS, RESIST, WEAKNESS } from "../content/mutations";
+import type { AlienDef, Attack, Graft, MutationKind, TowerDef, TowerLevel } from "../sim/types";
 
 /** Every text about values comes from the data, so it can never promise something else. */
 export const num = (v: number) => String(Math.round(v * 10) / 10);
@@ -42,4 +43,31 @@ export function alienTraits(def: AlienDef): string[] {
   if (def.heal) out.push("heals");
   if (def.burrow) out.push("burrows");
   return out;
+}
+
+const ROMAN = ["", "I", "II", "III"];
+export const roman = (level: number) => ROMAN[level];
+const signed = (v: number) => `${v > 0 ? "+" : "−"}${Math.abs(Math.round(v * 100))}%`;
+
+/** What a mutation does at a level, its weak side last. */
+export function mutationText(kind: MutationKind, level: number) {
+  const m = MUTATIONS[kind];
+  const parts: string[] = [];
+  if (m.resists) parts.push(`${percent(RESIST[level])} less ${m.resists} damage`);
+  if (m.regrow) parts.push(`regrows ${num(m.regrow * level * 100)}% health per second`);
+  if (m.speed) parts.push(`${signed(m.speed * level)} speed`);
+  if (m.hp) parts.push(`${signed(m.hp * level)} health`);
+  if (m.weakTo) parts.push(`${percent(WEAKNESS * level)} more ${m.weakTo} damage`);
+  return parts.join(", ");
+}
+
+export function graftText(g: Graft) {
+  switch (g.kind) {
+    case "crack":
+      return `Hit aliens take ${percent(g.share)} more damage for ${num(g.time)} s`;
+    case "spores":
+      return `Hit aliens that die within ${num(g.time)} s burst for ${percent(g.share)} of their health`;
+    case "stun":
+      return `Every ${g.every}${g.every === 2 ? "nd" : g.every === 3 ? "rd" : "th"} shot paralyses for ${num(g.time)} s`;
+  }
 }
