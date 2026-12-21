@@ -19,7 +19,7 @@ npx vite-node scripts/bench.ts -- high           # script time, draw calls and t
 
 URL switches: `?mission=<id>` (one mission outside a run), `?quality=low|medium|high`, `?fps` or the `F` key (frame meter). The page exposes `window.__xeno` (`game`, `view`) for scripts.
 
-Run `npm test` and `npm run build` before every push. `three` stays below 0.188 until `postprocessing` supports it.
+Run `npm test` and `npm run build` before every push. Every push to `main` deploys to GitHub Pages (`.github/workflows/pages.yml`, base path from `VITE_BASE`). `three` stays below 0.188 until `postprocessing` supports it.
 
 ## Rules that must hold
 

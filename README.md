@@ -4,6 +4,8 @@ A single-player roguelite tower defense in 3D, in the browser. The swarm adapts 
 
 > Early development: one complete act is playable (a vertical slice). See [docs/design.md](docs/design.md) for the design and progress.
 
+**Play it:** https://chiefblub2.github.io/Ionbastion2/ (desktop browser with WebGL 2)
+
 ## Quick start
 
 Requires Node.js 22.12 or newer.
