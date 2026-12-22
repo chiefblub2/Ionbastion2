@@ -21,7 +21,7 @@ export const QUALITY: Record<QualityLevel, Quality> = {
 
 const KEY = "xeno:quality";
 
-/** Storage may be missing or refuse (private windows, embedded pages); the game then just starts on High. */
+/** Storage may be missing or refuse (private windows, embedded pages); the game then just starts with the default. */
 function stored() {
   try {
     return localStorage.getItem(KEY);
@@ -32,7 +32,9 @@ function stored() {
 
 export function loadQuality(): QualityLevel {
   const asked = new URLSearchParams(location.search).get("quality") ?? stored();
-  return asked === "low" || asked === "medium" || asked === "high" ? asked : "high";
+  if (asked === "low" || asked === "medium" || asked === "high") return asked;
+  // Phones and tablets have a battery and no fan.
+  return matchMedia("(pointer: coarse)").matches ? "medium" : "high";
 }
 
 export function saveQuality(level: QualityLevel) {

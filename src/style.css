@@ -14,10 +14,10 @@
 }
 * { box-sizing: border-box; }
 html, body, #app { height: 100%; margin: 0; overflow: hidden; background: var(--bg); }
-#app { position: relative; user-select: none; }
+#app { position: fixed; inset: 0; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
 .board { position: absolute; inset: 0; touch-action: none; }
 .board canvas { display: block; }
-button { font: inherit; color: inherit; cursor: pointer; border: 0; background: none; }
+button { touch-action: manipulation; font: inherit; color: inherit; cursor: pointer; border: 0; background: none; }
 button:focus-visible { outline: 2px solid var(--ion); outline-offset: 2px; }
 kbd { font: 600 11px/1 "Chakra Petch", monospace; color: var(--dim); }
 
@@ -101,3 +101,12 @@ kbd { font: 600 11px/1 "Chakra Petch", monospace; color: var(--dim); }
 .end-acts { display: flex; gap: 12px; justify-content: center; } .end .end-acts .go { margin: 0; }
 .go.plain { background: none; color: var(--text); border: 1px solid var(--line); } .go.plain:hover { border-color: var(--ion); }
 @media (max-width: 1180px) { .tool { width: 78px; } .tool img { width: 54px; height: 54px; } .go { padding: 0 14px; } }
+
+/* Parts that only touch or small screens show; phone.css lays them out. */
+.extras { display: contents; }
+.more, .whole, .turn, .touch kbd, .swarm-now small { display: none; }
+.touch .zoomed .whole { display: block; }
+.confirm { position: absolute; translate: -50% -50%; width: 54px; height: 54px; border-radius: 50%; pointer-events: auto; font-size: 26px; font-weight: 700; color: #052028; background: var(--ion); box-shadow: 0 2px 14px rgb(0 0 0 / 0.6); }
+.confirm[hidden] { display: none; }
+.tip { position: absolute; z-index: 5; max-width: 260px; padding: 8px 12px; font-size: 14px; border-color: var(--ion); background: #0b1a20; pointer-events: none; }
+.tip[hidden] { display: none; }

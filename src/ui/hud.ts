@@ -9,6 +9,7 @@ import { type Game, sellValue } from "../sim/game";
 import { depositAt, drillMaxHp, drillPrice, drillRate, repairPrice } from "../sim/mining";
 import type { AlienKind, Command, Drill, Point, Priority, Refusal, Tower, TowerKind } from "../sim/types";
 import { alienTraits, graftText, mutationText, roman, targetText, towerRows } from "./facts";
+import { COMPACT, touching } from "./device";
 import { guideOf } from "./guide";
 
 export type Tool = TowerKind | "drill";
@@ -40,6 +41,10 @@ export interface HudActions {
   menu: () => void;
   sound: () => void;
   quality: () => void;
+  /** Builds on the spot a finger chose. */
+  place: () => void;
+  /** Shows the whole board again. */
+  whole: () => void;
 }
 
 export interface HudState {
@@ -49,6 +54,10 @@ export interface HudState {
   speed: number;
   quality: string;
   sound: "off" | "low" | "on";
+  /** Screen place of the cell a finger chose and that can be built on. */
+  spot?: Point;
+  /** Whether the view shows only a part of the board. */
+  zoomed: boolean;
 }
 
 const el = <T extends HTMLElement>(root: ParentNode, q: string) => root.querySelector<T>(q)!;
@@ -69,22 +78,27 @@ export class Hud {
           <div class="stat xenite" title="Xenite: stays with your run"><i></i><b data-t="xenite"></b><span>Xenite</span></div>
           <div class="stat core" title="Ion Core: at 0 the run ends"><i></i><b data-t="core"></b><span>Core</span></div>
         </div>
-        <div class="panel wave">
+        <div class="panel wave" data-a="forecast">
           <div class="wave-head"><b data-t="wave"></b><span data-t="phase"></span></div>
-          <div class="forecast" data-h="forecast"></div>
-          <div class="swarm-now">${MUTATION_KINDS.filter((k) => game.mission.swarm?.[k]).map((k) => `<span title="${mutationText(k, game.mission.swarm![k]!)}">${MUTATIONS[k].name} ${roman(game.mission.swarm![k]!)}</span>`).join("")}</div>
+          <div class="next"><div class="forecast" data-h="forecast"></div>
+          <div class="swarm-now">${MUTATION_KINDS.filter((k) => game.mission.swarm?.[k]).map((k) => `<span title="${mutationText(k, game.mission.swarm![k]!)}">${MUTATIONS[k].name} ${roman(game.mission.swarm![k]!)}<small>${mutationText(k, game.mission.swarm![k]!)}</small></span>`).join("")}</div></div>
         </div>
         <div class="panel controls">
           <button data-a="pause" title="Pause (Space)"></button>
           <button data-a="speed" title="Game speed (X)"></button>
-          <button data-a="sound" title="Sound"></button>
-          <button data-a="quality" title="Graphics quality"></button>
-          <button data-a="menu" title="Back to the menu; the mission is kept">Menu</button>
+          <button data-a="more" class="more" aria-label="Sound, graphics and menu">☰</button>
+          <button data-a="whole" class="whole" aria-label="Show the whole board">⤢</button>
+          <div class="extras">
+            <button data-a="sound" title="Sound"></button>
+            <button data-a="quality" title="Graphics quality"></button>
+            <button data-a="menu" title="Back to the menu; the mission is kept">Menu</button>
+          </div>
         </div>
       </header>
       <div class="panel boss" hidden><div><b data-t="boss"></b><span data-t="boss-phase"></span></div><i></i></div>
       <aside class="panel card" hidden></aside>
       <div class="floats"></div>
+      <button class="confirm" data-a="place" aria-label="Build here" hidden>✓</button>
       <div class="panel guide" hidden></div>
       <div class="toast" role="status"></div>
       <footer class="bottom">
@@ -96,19 +110,27 @@ export class Hud {
         }).join("")}</div>
         <button class="go" data-a="wave"><span data-t="go"></span><kbd>N</kbd></button>
       </footer>
+      <div class="turn"><svg viewBox="0 0 48 48" aria-hidden="true"><rect x="15" y="5" width="18" height="34" rx="3"/><path d="M8 30a18 18 0 0 0 16 15l-4-4m4 4-4 3"/></svg><p>Turn your phone sideways to play</p><button class="go plain" data-a="menu">Menu</button></div>
       <div class="end" hidden><div class="panel"><h1 data-t="end-title"></h1><p data-t="end-text"></p><div class="end-acts"><button class="go" data-a="next">Continue</button></div></div></div>`;
     host.append(this.root);
     this.root.addEventListener("click", (e) => {
-      const b = (e.target as HTMLElement).closest<HTMLElement>("button");
+      const b = (e.target as HTMLElement).closest<HTMLElement>("button, .wave");
+      // Small windows of the compact layout close with the next press anywhere.
+      for (const open of ["more", "forecast"]) this.root.classList.toggle(`show-${open}`, b?.dataset.a === open && !this.root.classList.contains(`show-${open}`));
       if (!b) return;
       b.blur();
       const { tool, a, id, priority } = b.dataset;
-      if (tool) return actions.pick(this.tool === tool ? undefined : (tool as Tool));
+      if (tool) {
+        if (touching() && this.tool !== tool) this.toast(b.title);
+        return actions.pick(this.tool === tool ? undefined : (tool as Tool));
+      }
       if (a === "wave") return actions.command({ type: "wave" });
-      if (a === "pause" || a === "speed" || a === "next" || a === "quality" || a === "sound" || a === "menu") return actions[a]();
+      if (a === "pause" || a === "speed" || a === "next" || a === "quality" || a === "sound" || a === "menu" || a === "place" || a === "whole") return actions[a]();
       if (a === "close") return actions.deselect();
       if (a === "upgrade" || a === "sell" || a === "repair") return actions.command({ type: a, id: Number(id) });
-      if (priority) actions.command({ type: "priority", id: Number(id), priority: priority as Priority });
+      // Pressing the current one steps on: phones show only that button.
+      const next = PRIORITIES[(PRIORITIES.indexOf(priority as Priority) + 1) % PRIORITIES.length];
+      if (priority) actions.command({ type: "priority", id: Number(id), priority: b.classList.contains("on") ? next : (priority as Priority) });
     });
   }
 
@@ -184,7 +206,7 @@ export class Hud {
     this.html("quality", el(this.root, '[data-a="quality"]'), v.quality);
     this.html("sound", el(this.root, '[data-a="sound"]'), `Sound ${v.sound}`);
     if (v.selected) this.seen.selected = true;
-    const hint = this.guide ? guideOf(s, this.seen) : undefined;
+    const hint = this.guide ? guideOf(s, this.seen, touching()) : undefined;
     el(this.root, ".guide").hidden = !hint;
     if (hint) this.html("guide", el(this.root, ".guide"), hint);
     const boss = s.aliens.find((a) => ALIENS[a.kind].phases);
@@ -197,6 +219,15 @@ export class Hud {
       el(bar, "i").style.setProperty("--share", String(Math.max(0, boss.hp / boss.maxHp)));
     }
     this.card(v.selected);
+    this.root.classList.toggle("has-card", !!v.selected);
+    this.root.classList.toggle("zoomed", v.zoomed);
+    const ok = el(this.root, ".confirm");
+    ok.hidden = !v.spot;
+    if (v.spot) {
+      ok.style.left = `${v.spot.x}px`;
+      // Above the finger, or below it at the upper edge.
+      ok.style.top = `${v.spot.y > 90 ? v.spot.y - 62 : v.spot.y + 62}px`;
+    }
     const over = s.status === "won" || s.status === "lost";
     el(this.root, ".end").hidden = !over;
     if (over) {
@@ -253,8 +284,24 @@ export class Hud {
     );
   }
 
+  /** Closes what was opened over the board. */
+  fold() {
+    this.root.classList.remove("show-more", "show-forecast");
+  }
+
+  /** Where the interface covers the sides of the board. */
+  insets() {
+    const tight = COMPACT.matches && !this.root.hidden;
+    if (!tight) return { left: 0, right: 0, tight };
+    return { left: el(this.root, ".top").getBoundingClientRect().right, right: innerWidth - el(this.root, ".bottom").getBoundingClientRect().left, tight };
+  }
+
   hide(hidden: boolean) {
     this.root.hidden = hidden;
+  }
+
+  get hidden() {
+    return !!this.root.hidden;
   }
 
   dispose() {

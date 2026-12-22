@@ -3,6 +3,9 @@ import "@fontsource/chakra-petch/latin-600.css";
 import "@fontsource/chakra-petch/latin-700.css";
 import "./style.css";
 import "./ui/screens.css";
+import "./ui/phone.css";
+import { bindBoard } from "./input";
+import { snap } from "./touch";
 import { Sound } from "./audio/sound";
 import { MISSIONS } from "./content/missions";
 import { TOWER_KINDS } from "./content/towers";
@@ -15,6 +18,7 @@ import { type Run, choose, finishMission, leaveCamp, missionOf, newRun, repair, 
 import { loadJournal, loadRun, saveJournal, saveRun } from "./run/storage";
 import { Game, STEP } from "./sim/game";
 import type { Command, Drill, Point, Tower } from "./sim/types";
+import { UPRIGHT, explainOnTap, touching } from "./ui/device";
 import { Hud, TOOLS, type Tool } from "./ui/hud";
 import { Screens } from "./ui/screens";
 
@@ -75,15 +79,17 @@ function enter() {
 }
 
 function play() {
-  view.camera.reset();
   screens.hide();
   hud.hide(false);
+  fit();
+  view.camera.reset();
 }
 
 function title() {
   keep();
   pick(undefined);
   hud.hide(true);
+  fit();
   screens.show("title", run);
 }
 
@@ -92,6 +98,7 @@ function finish() {
   if (!run || !journal) return load(new Game(game.mission));
   journal = undefined;
   hud.hide(true);
+  fit();
   pick(undefined);
   go(finishMission(run, game.state));
 }
@@ -121,6 +128,7 @@ function refresh() {
 
 function pick(next: Tool | undefined) {
   tool = next;
+  if (touching()) hover = undefined;
   selected = undefined;
   refresh();
 }
@@ -137,7 +145,11 @@ function command(c: Command) {
   return result;
 }
 
+/** Gives the board the room the interface leaves. */
+const fit = () => view.resize(hud.insets());
+
 function show() {
+  const hidden = hud?.hidden ?? false;
   view?.dispose();
   hud?.dispose();
   view = new BoardView(board, game, QUALITY[level]);
@@ -148,6 +160,8 @@ function show() {
     pause: () => void (paused = !paused),
     speed: () => void (speed = speed === 3 ? 1 : speed + 1),
     next: finish,
+    place: () => hover && place(hover),
+    whole: () => view.camera.reset(),
     menu: title,
     sound: () => sound.toggle(),
     quality: () => {
@@ -156,7 +170,9 @@ function show() {
       show();
     },
   }, (t) => modelIcons(TOOLS.map((k) => [k, k === "drill" ? undefined : game.mission.hybrids?.[k]]))(t, t === "drill" ? undefined : game.mission.hybrids?.[t]), run?.column === 0 && !!journal);
-  Object.assign(window, { __xeno: { game, view, command, pick, enter, load } });
+  hud.hide(hidden);
+  fit();
+  Object.assign(window, { __xeno: { game, view, command, pick, enter, load, go } });
 }
 
 function load(next: Game) {
@@ -167,47 +183,46 @@ function load(next: Game) {
   show();
 }
 
-let drag: { x: number; y: number; button: number; moved: boolean } | undefined;
-board.addEventListener("pointerdown", (e) => {
-  drag = { x: e.clientX, y: e.clientY, button: e.button, moved: false };
-  board.setPointerCapture(e.pointerId);
-});
-board.addEventListener("pointermove", (e) => {
-  if (drag) {
-    const dx = e.clientX - drag.x;
-    const dy = e.clientY - drag.y;
-    if (drag.moved || Math.abs(dx) + Math.abs(dy) > 6) {
-      if (drag.button === 2) view.camera.turn(-dx * 0.005);
-      else view.camera.pan(-dx * 0.022, -dy * 0.028);
-      Object.assign(drag, { x: e.clientX, y: e.clientY, moved: true });
-    }
+const same = (a?: Point, b?: Point) => a?.x === b?.x && a?.y === b?.y;
+
+function place(at: Point, again = false) {
+  const result = command(tool === "drill" ? { type: "drill", ...at } : { type: "build", tower: tool!, ...at });
+  if (result.ok && !again) pick(undefined);
+}
+
+/** Fingers cover what they touch: the first tap shows the tower on the cell, the second or the check mark builds it. */
+function tap(at: Point | undefined) {
+  hud.fold();
+  const { map } = game.mission;
+  if (!tool) {
+    selected = at && unitAt(snap(map, at, (p) => !!unitAt(p)))?.id;
+    return refresh();
   }
-  const at = view.pick(e.clientX, e.clientY);
-  if (at?.x === hover?.x && at?.y === hover?.y) return;
-  hover = at;
-  if (tool) refresh();
-});
-board.addEventListener("pointerup", (e) => {
-  const click = drag && !drag.moved;
-  drag = undefined;
-  if (!click) return;
-  if (e.button === 2) return pick(undefined);
-  if (e.button) return;
-  const at = view.pick(e.clientX, e.clientY);
-  if (tool && at) {
-    const result = command(tool === "drill" ? { type: "drill", ...at } : { type: "build", tower: tool, ...at });
-    if (result.ok && !e.shiftKey) pick(undefined);
-    return;
-  }
-  selected = at && unitAt(at)?.id;
+  if (!at) return;
+  const t = tool;
+  const cell = snap(map, at, (p) => !refusal(t, p), t === "drill" ? 1.5 : undefined);
+  const why = refusal(t, cell);
+  if (why) hud.refuse(why);
+  else if (same(cell, hover)) return place(cell);
+  hover = cell;
   refresh();
+}
+
+bindBoard(board, {
+  view: () => view,
+  hover: (at) => {
+    if (same(at, hover)) return;
+    hover = at;
+    if (tool) refresh();
+  },
+  click: (at, again) => {
+    if (tool && at) return place(at, again);
+    selected = at && unitAt(at)?.id;
+    refresh();
+  },
+  tap,
+  cancel: () => pick(undefined),
 });
-board.addEventListener("pointercancel", () => (drag = undefined));
-board.addEventListener("contextmenu", (e) => e.preventDefault());
-board.addEventListener("wheel", (e) => {
-  e.preventDefault();
-  view.camera.zoom(Math.exp(e.deltaY * 0.001));
-}, { passive: false });
 
 const held = new Set<string>();
 addEventListener("keydown", (e) => {
@@ -229,7 +244,7 @@ addEventListener("keydown", (e) => {
 });
 addEventListener("keyup", (e) => held.delete(e.code));
 addEventListener("blur", () => held.clear());
-addEventListener("resize", () => view.resize());
+
 
 function steer(dt: number) {
   const axis = (minus: string[], plus: string[]) => Number(plus.some((k) => held.has(k))) - Number(minus.some((k) => held.has(k)));
@@ -265,7 +280,8 @@ function frame(now: number) {
   last = now;
   if (screens.open) view.camera.turn(real * 0.03);
   else steer(real);
-  const dt = paused || screens.open || game.state.status !== "wave" ? 0 : real * speed;
+  const waits = paused || (UPRIGHT.matches && !hud.hidden);
+  const dt = waits || screens.open || game.state.status !== "wave" ? 0 : real * speed;
   debt += dt;
   while (debt >= STEP) {
     game.tick();
@@ -274,7 +290,7 @@ function frame(now: number) {
   if (game.state.status !== "wave") debt = 0;
   const events = game.drain();
   view.consume(events);
-  sound.play(events, game, paused, (at) => (view.project(at).x / board.clientWidth) * 2 - 1);
+  sound.play(events, game, waits, (at) => (view.project(at).x / board.clientWidth) * 2 - 1);
   for (const e of events) {
     if (e.type === "mine") hud.float(view.project(e.at, 0.9), `+${e.amount}`, e.kind);
     if (e.type === "wave-clear") hud.toast(`Wave ${e.wave} cleared`);
@@ -284,9 +300,18 @@ function frame(now: number) {
     }
   }
   view.render(debt / STEP, dt, real);
-  hud.update({ tool, selected: selectedUnit(), paused, speed, quality: level, sound: sound.volume });
+  hud.update({ tool, selected: selectedUnit(), paused, speed, quality: level, sound: sound.volume, zoomed: view.camera.moved, spot: tool && hover && touching() && !refusal(tool, hover) ? view.project(hover) : undefined });
 }
 
+explainOnTap(app);
 load(new Game(single ?? MISSIONS[0]));
+new ResizeObserver(fit).observe(board);
+// Safari zooms the page with two fingers unless every such gesture is refused.
+for (const type of ["gesturestart", "gesturechange"]) addEventListener(type, (e) => e.preventDefault(), { passive: false });
+// Phones take the graphics chip away from pages in the background; starting over is the reliable way back.
+board.querySelector("canvas")!.addEventListener("webglcontextrestored", () => {
+  keep();
+  location.reload();
+});
 if (!single) title();
 requestAnimationFrame(frame);

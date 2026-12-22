@@ -1,4 +1,4 @@
-import { Mesh, MeshLambertMaterial, Plane, Raycaster, Vector2, Vector3 } from "three";
+import { Mesh, MeshLambertMaterial, Vector2, Vector3 } from "three";
 import { ALIENS } from "../content/aliens";
 import { TOWERS } from "../content/towers";
 import { isBelow } from "../sim/aliens";
@@ -7,7 +7,7 @@ import { STEP, type Game } from "../sim/game";
 import { drillMaxHp } from "../sim/mining";
 import type { Alien, AlienKind, Drill, GameEvent, GameMap, Point, Tower, TowerKind } from "../sim/types";
 import { FLIGHT, type Pose, STRIDE, Swarm } from "./aliens";
-import { BoardCamera } from "./camera";
+import { BoardCamera, type Insets } from "./camera";
 import { Effects } from "./fx";
 import { type Model, createModel } from "./models";
 import { hash01 } from "./noise";
@@ -15,7 +15,7 @@ import { Bars, RangeView } from "./overlay";
 import { FX } from "./palette";
 import type { Quality } from "./quality";
 import { createCore, createDeposits, createNest, createScenery } from "./scenery";
-import { PATH_DEPTH, cellAt, cellHeight, smoothAt, worldX, worldZ } from "./space";
+import { PATH_DEPTH, cellHeight, smoothAt, worldX, worldZ } from "./space";
 import { Stage } from "./stage";
 import { TIME } from "./surface";
 import { type Terrain, createTerrain } from "./terrain";
@@ -80,9 +80,9 @@ export class BoardView {
     this.resize();
   }
 
-  resize() {
+  resize(insets?: Insets) {
     const { clientWidth: w, clientHeight: h } = this.host;
-    this.camera.resize(w, h);
+    this.camera.resize(w, h, insets);
     this.stage.resize(w, h);
   }
 
@@ -93,15 +93,34 @@ export class BoardView {
 
   private toWorld = (p: Point, y = 0) => new Vector3(worldX(this.map, p.x), y, worldZ(this.map, p.y));
 
+  private onScreen(clientX: number, clientY: number) {
+    const r = this.host.getBoundingClientRect();
+    return new Vector2(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
+  }
+
+  /** The place on the board under a screen point, in cells with their fraction. */
+  spot(clientX: number, clientY: number): Point | undefined {
+    const hit = this.camera.ground(this.onScreen(clientX, clientY));
+    if (!hit) return;
+    const at = { x: hit.x - worldX(this.map, 0), y: hit.z - worldZ(this.map, 0) };
+    return at.x >= -0.5 && at.y >= -0.5 && at.x < this.map.width - 0.5 && at.y < this.map.height - 0.5 ? at : undefined;
+  }
+
   /** The board cell under a screen point, if any. */
   pick(clientX: number, clientY: number): Point | undefined {
-    const r = this.host.getBoundingClientRect();
-    const ray = new Raycaster();
-    ray.setFromCamera(new Vector2(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1), this.camera.camera);
-    const hit = ray.ray.intersectPlane(new Plane(new Vector3(0, 1, 0), 0), new Vector3());
-    if (!hit) return;
-    const c = cellAt(this.map, hit.x, hit.z);
-    return c.x >= 0 && c.y >= 0 && c.x < this.map.width && c.y < this.map.height ? c : undefined;
+    const at = this.spot(clientX, clientY);
+    // `+ 0` turns the -0 of rounding into 0.
+    return at && { x: Math.round(at.x) + 0, y: Math.round(at.y) + 0 };
+  }
+
+  /** Takes hold of the ground for `drag`. */
+  grab(clientX: number, clientY: number) {
+    const ground = this.camera.ground(this.onScreen(clientX, clientY));
+    return ground && { ground, zoom: this.camera.zoomed };
+  }
+
+  drag(held: NonNullable<ReturnType<BoardView["grab"]>>, clientX: number, clientY: number, scale: number) {
+    this.camera.drag(held.ground, this.onScreen(clientX, clientY), held.zoom * scale);
   }
 
   /** Screen position of a cell, in CSS pixels of the host. */

@@ -129,7 +129,9 @@ export class Stage {
   }
 
   resize(width: number, height: number) {
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, this.quality.pixelRatio));
+    // A phone has few but dense pixels: more of them stay cheap and are needed for a sharp picture.
+    const small = Math.min(width, height) <= 540 ? 1.6 : 1;
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, this.quality.pixelRatio * small));
     this.composer.setSize(width, height);
   }
 

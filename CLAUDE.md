@@ -12,6 +12,7 @@ npx vite-node scripts/run-balance.ts -- 40       # bot plays whole runs with dif
 npx vite-node scripts/balance.ts                 # the same for single missions without mutations
 # with `npm run dev` running (headless Chrome, software WebGL):
 npx vite-node scripts/playtest.ts                # real mouse and keyboard plays a whole run through the interface, about 30 s
+npx vite-node scripts/phone.ts -- mission 874     # touch input and layout on phones: `mission` or `menus`, sizes 667, 874, 956 and 402 (menus upright); about 30 s each
 npx vite-node scripts/screens.ts -- map camp     # run screens, hybrids and mutants into shots/, checks overflow
 npx vite-node scripts/shots.ts -- high board     # screenshots into shots/, names in SHOTS; about 20 s each
 npx vite-node scripts/bench.ts -- high           # script time, draw calls and triangles at 200 aliens and 40 towers
@@ -55,6 +56,13 @@ Run `npm test` and `npm run build` before every push. Every push to `main` deplo
 - `render/view.ts` maps state and events to all of it. Interpolation steps back from the current tick by `speed * pace`, so no snapshots are kept.
 - `render/pace.ts` limits the frame rate: 60 while playing, 30 at rest (`resting` in `main.ts`). The frame meter therefore never shows more than 60.
 - Effects (`render/fx.ts`) run on a clock that stops with the pause; particles move in the vertex shader.
+
+## Phones
+
+- Three states, decided by the same media queries in `ui/device.ts` and `ui/phone.css`: compact (sideways and at most 540 pixels high: the interface in two columns, `Hud.insets` tells the camera where the board goes), upright (menus in one column, a mission waits behind a request to turn), and everything else (desktop layout, also tablets).
+- `touching()` follows the last pointer used, independent of the layout. Texts say "tap" then, keys are hidden, and anything with a `title` explains itself on tap.
+- `touch.ts` is the pure part (taps, moves, zooms, snapping to a cell), `input.ts` binds mouse and fingers to the board. Fingers build in two steps: the first tap shows the tower, the second or the check mark builds. A gesture never builds.
+- Buttons are at least 44 pixels in compact and upright layouts; distances to the screen edge include `--sl`, `--sr`, `--st`, `--sb` (notch and home bar). After interface changes run `phone.ts`.
 
 ## Sound
 

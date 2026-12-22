@@ -32,7 +32,7 @@
 | Relics | 12 |
 | Terrain | one biome (overgrown colony), four maps |
 
-Not in the slice: acts II and III, multiplayer, editor, campaign, phone layout, permanent progression, music.
+Not in the slice: acts II and III, multiplayer, editor, campaign, permanent progression, music.
 
 ## Progress
 
@@ -48,6 +48,8 @@ Measured on the author's computer: 120 FPS on every quality level. The laptop ra
 
 ## Decided while building
 
+- On phones missions are played sideways: the boards are 20 by 13 cells, and held upright a cell would be about half as large.
+- Fingers cover what they touch, so building takes a second tap.
 - The act has two camps, one before the third mission and one before the boss. With one camp a run saw too few hybrids.
 - A camp gives repairs or splices, not both.
 - Each stop adds its own wild mutation, so the route decides part of what the swarm becomes and which genomes it leaves.
