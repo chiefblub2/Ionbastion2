@@ -44,7 +44,7 @@ Not in the slice: acts II and III, multiplayer, editor, campaign, phone layout, 
 - [x] 6 Run: act map, relics, camps, save and resume inside a wave, result
 - [ ] 7 Polish: sound effects, hints in the first mission and bot balance are done; open is play feedback
 
-Measured on the author's computer: 120 FPS on every quality level.
+Measured on the author's computer: 120 FPS on every quality level. The laptop ran hot at that rate, so the game draws at most 60 frames per second, and 30 while it rests (menu, pause, quiet build phase, window in the background).
 
 ## Decided while building
 

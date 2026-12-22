@@ -7,6 +7,7 @@ import { Sound } from "./audio/sound";
 import { MISSIONS } from "./content/missions";
 import { TOWER_KINDS } from "./content/towers";
 import { modelIcons } from "./render/icons";
+import { IDLE_RATE, PLAY_RATE, Pace } from "./render/pace";
 import { QUALITY, type QualityLevel, loadQuality, saveQuality } from "./render/quality";
 import { BoardView } from "./render/view";
 import { type Journal, newJournal, replay } from "./run/journal";
@@ -240,11 +241,18 @@ function steer(dt: number) {
 }
 
 let last = performance.now();
+const pace = new Pace();
+/** The last sign of the player; without one a resting board draws fewer frames. */
+let touched = last;
+for (const type of ["pointermove", "pointerdown", "wheel", "keydown"]) addEventListener(type, () => (touched = performance.now()), { passive: true, capture: true });
+const resting = (now: number) => !document.hasFocus() || screens.open || ((paused || game.state.status !== "wave") && now - touched > 2000 && !held.size);
+
 const rates: number[] = [];
 const meter = app.appendChild(Object.assign(document.createElement("div"), { className: "fps", hidden: !query.has("fps") }));
 
 function frame(now: number) {
   requestAnimationFrame(frame);
+  if (!pace.due(now, resting(now) ? IDLE_RATE : PLAY_RATE)) return;
   const real = Math.min(0.1, (now - last) / 1000);
   if (!meter.hidden) {
     rates.push(now - last);
