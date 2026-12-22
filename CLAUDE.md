@@ -16,6 +16,8 @@ npx vite-node scripts/screens.ts -- map camp     # run screens, hybrids and muta
 npx vite-node scripts/shots.ts -- high board     # screenshots into shots/, names in SHOTS; about 20 s each
 npx vite-node scripts/bench.ts -- high           # script time, draw calls and triangles at 200 aliens and 40 towers
 npx vite-node scripts/bench.ts -- leak           # twelve switches of quality and mission; fails if GPU objects pile up. Run after renderer changes
+npx vite-node scripts/sound-check.ts             # a battle with 4 and 40 towers through the real mixer: loudness, clipping, balance
+# /sounds.html plays every sound and that battle (development only)
 ```
 
 URL switches: `?mission=<id>` (one mission outside a run), `?quality=low|medium|high`, `?fps` or the `F` key (frame meter). The page exposes `window.__xeno` (`game`, `view`) for scripts.
@@ -52,3 +54,12 @@ Run `npm test` and `npm run build` before every push. Every push to `main` deplo
 - `render/terrain.ts` paints the ground in a shader from a board texture (distance to the path, along the path, cell kinds) and tiling noise.
 - `render/view.ts` maps state and events to all of it. Interpolation steps back from the current tick by `speed * pace`, so no snapshots are kept.
 - Effects (`render/fx.ts`) run on a clock that stops with the pause; particles move in the vertex shader.
+
+## Sound
+
+- Only effects, no music and no background. Direction: dark and heavy.
+- `audio/synth.ts` computes samples without browser functions; `audio/recipes.ts` mixes each effect from layers (strike, body, bass, tail) in several versions. `finish` gives all of them the same loudness, so `level` alone decides how loud an effect is.
+- `audio/cues.ts` lists every `GameEvent`; an empty list is silent on purpose. A new event or tower kind fails `tsc` until it is decided.
+- `audio/mixer.ts` plays them: buses (`shot`, `body`, `big`, `near`), echo, ducking under `big`, limiter. `Crowd` makes frequent sounds quieter, so forty towers are hardly louder than four.
+- A worker computes all sounds after the first gesture (about two seconds); until then a missing sound is skipped.
+- After changing a sound run `npm test` and `sound-check.ts`, then listen on `/sounds.html`: measurements do not tell whether it sounds good.

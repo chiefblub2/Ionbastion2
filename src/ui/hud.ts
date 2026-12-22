@@ -48,7 +48,7 @@ export interface HudState {
   paused: boolean;
   speed: number;
   quality: string;
-  sound: boolean;
+  sound: "off" | "low" | "on";
 }
 
 const el = <T extends HTMLElement>(root: ParentNode, q: string) => root.querySelector<T>(q)!;
@@ -182,7 +182,7 @@ export class Hud {
     el(this.root, '[data-a="pause"]').classList.toggle("active", v.paused);
     this.html("speed", el(this.root, '[data-a="speed"]'), `${v.speed}×`);
     this.html("quality", el(this.root, '[data-a="quality"]'), v.quality);
-    this.html("sound", el(this.root, '[data-a="sound"]'), v.sound ? "Sound on" : "Sound off");
+    this.html("sound", el(this.root, '[data-a="sound"]'), `Sound ${v.sound}`);
     if (v.selected) this.seen.selected = true;
     const hint = this.guide ? guideOf(s, this.seen) : undefined;
     el(this.root, ".guide").hidden = !hint;

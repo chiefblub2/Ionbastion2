@@ -266,7 +266,7 @@ function frame(now: number) {
   if (game.state.status !== "wave") debt = 0;
   const events = game.drain();
   view.consume(events);
-  sound.play(events);
+  sound.play(events, game, paused, (at) => (view.project(at).x / board.clientWidth) * 2 - 1);
   for (const e of events) {
     if (e.type === "mine") hud.float(view.project(e.at, 0.9), `+${e.amount}`, e.kind);
     if (e.type === "wave-clear") hud.toast(`Wave ${e.wave} cleared`);
@@ -276,7 +276,7 @@ function frame(now: number) {
     }
   }
   view.render(debt / STEP, dt, real);
-  hud.update({ tool, selected: selectedUnit(), paused, speed, quality: level, sound: sound.on });
+  hud.update({ tool, selected: selectedUnit(), paused, speed, quality: level, sound: sound.volume });
 }
 
 load(new Game(single ?? MISSIONS[0]));

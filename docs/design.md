@@ -53,3 +53,4 @@ Measured on the author's computer: 120 FPS on every quality level.
 - Each stop adds its own wild mutation, so the route decides part of what the swarm becomes and which genomes it leaves.
 - Hybrids ignore part of the swarm's resistances.
 - One renderer serves the whole session. A new one per mission or quality change stayed in memory, held by the shared materials.
+- Sounds are computed from layers in the code, like the models. The first version, one tone plus noise per effect, sounded cheap.
