@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { MISSIONS } from "../src/content/missions";
+import { MISSIONS, RIFT_MISSIONS } from "../src/content/missions";
 import type { BoardView } from "../src/render/view";
 import type { Game } from "../src/sim/game";
 import type { Mission } from "../src/sim/types";
@@ -7,9 +7,9 @@ import { launch } from "./browser";
 
 type Hook = { __xeno: { game: Game; view: BoardView; load: (g: Game) => void } };
 const LEVELS = 3;
-/** The smallest and the last map, the second with everything a run can add. */
+/** One map of each landscape, the second with everything a run can add. */
 const PLACES: Mission[] = [
-  MISSIONS[0],
+  RIFT_MISSIONS[0],
   { ...MISSIONS[3], swarm: { plating: 2, frenzy: 1 }, hybrids: { railgun: "chitin", mortar: "spore", arc: "synapse" } },
 ];
 

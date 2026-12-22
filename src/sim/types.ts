@@ -10,11 +10,16 @@ export interface Point {
   y: number;
 }
 
-export type CellKind = "build" | "raised" | "path" | "rock" | "deposit";
+/** Raised cells give a tower range, vents make it fire faster. */
+export type CellKind = "build" | "raised" | "vent" | "path" | "rock" | "deposit";
+/** The landscape; it changes the picture only. */
+export type Biome = "colony" | "ember";
 
 export interface GameMap {
   id: string;
   name: string;
+  /** The colony when absent. */
+  biome?: Biome;
   width: number;
   height: number;
   /** Row by row, `y * width + x`. */

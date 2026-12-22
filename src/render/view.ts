@@ -7,6 +7,7 @@ import { STEP, type Game } from "../sim/game";
 import { drillMaxHp } from "../sim/mining";
 import type { Alien, AlienKind, Drill, GameEvent, GameMap, Point, Tower, TowerKind } from "../sim/types";
 import { FLIGHT, type Pose, STRIDE, Swarm } from "./aliens";
+import { type BiomeLook, lookOf } from "./biome";
 import { BoardCamera, type Insets } from "./camera";
 import { Effects } from "./fx";
 import { type Model, createModel } from "./models";
@@ -37,6 +38,7 @@ export class BoardView {
   readonly stage: Stage;
   readonly camera: BoardCamera;
   private map: GameMap;
+  private look: BiomeLook;
   private terrain: Terrain;
   private swarm: Swarm;
   private fx: Effects;
@@ -52,13 +54,16 @@ export class BoardView {
   private dying: { kind: AlienKind; pose: Pose; age: number }[] = [];
   private ghost: { key: string; model: Model } | undefined;
   private ghostMaterial = new MeshLambertMaterial({ color: 0x59d9ff, emissive: 0x0b4a60, transparent: true, opacity: 0.72 });
+  private vents: Point[];
   private time = 0;
   private wall = 0;
 
   constructor(private host: HTMLElement, private game: Game, quality: Quality) {
     this.map = game.mission.map;
+    this.look = lookOf(this.map);
+    this.vents = this.map.cells.flatMap((c, i) => (c === "vent" ? [{ x: i % this.map.width, y: Math.floor(i / this.map.width) }] : []));
     this.camera = new BoardCamera(this.map);
-    this.stage = new Stage(host, this.camera.camera, quality, this.map.width / 2 + 3);
+    this.stage = new Stage(host, this.camera.camera, quality, this.map.width / 2 + 3, this.look);
     this.terrain = createTerrain(this.map);
     this.nest = createNest(this.map);
     this.core = createCore(this.map);
@@ -431,8 +436,14 @@ export class BoardView {
         this.fx.trail(p);
       }
     }
-    if (hash01(Math.floor(this.wall * 60), 5) < 0.12) {
-      this.fx.spore(new Vector3((hash01(Math.floor(this.wall * 60), 6) - 0.5) * this.map.width, 0.1, (hash01(Math.floor(this.wall * 60), 7) - 0.5) * this.map.height));
+    const beat = Math.floor(this.wall * 60);
+    const over = (height: number, a: number, b: number) => new Vector3((hash01(beat, a) - 0.5) * (this.map.width + 6), height, (hash01(beat, b) - 0.5) * (this.map.height + 4));
+    const { air } = this.look;
+    if (hash01(beat, 5) < air.rate) this.fx.drift(over(0.1, 6, 7), air);
+    if (hash01(beat, 8) < air.ash) this.fx.ash(over(4.5, 9, 10));
+    if (this.vents.length && hash01(beat, 11) < 0.3) {
+      const v = this.vents[Math.floor(hash01(beat, 12) * this.vents.length)];
+      this.fx.steam(this.toWorld(v, 0.12));
     }
     this.nest.update(this.wall);
     this.core.update(this.wall, real);

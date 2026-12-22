@@ -1,5 +1,5 @@
 import { ALIENS } from "../content/aliens";
-import { RAISED_RANGE } from "../content/economy";
+import { RAISED_RANGE, VENT_PACE } from "../content/economy";
 import { TOWERS } from "../content/towers";
 import { BASE_MODS } from "../content/relics";
 import { armorOf, canHit, phaseOf, spawn } from "./aliens";
@@ -11,17 +11,18 @@ import type { Alien, Attack, DamageType, Mission, Point, Tower, TowerLevel } fro
 /** A direct hit always does at least this share of its damage, however thick the armor. */
 const ARMOR_FLOOR = 0.25;
 
-/** A tower's values at its level, with raised cell and relics. */
+/** A tower's values at its level, with its cell and relics. */
 export function towerStats({ map, mods = BASE_MODS }: Pick<Mission, "map" | "mods">, tower: Pick<Tower, "kind" | "level" | "x" | "y">): TowerLevel {
   const { type, levels } = TOWERS[tower.kind];
   const base = levels[tower.level - 1];
-  const raised = map.cells[tower.y * map.width + tower.x] === "raised";
+  const cell = map.cells[tower.y * map.width + tower.x];
   const power = type ? mods.damage[type] : 1;
   return {
     ...base,
     cost: Math.round(base.cost * mods.price),
     damage: base.damage * power,
-    range: base.range + (raised ? RAISED_RANGE : 0) + mods.range,
+    range: base.range + (cell === "raised" ? RAISED_RANGE : 0) + mods.range,
+    interval: base.interval * (cell === "vent" ? VENT_PACE : 1),
     attack: base.attack.kind === "spray" ? { ...base.attack, dps: base.attack.dps * power } : base.attack,
   };
 }

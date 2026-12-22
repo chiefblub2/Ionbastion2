@@ -4,7 +4,7 @@ import { parseMap } from "../content/maps";
 import { MISSIONS } from "../content/missions";
 import { TOWERS, TOWER_KINDS } from "../content/towers";
 import { armorOf, isBelow, phaseOf, spawn } from "./aliens";
-import { attack, damage, tickAcid } from "./combat";
+import { attack, damage, tickAcid, towerStats } from "./combat";
 import { Game, STEP } from "./game";
 import type { AlienKind, TowerKind } from "./types";
 
@@ -120,4 +120,12 @@ test("every alien appears in the act, and the boss comes last", () => {
   expect([...seen].sort()).toEqual(Object.keys(ALIENS).sort());
   const bosses = MISSIONS.flatMap((m, i) => m.waves.flatMap((w, j) => w.filter((g) => ALIENS[g.alien].phases).map(() => [i, j])));
   expect(bosses).toEqual([[MISSIONS.length - 1, MISSIONS.at(-1)!.waves.length - 1]]);
+});
+
+test("a tower on a heat vent fires faster, and only that", () => {
+  const vents = parseMap("v", "V", "v^.\nN=C\n...");
+  const at = (x: number) => towerStats({ map: vents }, { kind: "railgun", level: 1, x, y: 0 });
+  expect(at(0).interval).toBeLessThan(at(2).interval);
+  expect({ ...at(0), interval: 0 }).toEqual({ ...at(2), interval: 0 });
+  expect(at(1).range).toBeGreaterThan(at(0).range);
 });

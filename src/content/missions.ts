@@ -1,5 +1,5 @@
 import type { AlienKind, Mission, SpawnGroup } from "../sim/types";
-import { CRADLE, LANDFALL, REACH, YARD } from "./maps";
+import { CRADLE, GATE, LANDFALL, REACH, YARD } from "./maps";
 
 const g = (alien: AlienKind, count: number, interval: number, delay = 0): SpawnGroup => ({ alien, count, interval, delay });
 
@@ -78,5 +78,18 @@ export const MISSIONS: Mission[] = [
       [g("burrower", 14, 0.9), g("mite", 40, 0.2, 4)],
       [g("matriarch", 1, 1), g("skitter", 16, 1.5, 6), g("drifter", 10, 2.5, 14)],
     ],
+  },
+];
+
+/** The second act, in the Ember Rifts. */
+export const RIFT_MISSIONS: Mission[] = [
+  {
+    id: "cinder-gate",
+    name: "Cinder Gate",
+    map: GATE,
+    ore: 520,
+    core: 20,
+    hpGrowth: 0.16,
+    waves: [[g("skitter", 24, 0.5)], [g("bulwark", 6, 2.4), g("drifter", 14, 0.7)]],
   },
 ];

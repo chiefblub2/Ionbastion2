@@ -33,25 +33,26 @@ import {
   VignetteEffect,
 } from "postprocessing";
 import { N8AOPostPass } from "n8ao";
+import type { BiomeLook } from "./biome";
 import type { Quality } from "./quality";
 import { isShared } from "./shared";
 
-const HAZE = 0x17303a;
 const SUN = new Vector3(-9, 15, -7);
 
-/** Light from all around, for reflections on metal and chitin: a dusk sky with a few bright clouds. */
-function sky(renderer: WebGLRenderer) {
+/** Light from all around, for reflections on metal and chitin: a dusk sky with a few bright clouds. Made once per landscape. */
+function sky(renderer: WebGLRenderer, { dome }: BiomeLook) {
   const world = new Scene();
   world.add(
     new Mesh(
       new SphereGeometry(20, 32, 16),
       new ShaderMaterial({
         side: BackSide,
+        uniforms: { uHorizon: { value: new Color(dome.horizon) }, uZenith: { value: new Color(dome.zenith) }, uGlare: { value: new Color(dome.glare) } },
         vertexShader: "varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",
-        fragmentShader: /* glsl */ `varying vec3 vP; void main(){
-          vec3 c = mix(vec3(.95,.5,.28), vec3(.09,.28,.4), smoothstep(-.05,.45,vP.y));
+        fragmentShader: /* glsl */ `varying vec3 vP; uniform vec3 uHorizon; uniform vec3 uZenith; uniform vec3 uGlare; void main(){
+          vec3 c = mix(uHorizon, uZenith, smoothstep(-.05,.45,vP.y));
           c = mix(c, vec3(.05,.04,.07), smoothstep(.0,-.25,vP.y));
-          c += vec3(1.,.8,.55) * 5. * pow(max(0., dot(vP, normalize(vec3(-9.,8.,-7.)))), 24.);
+          c += uGlare * 5. * pow(max(0., dot(vP, normalize(vec3(-9.,8.,-7.)))), 24.);
           gl_FragColor = vec4(c, 1.); }`,
       }),
     ),
@@ -67,7 +68,8 @@ function sky(renderer: WebGLRenderer) {
   return texture;
 }
 
-let gpu: { renderer: WebGLRenderer; sky: Texture } | undefined;
+let gpu: WebGLRenderer | undefined;
+const skies = new Map<BiomeLook, Texture>();
 /** One renderer for the whole session: a second one would stay in memory, held by the shared materials and models. */
 function device() {
   if (gpu) return gpu;
@@ -75,7 +77,7 @@ function device() {
   renderer.toneMapping = NoToneMapping;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = PCFShadowMap;
-  return (gpu = { renderer, sky: sky(renderer) });
+  return (gpu = renderer);
 }
 
 /** Light and picture finish of one view. Knows nothing about the game. */
@@ -84,17 +86,17 @@ export class Stage {
   readonly renderer: WebGLRenderer;
   private composer: EffectComposer;
 
-  constructor(host: HTMLElement, private camera: PerspectiveCamera, private quality: Quality, reach: number) {
-    const { renderer, sky } = device();
-    this.renderer = renderer;
+  constructor(host: HTMLElement, private camera: PerspectiveCamera, private quality: Quality, reach: number, look: BiomeLook) {
+    this.renderer = device();
+    if (!skies.has(look)) skies.set(look, sky(this.renderer, look));
     host.append(this.renderer.domElement);
     const { scene } = this;
-    scene.background = new Color(HAZE);
-    scene.fog = new FogExp2(HAZE, 0.0135);
-    scene.environment = sky;
+    scene.background = new Color(look.haze);
+    scene.fog = new FogExp2(look.haze, look.fog);
+    scene.environment = skies.get(look)!;
     scene.environmentIntensity = 0.55;
 
-    const sun = new DirectionalLight(0xffdcb0, 3.6);
+    const sun = new DirectionalLight(look.sun.color, look.sun.power);
     sun.position.copy(SUN);
     sun.castShadow = true;
     sun.shadow.mapSize.setScalar(quality.shadowMap);
@@ -102,9 +104,9 @@ export class Stage {
     sun.shadow.bias = -0.0004;
     sun.shadow.normalBias = 0.025;
     Object.assign(sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 1, far: 45 });
-    const rim = new DirectionalLight(0x6fb4ff, 0.8);
+    const rim = new DirectionalLight(look.rim.color, look.rim.power);
     rim.position.set(8, 7, -12);
-    scene.add(sun, rim, new HemisphereLight(0x8fd0dc, 0x2a1a30, 0.55));
+    scene.add(sun, rim, new HemisphereLight(look.sky.above, look.sky.below, look.sky.power));
 
     this.composer = new EffectComposer(this.renderer, { frameBufferType: HalfFloatType });
     this.composer.addPass(new RenderPass(scene, camera));

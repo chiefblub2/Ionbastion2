@@ -7,15 +7,17 @@ import {
   MeshStandardMaterial,
   PlaneGeometry,
   RGBAFormat,
+  Color,
   HalfFloatType,
   DataUtils,
   Vector2,
 } from "three";
 import type { GameMap } from "../sim/types";
+import { lookOf } from "./biome";
 import { fbm, noiseTexture } from "./noise";
-import { DARK, ORANGE, PAINT, STEEL } from "./palette";
+import { COPPER, DARK, ORANGE, PAINT, STEEL } from "./palette";
 import { PATH_DEPTH, RAISED_HEIGHT, samplePath, worldX, worldZ } from "./space";
-import { Parts, SOLID, TIME, box, plate } from "./surface";
+import { Parts, SOLID, TIME, box, cyl, plate, ring } from "./surface";
 
 const MARGIN = 4;
 const PIXELS = 10;
@@ -72,7 +74,7 @@ function boardTexture(map: GameMap) {
       near[k] = Math.sqrt(best);
       data[k * 4] = half(near[k]);
       data[k * 4 + 1] = half(along / total);
-      data[k * 4 + 2] = half(cell === "build" || cell === "raised" || cell === "path" ? 1 : 0);
+      data[k * 4 + 2] = half(cell === "rock" || cell === "deposit" ? 0 : 1);
       data[k * 4 + 3] = half(cell === "deposit" ? 1 : 0);
     }
   }
@@ -89,10 +91,11 @@ function boardTexture(map: GameMap) {
 
 const GROUND = /* glsl */ `
 uniform float uTime; uniform sampler2D uNoise; uniform sampler2D uBoard; uniform vec2 uHalf; uniform float uLength; uniform float uBuild;
+uniform vec3 uSoil[2]; uniform vec3 uSlab[2]; uniform vec3 uCover[2]; uniform vec3 uRock[2]; uniform float uLava;
 varying vec3 vWorld;
 vec4 board(vec2 w){ return texture2D(uBoard, (w + uHalf + ${MARGIN.toFixed(1)}) / (uHalf * 2. + ${(MARGIN * 2).toFixed(1)})); }
 float outsideBoard(vec2 w){ vec2 d = max(vec2(0.), abs(w) - uHalf); return length(d); }
-struct Ground { float height; float slab; float moss; float creep; float vein; float seam; float along; float deposit; float crack; };
+struct Ground { float height; float slab; float moss; float creep; float vein; float seam; float along; float deposit; float crack; float lava; };
 Ground ground(vec2 w){
   Ground g;
   vec4 a = texture2D(uNoise, w * .035), b = texture2D(uNoise, w * .13 + .37), c = texture2D(uNoise, w * .55), f = texture2D(uNoise, w * 1.9);
@@ -108,12 +111,20 @@ Ground ground(vec2 w){
   float reach = d.r + (b.r - .5) * .42 + (c.g - .5) * .18;
   g.creep = smoothstep(.74, .5, reach) * step(out_, 2.5);
   g.vein = smoothstep(.3, .95, texture2D(uNoise, w * .21 + .11).b) * g.creep;
+  // Molten rock: wide rivers in the wild, thin seams between the plates.
+  g.lava = 0.;
+  if (uLava > 0.) {
+    float river = texture2D(uNoise, w * .045 + .23).b, thread = texture2D(uNoise, w * .16 + .61).b;
+    float wild = smoothstep(.2, 1.6, out_ + (b.r - .5));
+    g.lava = max(smoothstep(.7, .95, river + (c.r - .5) * .22) * wild, smoothstep(.72, .97, thread + (c.g - .5) * .2) * mix(.55 * (1. - g.slab * .75), .8, wild)) * (1. - g.creep) * (1. - d.a) * uLava;
+  }
   g.along = d.g;
   g.deposit = d.a * inside;
   float slabH = (1. - g.seam) * .5 - g.crack * .35 + f.r * .12;
   float soilH = c.r * .9 + f.g * .5;
   g.height = mix(soilH, slabH, g.slab) + g.moss * (.25 + f.a * .7);
   g.height = mix(g.height, .5 + c.g * .9 + g.vein * 1.1 + f.r * .15, g.creep);
+  g.height = mix(g.height, .1, g.lava);
   return g;
 }`;
 
@@ -126,6 +137,7 @@ export interface Terrain {
 }
 
 export function createTerrain(map: GameMap): Terrain {
+  const look = lookOf(map);
   const { texture, at } = boardTexture(map);
   const size = { x: map.width + 56, z: map.height + 48 };
   const geometry = new PlaneGeometry(size.x, size.z, size.x * 4, size.z * 4).rotateX(-Math.PI / 2);
@@ -148,6 +160,8 @@ export function createTerrain(map: GameMap): Terrain {
       uHalf: { value: new Vector2(map.width / 2, map.height / 2) },
       uLength: { value: map.path.length - 1 },
       uBuild: build,
+      ...Object.fromEntries((["soil", "slab", "cover", "rock"] as const).map((k) => [`u${k[0].toUpperCase()}${k.slice(1)}`, { value: look[k].map((c) => new Color(c)) }])),
+      uLava: { value: look.lava },
     });
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nvarying vec3 vWorld;")
@@ -162,16 +176,17 @@ export function createTerrain(map: GameMap): Terrain {
         vec4 fine = texture2D(uNoise, w * .8);
         vec4 broad = texture2D(uNoise, w * .02);
         
-        vec3 soil = mix(vec3(.075,.062,.058), vec3(.15,.125,.1), fine.r);
-        vec3 slab = mix(vec3(.15,.175,.18), vec3(.25,.27,.265), fine.g) * mix(1., .72, g.seam) * (1. - g.crack * .55);
-        vec3 moss = mix(vec3(.02,.085,.07), vec3(.10,.24,.13), fine.a * .7 + broad.g * .4);
-        vec3 rock = mix(vec3(.09,.105,.12), vec3(.2,.215,.22), fine.r);
+        vec3 soil = mix(uSoil[0], uSoil[1], fine.r);
+        vec3 slab = mix(uSlab[0], uSlab[1], fine.g) * mix(1., .72, g.seam) * (1. - g.crack * .55);
+        vec3 moss = mix(uCover[0], uCover[1], fine.a * .7 + broad.g * .4);
+        vec3 rock = mix(uRock[0], uRock[1], fine.r);
         vec3 col = mix(soil, slab, g.slab);
         col = mix(col, moss, g.moss * mix(1., .8, g.slab));
         col = mix(col, rock, smoothstep(.5, 1.6, vWorld.y) * smoothstep(.62, .4, fine.a + broad.r * .3));
         vec3 creep = mix(vec3(.035,.012,.05), vec3(.13,.035,.12), fine.g);
         col = mix(col, creep, g.creep);
         col = mix(col, col * .45 + vec3(.01,.05,.045), g.deposit * .7);
+        col = mix(col, vec3(.02,.008,.006), smoothstep(.05, .4, g.lava));
         diffuseColor.rgb = col;`,
       )
       .replace(
@@ -189,6 +204,11 @@ export function createTerrain(map: GameMap): Terrain {
       .replace(
         "#include <emissivemap_fragment>",
         /* glsl */ `
+        if (g.lava > 0.) {
+          float flow = texture2D(uNoise, w * .3 + vec2(uTime * .012, uTime * .008)).r;
+          float heat = smoothstep(.25, 1., g.lava) * (.45 + flow);
+          totalEmissiveRadiance += mix(vec3(.8,.045,.0), vec3(1.5,.3,.03), smoothstep(.4, 1.15, heat)) * heat * 1.35;
+        }
         float pulse = pow(.5 + .5 * sin(g.along * uLength * .8 - uTime * 2.2), 6.);
         totalEmissiveRadiance += vec3(1., .12, .5) * g.vein * (.16 + pulse * .75);
         vec2 q = abs(fract(w + uHalf) - .5);
@@ -204,13 +224,21 @@ export function createTerrain(map: GameMap): Terrain {
   return { group, pathDistance: at, setBuild: (on) => void (build.value = on ? 1 : 0) };
 }
 
-/** Raised cells: old colony landing pads. */
+/** Raised cells: old colony landing pads. Vents: a grate over a hot shaft. */
 function platforms(map: GameMap) {
   const parts = new Parts();
   map.cells.forEach((cell, i) => {
-    if (cell !== "raised") return;
     const x = worldX(map, i % map.width);
     const z = worldZ(map, Math.floor(i / map.width));
+    if (cell === "vent") {
+      parts.add(plate(0.62, 0.06, 4, 0.02, 0.33), DARK, { at: [x, -0.02, z] });
+      parts.add(cyl(0.33, 0.33, 0.01, 24), { color: 0xff4a10, glow: 1.5 }, { at: [x, 0.005, z] });
+      parts.add(ring(0.34, 0.025, 28), COPPER, { at: [x, 0.045, z] });
+      for (const d of [-0.2, -0.1, 0, 0.1, 0.2]) parts.add(box(0.035, 0.03, 2 * Math.sqrt(0.33 ** 2 - d ** 2), 0.008), STEEL, { at: [x + d, 0.045, z] });
+      for (const [dx, dz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) parts.add(box(0.12, 0.05, 0.12, 0.012), ORANGE, { at: [x + dx * 0.4, 0.035, z + dz * 0.4] });
+      return;
+    }
+    if (cell !== "raised") return;
     const h = RAISED_HEIGHT;
     parts.add(box(0.98, h - 0.05, 0.98, 0.05), DARK, { at: [x, (h - 0.05) / 2 - 0.02, z] });
     parts.add(plate(0.67, 0.09, 4, 0.03), STEEL, { at: [x, h - 0.09, z] });

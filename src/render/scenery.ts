@@ -1,5 +1,6 @@
 import { type BufferGeometry, Color, Group, InstancedMesh, type Material, Matrix4, Mesh, PointLight, Quaternion, Vector3 } from "three";
 import type { GameMap } from "../sim/types";
+import { lookOf } from "./biome";
 import { fbm, hash01 } from "./noise";
 import { BIO, BONE, CONCRETE, DARK, FLESH, ION, LAMP, ORANGE, PAINT, ROCK, SHELL, STEEL } from "./palette";
 import { PATH_DEPTH, worldX, worldZ } from "./space";
@@ -67,6 +68,58 @@ const rocks = (seed: number) =>
     .add(lump(seed + 8), { color: 0x1f4a3c, rough: 0.95 }, { at: [-0.05, 0.33, -0.02], scale: [0.31, 0.16, 0.28] })
     .build();
 
+/** Six-sided basalt columns, some with a glowing foot. */
+function columns(seed: number) {
+  const p = new Parts();
+  for (let i = 0; i < 9; i++) {
+    const a = i * 2.4 + seed;
+    const r = i ? 0.17 + (i % 3) * 0.1 : 0;
+    const h = (i ? 0.25 + hash01(i, seed, 70) * 0.5 : 0.85) * (1.1 - r);
+    p.add(cyl(0.115, 0.125, h, 6).toNonIndexed(), { color: [0x35343a, 0x2a2a30, 0x403c3e][i % 3], rough: 0.75 }, { at: [Math.cos(a) * r, h / 2 - 0.04, Math.sin(a) * r], rot: [0, hash01(i, seed, 71), 0] });
+  }
+  const g = p.build();
+  g.computeVertexNormals();
+  return g;
+}
+
+/** A boulder that is still molten inside. */
+const cinders = (seed: number) =>
+  new Parts()
+    .add(lump(seed), { color: 0x2b272a, rough: 0.8 }, { at: [0, 0.17, 0], scale: [0.45, 0.42, 0.4] })
+    .add(lump(seed + 3), { color: 0x3b3435, rough: 0.9 }, { at: [0.28, 0.06, 0.2], scale: [0.22, 0.2, 0.2], rot: [0.3, 1, 0] })
+    .add(ball(0.4, 18), { color: 0xff4a10, glow: 1.4 }, { at: [0.01, 0.09, 0], scale: [0.98, 0.42, 0.88] })
+    .add(lump(seed + 6), { color: 0x1c1a1e, rough: 0.35 }, { at: [-0.3, 0.05, 0.16], scale: [0.17, 0.16, 0.14] })
+    .build();
+
+/** What is left of a tree: a black trunk with glowing tips. */
+function charredTree(seed: number) {
+  const p = new Parts();
+  const coal = { color: 0x1d1817, rough: 0.9 };
+  const lean = (hash01(seed, 1) - 0.5) * 0.6;
+  p.add(limb([[0, -0.1, 0], [lean * 0.3, 0.6, 0.05], [lean * 0.7, 1.15, -0.05], [lean, 1.6, 0.05]], 0.13, 0.045, 7, 8), coal);
+  p.around(4, limb([[0.02, 0.2, 0], [0.18, 0.06, 0.03], [0.36, -0.06, 0]], 0.05, 0.015, 5, 4), coal, { radius: 0, start: seed });
+  for (let i = 0; i < 6; i++) {
+    const a = i * 2.4 + seed;
+    const y = 0.6 + i * 0.17;
+    const r = 0.62 - i * 0.055;
+    const x = lean * (y / 1.6);
+    const tip: [number, number, number] = [x + Math.cos(a) * r, y + 0.42, Math.sin(a) * r];
+    p.add(limb([[x, y, 0], [x + Math.cos(a) * r * 0.5, y + 0.12, Math.sin(a) * r * 0.5], tip], 0.045, 0.012, 5, 6), coal);
+    p.add(ball(0.022, 6), { color: 0xff5a18, glow: 1.7 }, { at: tip });
+  }
+  return p.build();
+}
+
+/** Thin mineral fingers that glow at the tip, the only thing that grows here. */
+const sinter = () => {
+  const p = new Parts();
+  for (const [x, z, h, r] of [[0, 0, 0.26, 0.05], [0.1, 0.05, 0.17, 0.04], [-0.08, 0.08, 0.13, 0.036], [0.03, -0.1, 0.1, 0.03]]) {
+    p.add(cyl(r * 0.35, r, h, 7), { color: 0x5b4038, rough: 0.85 }, { at: [x, h / 2, z] });
+    p.add(ball(r * 0.42, 8), { color: 0xff4a10, glow: 1.4 }, { at: [x, h, z] });
+  }
+  return p.build();
+};
+
 /** A towering cap plant with glowing gills. */
 function capTree(seed: number) {
   const parts = new Parts();
@@ -96,13 +149,13 @@ function fern() {
   return parts.build();
 }
 
-const tuft = () => {
+const tuft = (colors: number[]) => {
   const parts = new Parts();
   for (let i = 0; i < 6; i++) {
     const a = i * 2.4;
     const r = 0.03 + (i % 3) * 0.018;
     const h = 0.11 + (i % 4) * 0.028;
-    parts.add(cyl(0.001, 0.009, h, 3), { color: [0x2f8059, 0x3c8f5a, 0x27695a][i % 3], rough: 0.8 }, { at: [Math.cos(a) * r, h / 2, Math.sin(a) * r], rot: [Math.sin(a) * 0.4, 0, -Math.cos(a) * 0.4] });
+    parts.add(cyl(0.001, 0.009, h, 3), { color: colors[i % 3], rough: 0.8 }, { at: [Math.cos(a) * r, h / 2, Math.sin(a) * r], rot: [Math.sin(a) * 0.4, 0, -Math.cos(a) * 0.4] });
   }
   return parts.build();
 };
@@ -116,8 +169,8 @@ const bulbs = () => {
   return parts.build();
 };
 
-/** A colony habitat the jungle has taken back. */
-function ruin() {
+/** An abandoned colony habitat, in the jungle overgrown. */
+function ruin(vines: boolean) {
   const p = new Parts();
   p.add(plate(0.5, 0.07, 8, 0.02), DARK);
   p.add(turned([[0.43, 0], [0.43, 0.3], [0.4, 0.42], [0.28, 0.54], [0.12, 0.6], [0, 0.61]], 16), PAINT, { at: [0, 0.06, 0] });
@@ -128,7 +181,7 @@ function ruin() {
   p.add(cyl(0.012, 0.018, 0.5, 8), STEEL, { at: [-0.12, 0.85, 0.1], rot: [0.12, 0, 0.1] });
   p.add(ball(0.022, 8), { color: 0xff3b30, glow: 2 }, { at: [-0.145, 1.1, 0.13] });
   p.add(box(0.2, 0.14, 0.24, 0.03), STEEL, { at: [0.02, 0.66, -0.12], rot: [0.2, 0.4, 0] });
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; vines && i < 5; i++) {
     const a = 1.6 + i * 0.8;
     const c = Math.cos(a);
     const s = Math.sin(a);
@@ -173,7 +226,7 @@ export function createScenery(map: GameMap, pathDistance: (x: number, z: number)
     const scale = tree ? 0.8 + hash01(i, 9) * Math.min(1.5, out * 0.2) : 0.7 + hash01(i, 9) ** 2 * Math.min(3, out * 0.5);
     groups[(tree ? 2 : 0) + (hash01(i, 10) < 0.5 ? 1 : 0)].push({ x, y: wildHeight(map, x, z) - 0.05, z, turn: hash01(i, 11) * 6.28, scale, tint: 0.7 + hash01(i, 12) * 0.5 });
   }
-  const models = [rocks(1), rocks(12), capTree(1), capTree(4), ruin(), crates()];
+  const models = map.biome === "ember" ? [cinders(1), columns(2), charredTree(1), charredTree(4), ruin(false), crates()] : [rocks(1), rocks(12), capTree(1), capTree(4), ruin(true), crates()];
   models.forEach((g, i) => {
     const material = i === 2 || i === 3 ? PLANT : SOLID;
     // Only pieces whose shadow can reach the picture's centre pay for one.
@@ -184,7 +237,7 @@ export function createScenery(map: GameMap, pathDistance: (x: number, z: number)
   const grass: Spot[] = [];
   const ferns: Spot[] = [];
   const glowing: Spot[] = [];
-  const count = Math.round(16000 * density);
+  const count = Math.round(16000 * density * lookOf(map).growth);
   for (let i = 0; i < count; i++) {
     const x = (hash01(i, 21) - 0.5) * (map.width + 16);
     const z = (hash01(i, 22) - 0.5) * (map.height + 14);
@@ -192,7 +245,7 @@ export function createScenery(map: GameMap, pathDistance: (x: number, z: number)
     const cx = Math.round(x + (map.width - 1) / 2);
     const cy = Math.round(z + (map.height - 1) / 2);
     const cell = out ? "rock" : map.cells[cy * map.width + cx];
-    if (cell === "raised" || cell === "deposit" || pathDistance(x, z) < 0.85) continue;
+    if (cell === "raised" || cell === "vent" || cell === "deposit" || pathDistance(x, z) < 0.85) continue;
     const lush = fbm(x * 0.45 + 9, z * 0.45 + 3, 31, 3);
     // Building cells stay readable: plants keep to their seams.
     const seam = Math.max(Math.abs(x + map.width / 2 - 0.5 - cx), Math.abs(z + map.height / 2 - 0.5 - cy));
@@ -204,7 +257,8 @@ export function createScenery(map: GameMap, pathDistance: (x: number, z: number)
     else if (cell === "rock" && roll < 0.125) glowing.push(spot);
     else grass.push(spot);
   }
-  group.add(scatter(tuft(), PLANT, grass, false), scatter(fern(), PLANT, ferns), scatter(bulbs(), PLANT, glowing, false));
+  if (map.biome === "ember") group.add(scatter(tuft([0x3a2e2a, 0x54423a, 0x2a2322]), PLANT, grass, false), scatter(sinter(), SOLID, [...ferns, ...glowing]));
+  else group.add(scatter(tuft([0x2f8059, 0x3c8f5a, 0x27695a]), PLANT, grass, false), scatter(fern(), PLANT, ferns), scatter(bulbs(), PLANT, glowing, false));
   return group;
 }
 

@@ -12,7 +12,7 @@ const browser = await launch();
 const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
 page.on("console", (m) => ["error", "warning"].includes(m.type()) && !m.text().includes("GPU stall") && console.log(m.type(), m.text().slice(0, 900)));
 page.on("pageerror", (e) => console.log("page error", e.message));
-await page.goto(`http://localhost:4180/?quality=${quality}&mission=${only.some((n) => YARD.includes(n)) ? "sunken-yard" : "landfall"}`);
+await page.goto(`http://localhost:4180/?quality=${quality}&mission=${process.env.MISSION ?? (only.some((n) => YARD.includes(n)) ? "sunken-yard" : "landfall")}`);
 await page.waitForFunction("window.__xeno");
 mkdirSync("shots", { recursive: true });
 

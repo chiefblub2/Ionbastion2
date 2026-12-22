@@ -1,8 +1,9 @@
-import type { CellKind, GameMap, Point } from "../sim/types";
+import type { Biome, CellKind, GameMap, Point } from "../sim/types";
 
 const LEGEND: Record<string, CellKind> = {
   ".": "build",
   "^": "raised",
+  v: "vent",
   "#": "rock",
   "=": "path",
   N: "path",
@@ -12,7 +13,7 @@ const LEGEND: Record<string, CellKind> = {
 };
 
 /** Reads a map sketch. The path is derived from it and must be one line without gaps, branches or touching bends. */
-export function parseMap(id: string, name: string, sketch: string): GameMap {
+export function parseMap(id: string, name: string, sketch: string, biome?: Biome): GameMap {
   const rows = sketch.trim().split("\n").map((r) => r.trim());
   const height = rows.length;
   const width = rows[0].length;
@@ -49,7 +50,7 @@ export function parseMap(id: string, name: string, sketch: string): GameMap {
   }
   const loose = cells.filter((c) => c === "path").length - path.length;
   if (loose) fail(`${loose} path cells are not connected`);
-  return { id, name, width, height, cells, path, deposits };
+  return { id, name, ...(biome && { biome }), width, height, cells, path, deposits };
 }
 
 export const LANDFALL = parseMap(
@@ -130,4 +131,25 @@ export const CRADLE = parseMap(
   #............^o....#
   o#.##.#.#....#.#.###
   `,
+);
+
+export const GATE = parseMap(
+  "cinder-gate",
+  "Cinder Gate",
+  `
+  ##..o....##....^..##
+  #..................#
+  ..=======....=====..
+  ..=..v..=.^..=...=..
+  N==.....=....=.v.=.o
+  ..^..o..=..o.=...=..
+  ........=.x..=.^.=..
+  #..^....=....=...=.#
+  ....v...=..v.=...=..
+  .o......======...=..
+  #....^.........o.=C.
+  #..o........^......#
+  ###....##...o..#####
+  `,
+  "ember",
 );

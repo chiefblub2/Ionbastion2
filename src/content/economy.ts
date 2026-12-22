@@ -4,6 +4,8 @@ import type { OreKind } from "../sim/types";
 export const SELL_SHARE = 0.7;
 /** Extra range of a tower on a raised cell, in cells. */
 export const RAISED_RANGE = 0.6;
+/** Time between shots of a tower on a heat vent, as a factor. */
+export const VENT_PACE = 0.8;
 /** Ore for every cleared wave: base plus this much per wave number. */
 export const WAVE_BONUS = { base: 14, perWave: 3 };
 

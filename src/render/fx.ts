@@ -344,9 +344,20 @@ export class Effects {
     this.burst(8, at, 0x8d9490, 1, { smoke: true, size: 0.18, grow: 2.2, life: 0.8, alpha: 0.28 });
   }
 
-  /** Drifting spores over the board. */
-  spore(at: Vector3) {
-    this.light.spawn({ at, velocity: new Vector3((this.random() - 0.3) * 0.5, 0.12 + this.random() * 0.2, (this.random() - 0.5) * 0.4), color: new Color(0x58ffd2), life: 5 + this.random() * 4, size: 0.035, alpha: 0.55 });
+  /** Drifting spores or embers over the board. */
+  drift(at: Vector3, { color, rise, size }: { color: number; rise: number; size: number }) {
+    this.light.spawn({ at, velocity: new Vector3((this.random() - 0.3) * 0.5, rise + this.random() * rise * 1.6, (this.random() - 0.5) * 0.4), color: new Color(color), life: 5 + this.random() * 4, size: size * (0.7 + this.random() * 0.6), alpha: 0.55 });
+  }
+
+  /** Flakes that sink from the smoke above. */
+  ash(at: Vector3) {
+    this.smoke.spawn({ at, velocity: new Vector3(0.5 + this.random() * 0.8, -0.25, (this.random() - 0.5) * 0.6), color: new Color(0x8a807c), life: 7 + this.random() * 4, size: 0.035 + this.random() * 0.03, gravity: 0.1, alpha: 0.6 });
+  }
+
+  /** Hot air out of a vent. */
+  steam(at: Vector3) {
+    this.burst(1, at, 0x6a5a55, 0.25, { smoke: true, size: 0.16, grow: 3.4, life: 1.8, alpha: 0.2, gravity: -0.5 });
+    if (this.random() < 0.6) this.burst(1, at, 0xff8a3a, 0.5, { size: 0.03, life: 1.2, gravity: -0.6 });
   }
 
   private stain(at: Vector3, size: number, color: number, alpha: number) {

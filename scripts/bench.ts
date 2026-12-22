@@ -6,10 +6,11 @@ import { launch } from "./browser";
 /**
  * Load of a full board: 200 aliens with four mutations and 40 hybrids. Draw calls, triangles and script time carry over to a real GPU;
  * the frame rate does not (software WebGL here). For that open the game with `?fps`.
+ * `-- high cinder-gate` takes that mission instead of a run's first.
  * `-- leak` instead switches quality and mission twelve times and fails if anything on the GPU piles up.
  */
 type Hook = { __xeno: { game: Game; view: BoardView } };
-const quality = process.argv.slice(2).find((a) => a !== "--") ?? "high";
+const [quality = "high", mission] = process.argv.slice(2).filter((a) => a !== "--");
 if (quality === "leak") {
   await (await import("./leak")).checkLeaks();
   process.exit();
@@ -18,15 +19,15 @@ const browser = await launch();
 const page = await browser.newPage({ viewport: { width: 960, height: 540 } });
 const run = { ...choose(newRun(1), 0), swarm: { plating: 3, heatscale: 2, frenzy: 2, regrowth: 1 }, hybrids: { railgun: "chitin", mortar: "spore", arc: "synapse", acid: "chitin", flak: "spore", cryo: "synapse" } };
 await page.addInitScript((text) => localStorage.setItem("xeno:run", text), JSON.stringify(run));
-await page.goto(`http://localhost:4180/?quality=${quality}`);
+await page.goto(`http://localhost:4180/?quality=${quality}${mission ? `&mission=${mission}` : ""}`);
 await page.waitForFunction("window.__xeno");
-await page.evaluate("window.__xeno.enter()");
+if (!mission) await page.evaluate("window.__xeno.enter()");
 const result = await page.evaluate(() => {
   const { game, view } = (window as never as Hook).__xeno;
   const s = game.state;
   s.ore = 1e6;
   for (let y = 0; y < 13; y++) for (let x = 0; x < 20 && s.towers.length < 40; x++) game.command({ type: "build", tower: (["railgun", "mortar", "arc", "acid", "flak", "cryo"] as const)[(x + y) % 6], x, y });
-  s.wave = 7;
+  s.wave = game.mission.waves.length - 1;
   game.command({ type: "wave" });
   s.spawns = [];
   for (let i = 0; i < 200; i++) s.aliens.push({ id: s.nextId++, kind: (["skitter", "mite", "gnawer", "drifter", "mite", "broodsac", "skitter", "bulwark"] as const)[i % 8], hp: 1e6, maxHp: 2e6, distance: (i / 200) * 46, pace: 1, act: 0 });
