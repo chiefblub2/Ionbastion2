@@ -19,10 +19,12 @@ export class Sound {
   constructor() {
     const stored = readFlag("sound");
     this.volume = stored === "off" || stored === "low" ? stored : "on";
-    // Browsers only allow sound after the first gesture.
+    // iPhones: silent mode mutes the game, and the player's own music goes on.
+    const { audioSession } = navigator as { audioSession?: { type: string } };
+    if (audioSession) audioSession.type = "ambient";
+    // Browsers only allow sound after a gesture; on touch screens Safari counts the lifted finger, not the touch.
     const start = () => this.volume !== "off" && this.open();
-    addEventListener("pointerdown", start);
-    addEventListener("keydown", start);
+    for (const type of ["pointerdown", "pointerup", "touchend", "click", "keydown"]) addEventListener(type, start, { capture: true, passive: true });
     document.addEventListener("visibilitychange", () => void (document.hidden ? this.context?.suspend() : this.volume !== "off" && this.context?.resume()));
   }
 
@@ -35,10 +37,21 @@ export class Sound {
     this.mixer?.setVolume(VOLUME[this.volume]);
   }
 
+  /** Starts the sound, or wakes it after a pause, a phone call or the lock screen. */
   private open() {
-    if (this.context) return void (this.context.state === "suspended" && this.context.resume());
-    this.context = new AudioContext();
-    const mixer = (this.mixer = new Mixer(this.context));
+    // Not only "suspended": Safari also knows "interrupted". A refusal is fine, the next gesture asks again.
+    if (this.context) return void (this.context.state !== "running" && this.context.resume().catch(() => {}));
+    const context = new AudioContext();
+    let mixer: Mixer;
+    try {
+      mixer = new Mixer(context);
+    } catch (e) {
+      // The next gesture tries again.
+      console.error("Sound could not start", e);
+      return void context.close();
+    }
+    this.context = context;
+    this.mixer = mixer;
     mixer.setVolume(VOLUME[this.volume]);
     compute((i, wave) => mixer.add(JOBS[i].id, wave));
   }

@@ -16,7 +16,7 @@ npx vite-node scripts/screens.ts -- map camp     # run screens, hybrids and muta
 npx vite-node scripts/shots.ts -- high board     # screenshots into shots/, names in SHOTS; about 20 s each
 npx vite-node scripts/bench.ts -- high           # script time, draw calls and triangles at 200 aliens and 40 towers
 npx vite-node scripts/bench.ts -- leak           # twelve switches of quality and mission; fails if GPU objects pile up. Run after renderer changes
-npx vite-node scripts/sound-check.ts             # a battle with 4 and 40 towers through the real mixer: loudness, clipping, balance
+npx vite-node scripts/sound-check.ts             # a battle through the real mixer at 44.1, 48 and 96 kHz, then the output of the running game with mouse and touch; `GAME=<url>` for a built page
 # /sounds.html plays every sound and that battle (development only)
 ```
 
@@ -63,4 +63,5 @@ Run `npm test` and `npm run build` before every push. Every push to `main` deplo
 - `audio/cues.ts` lists every `GameEvent`; an empty list is silent on purpose. A new event or tower kind fails `tsc` until it is decided.
 - `audio/mixer.ts` plays them: buses (`shot`, `body`, `big`, `near`), echo, ducking under `big`, limiter. `Crowd` makes frequent sounds quieter, so forty towers are hardly louder than four.
 - A worker computes all sounds after the first gesture (about two seconds); until then a missing sound is skipped.
+- Devices run at 44.1, 48 or 96 kHz. The browser converts ordinary buffers, but the echo of a `ConvolverNode` must have the rate of the context (`resample`). Sound starts and wakes on every kind of gesture, because Safari only accepts a lifted finger.
 - After changing a sound run `npm test` and `sound-check.ts`, then listen on `/sounds.html`: measurements do not tell whether it sounds good.

@@ -2,7 +2,7 @@ import { type Cue, cuesOf } from "./audio/cues";
 import { JOBS, Mixer, renderJob } from "./audio/mixer";
 import { RECIPES, SOUND_IDS, type SoundId } from "./audio/recipes";
 import { compute } from "./audio/sound";
-import { RATE } from "./audio/synth";
+import { RATE, type Wave } from "./audio/synth";
 import { MISSIONS } from "./content/missions";
 import { TOWER_KINDS } from "./content/towers";
 import { Game, STEP } from "./sim/game";
@@ -63,7 +63,10 @@ export function battle(seconds = 18, towers = 40): { at: number; events: GameEve
 export function mount(root: HTMLElement, texts: Texts = TEXTS, old?: { one: Partial<Record<SoundId, () => void>>; events: (e: GameEvent[]) => void }) {
   let mixer: Mixer | undefined;
   const open = () => {
-    if (mixer) return mixer;
+    if (mixer) {
+      void (mixer.context as AudioContext).resume();
+      return mixer;
+    }
     const m = (mixer = new Mixer(new AudioContext()));
     m.setVolume(0.85);
     compute((i, wave) => m.add(JOBS[i].id, wave));
@@ -110,12 +113,13 @@ export function mount(root: HTMLElement, texts: Texts = TEXTS, old?: { one: Part
   Object.assign(window, { __sounds: { measure } });
 }
 
-/** Renders the battle without speakers and measures it: peak, loudness per second, treble, balance of the sides. */
-async function measure(towers = 40, seconds = 12) {
+let waves: (readonly [SoundId, Wave])[] | undefined;
+/** Renders the battle without speakers at the given device rate and measures it: peak, loudness per second, balance of the sides. */
+async function measure(towers = 40, rate = RATE, seconds = 12) {
   const started = performance.now();
-  const waves = JOBS.map((job) => [job.id, renderJob(job)] as const);
+  waves ??= JOBS.map((job) => [job.id, renderJob(job)] as const);
   const computed = performance.now() - started;
-  const context = new OfflineAudioContext(2, RATE * (seconds + 1), RATE);
+  const context = new OfflineAudioContext(2, rate * (seconds + 1), rate);
   const mixer = new Mixer(context);
   mixer.setVolume(0.85);
   for (const [id, wave] of waves) mixer.add(id, wave);
@@ -134,5 +138,5 @@ async function measure(towers = 40, seconds = 12) {
     jump = Math.max(jump, Math.abs(l[i] - l[i - 1]));
   }
   const round = (v: number) => Math.round(v * 10) / 10;
-  return { computeMs: Math.round(computed), cues: voices, sounds: SOUND_IDS.length, groups: Object.keys(RECIPES).length === GROUPS.flatMap((g) => g[1]).length, peak: round(peak * 100) / 100, jump: round(jump * 100) / 100, left: round(rms(l)), right: round(rms(r)), perSecond: Array.from({ length: seconds }, (_, s) => round(rms(l, s * RATE, (s + 1) * RATE))) };
+  return { computeMs: Math.round(computed), cues: voices, sounds: SOUND_IDS.length, groups: Object.keys(RECIPES).length === GROUPS.flatMap((g) => g[1]).length, peak: round(peak * 100) / 100, jump: round(jump * 100) / 100, left: round(rms(l)), right: round(rms(r)), perSecond: Array.from({ length: seconds }, (_, s) => round(rms(l, s * rate, (s + 1) * rate))) };
 }

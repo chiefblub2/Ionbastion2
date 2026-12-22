@@ -1,6 +1,6 @@
 import type { Cue } from "./cues";
 import { type Bus, RECIPES, type Recipe, SOUND_IDS, type SoundId, render } from "./recipes";
-import { RATE, type Wave, chance, space } from "./synth";
+import { RATE, type Wave, chance, resample, space } from "./synth";
 
 /**
  * Keeps crowds pleasant. Equal sounds of one frame become one voice, and the more often a sound plays, the quieter
@@ -66,8 +66,9 @@ export class Mixer {
     back.gain.value = 1.5;
     master.connect(shelf).connect(limiter).connect(lift).connect(soft).connect(back).connect(this.volume).connect(c.destination);
 
-    const [left, right] = space(1.9, 77);
-    const valley = c.createBuffer(2, left.length, RATE);
+    // Unlike other buffers, an echo must have exactly the rate of the device, often 48 kHz.
+    const [left, right] = space(1.9, 77).map((w) => resample(w, c.sampleRate));
+    const valley = c.createBuffer(2, left.length, c.sampleRate);
     valley.getChannelData(0).set(left);
     valley.getChannelData(1).set(right);
     const echo = c.createConvolver();

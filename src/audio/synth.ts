@@ -220,6 +220,18 @@ export function finish(w: Wave, top = 9000): Wave {
   return w;
 }
 
+/** The same sound for another sample rate; the gain keeps an echo equally strong. */
+export function resample(w: Wave, rate: number): Wave {
+  const step = RATE / rate;
+  const out = new Float32Array(Math.floor(w.length / step));
+  for (let i = 0; i < out.length; i++) {
+    const at = i * step;
+    const j = Math.floor(at);
+    out[i] = (w[j] + ((w[j + 1] ?? 0) - w[j]) * (at - j)) * step;
+  }
+  return out;
+}
+
 /** Echo of a wide dark valley: a few early reflections, then a tail that loses its treble first. */
 export function space(time: number, seed: number): [Wave, Wave] {
   const side = (s: number) => {

@@ -4,7 +4,7 @@ import { Game } from "../sim/game";
 import { cuesOf } from "./cues";
 import { Crowd } from "./mixer";
 import { RECIPES, type Recipe, SOUND_IDS, render } from "./recipes";
-import { RATE, loudness } from "./synth";
+import { RATE, loudness, resample, space } from "./synth";
 
 describe("recipes", () => {
   it.each(SOUND_IDS)("%s is clean: finite, not clipped, equally loud, ends in silence", (id) => {
@@ -61,5 +61,16 @@ describe("crowd", () => {
     const crowd = new Crowd();
     crowd.admit("rail", 1, 0);
     expect(crowd.admit("rail", 1, (RECIPES.rail as Recipe).gap / 2)).toBe(0);
+  });
+});
+
+describe("resample", () => {
+  it.each([44100, 48000, 96000])("fits the echo to a %i Hz device and keeps its length and strength", (rate) => {
+    const [echo] = space(1, 1);
+    const fit = resample(echo, rate);
+    expect(fit.length / rate).toBeCloseTo(echo.length / RATE, 2);
+    const sum = (w: Float32Array) => w.reduce((a, b) => a + b * b, 0) / w.length;
+    // Level of the response: power times the squared number of samples per second.
+    expect(Math.abs(10 * Math.log10((sum(fit) * rate ** 2) / (sum(echo) * RATE ** 2)))).toBeLessThan(1);
   });
 });
