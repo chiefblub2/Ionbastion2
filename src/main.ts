@@ -155,7 +155,7 @@ function show() {
       show();
     },
   }, (t) => modelIcons(TOOLS.map((k) => [k, k === "drill" ? undefined : game.mission.hybrids?.[k]]))(t, t === "drill" ? undefined : game.mission.hybrids?.[t]), run?.column === 0 && !!journal);
-  Object.assign(window, { __xeno: { game, view, command, pick, enter } });
+  Object.assign(window, { __xeno: { game, view, command, pick, enter, load } });
 }
 
 function load(next: Game) {

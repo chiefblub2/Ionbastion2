@@ -6,9 +6,14 @@ import { launch } from "./browser";
 /**
  * Load of a full board: 200 aliens with four mutations and 40 hybrids. Draw calls, triangles and script time carry over to a real GPU;
  * the frame rate does not (software WebGL here). For that open the game with `?fps`.
+ * `-- leak` instead switches quality and mission twelve times and fails if anything on the GPU piles up.
  */
 type Hook = { __xeno: { game: Game; view: BoardView } };
 const quality = process.argv.slice(2).find((a) => a !== "--") ?? "high";
+if (quality === "leak") {
+  await (await import("./leak")).checkLeaks();
+  process.exit();
+}
 const browser = await launch();
 const page = await browser.newPage({ viewport: { width: 960, height: 540 } });
 const run = { ...choose(newRun(1), 0), swarm: { plating: 3, heatscale: 2, frenzy: 2, regrowth: 1 }, hybrids: { railgun: "chitin", mortar: "spore", arc: "synapse", acid: "chitin", flak: "spore", cryo: "synapse" } };

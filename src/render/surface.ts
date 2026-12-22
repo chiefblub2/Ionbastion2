@@ -24,6 +24,7 @@ import {
   type Material,
 } from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import { shared } from "./shared";
 
 export interface Finish {
   color: number;
@@ -200,6 +201,7 @@ const MOVE: Record<Motion, { head: string; body: string }> = {
   },
 };
 
+/** The materials made here serve every view. */
 function patch(material: Material, motion: Motion, shaded: boolean) {
   const move = MOVE[motion];
   material.onBeforeCompile = (shader) => {
@@ -236,7 +238,7 @@ function patch(material: Material, motion: Motion, shaded: boolean) {
       );
   };
   material.customProgramCacheKey = () => `${motion}-${shaded}`;
-  return material;
+  return shared(material);
 }
 
 const standard = () => new MeshStandardMaterial({ vertexColors: true });

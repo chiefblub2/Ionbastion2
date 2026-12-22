@@ -15,6 +15,7 @@ npx vite-node scripts/playtest.ts                # real mouse and keyboard plays
 npx vite-node scripts/screens.ts -- map camp     # run screens, hybrids and mutants into shots/, checks overflow
 npx vite-node scripts/shots.ts -- high board     # screenshots into shots/, names in SHOTS; about 20 s each
 npx vite-node scripts/bench.ts -- high           # script time, draw calls and triangles at 200 aliens and 40 towers
+npx vite-node scripts/bench.ts -- leak           # twelve switches of quality and mission; fails if GPU objects pile up. Run after renderer changes
 ```
 
 URL switches: `?mission=<id>` (one mission outside a run), `?quality=low|medium|high`, `?fps` or the `F` key (frame meter). The page exposes `window.__xeno` (`game`, `view`) for scripts.
@@ -47,6 +48,7 @@ Run `npm test` and `npm run build` before every push. Every push to `main` deplo
 
 - `render/surface.ts` is the kit: `Parts` merges shapes with a `Finish` (colour, metal, roughness, glow) into one geometry per model, drawn with the shared materials `SOLID`, `PLANT` (wind) or `CHITIN` (aliens). Colours come from `palette.ts`: human technology is steel with cyan and orange, everything xeno violet with magenta light.
 - A new tower is a `Design` in `render/models.ts` (base, turning head, pitching barrel, muzzle); a new alien a body in `render/aliens.ts` looking along +x, whose legs and jaws move through `limb` vertex weights. One instanced mesh per kind.
+- There is one `WebGLRenderer` for the session (`render/stage.ts`); a view is rebuilt per mission and quality change. `Stage.dispose` frees everything in the scene except what is marked with `shared` (`render/shared.ts`): materials and cached models that outlive a view. Textures in custom uniforms are freed by their material's `dispose` event.
 - `render/terrain.ts` paints the ground in a shader from a board texture (distance to the path, along the path, cell kinds) and tiling noise.
 - `render/view.ts` maps state and events to all of it. Interpolation steps back from the current tick by `speed * pace`, so no snapshots are kept.
 - Effects (`render/fx.ts`) run on a clock that stops with the pause; particles move in the vertex shader.

@@ -1,6 +1,7 @@
 import { Group, Mesh } from "three";
 import type { Genome, TowerKind } from "../sim/types";
 import { ACID, COPPER, DARK, EMBER, FROST, ION, LAMP, ORANGE, PAINT, STEEL, VOLT } from "./palette";
+import { shared } from "./shared";
 import { Parts, SOLID, TISSUE, ball, box, cyl, limb, plate, ring, slab, turned } from "./surface";
 import { growth } from "./xeno";
 
@@ -242,7 +243,7 @@ export function createModel(kind: TowerKind | "drill", level: number, genome?: G
   let d = cache.get(key);
   if (!d) cache.set(key, (d = DESIGNS[kind](level)));
   const mesh = (g: Geometry, material = SOLID) => {
-    const m = new Mesh(g, material);
+    const m = new Mesh(shared(g), material);
     m.castShadow = m.receiveShadow = true;
     return m;
   };

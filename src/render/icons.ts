@@ -4,13 +4,17 @@ import { createModel } from "./models";
 
 const icons = new Map<string, string>();
 const SIZE = 192;
+/** Kept for the session, like the renderer of the board: the shared materials would hold every other one in memory. */
+let renderer: WebGLRenderer | undefined;
 
 /** Pictures of the real models, drawn when first asked for. */
 export function modelIcons(wanted: [kind: TowerKind | "drill", genome?: Genome][]) {
   const missing = wanted.filter(([k, g]) => !icons.has(`${k}-${g}`));
   if (missing.length) {
-    const renderer = new WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
-    renderer.setSize(SIZE, SIZE);
+    if (!renderer) {
+      renderer = new WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+      renderer.setSize(SIZE, SIZE);
+    }
     const camera = new PerspectiveCamera(24, 1, 0.1, 20);
     for (const [kind, genome] of missing) {
       const scene = new Scene();
@@ -27,8 +31,6 @@ export function modelIcons(wanted: [kind: TowerKind | "drill", genome?: Genome][
       renderer.render(scene, camera);
       icons.set(`${kind}-${genome}`, renderer.domElement.toDataURL());
     }
-    renderer.dispose();
-    renderer.forceContextLoss();
   }
   return (kind: TowerKind | "drill", genome?: Genome) => icons.get(`${kind}-${genome}`)!;
 }

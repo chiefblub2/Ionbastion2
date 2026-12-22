@@ -139,6 +139,7 @@ export function createTerrain(map: GameMap): Terrain {
   geometry.computeVertexNormals();
   const build = { value: 0 };
   const material = new MeshStandardMaterial();
+  material.addEventListener("dispose", () => texture.dispose());
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, {
       uTime: TIME,

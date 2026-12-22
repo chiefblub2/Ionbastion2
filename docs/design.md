@@ -42,7 +42,9 @@ Not in the slice: acts II and III, multiplayer, editor, campaign, phone layout, 
 - [x] 4 Content: six towers, eight aliens and the mites they carry, the Hive Matriarch, four maps
 - [x] 5 Xeno systems: mutations with forecast, genomes, Splice Lab, 18 hybrids with their own looks
 - [x] 6 Run: act map, relics, camps, save and resume inside a wave, result
-- [ ] 7 Polish: sound effects, hints in the first mission and bot balance are done; open are play feedback and the frame rate on real hardware
+- [ ] 7 Polish: sound effects, hints in the first mission and bot balance are done; open is play feedback
+
+Measured on the author's computer: 120 FPS on every quality level.
 
 ## Decided while building
 
@@ -50,3 +52,4 @@ Not in the slice: acts II and III, multiplayer, editor, campaign, phone layout, 
 - A camp gives repairs or splices, not both.
 - Each stop adds its own wild mutation, so the route decides part of what the swarm becomes and which genomes it leaves.
 - Hybrids ignore part of the swarm's resistances.
+- One renderer serves the whole session. A new one per mission or quality change stayed in memory, held by the shared materials.

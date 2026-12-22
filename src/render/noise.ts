@@ -36,8 +36,11 @@ export function fbm(x: number, y: number, seed = 0, octaves = 4, wrap = 0) {
 /** Repeatable scatter in [0, 1) from integers. */
 export const hash01 = (a: number, b = 0, c = 0) => hash(a, b, c + 991);
 
-/** Four independent tiling noises in one texture, sampled by the ground shader at several scales. */
-export function noiseTexture(size = 256) {
+let noise: DataTexture | undefined;
+/** Four independent tiling noises in one texture, sampled by the ground shader at several scales. Made once. */
+export const noiseTexture = () => (noise ??= paintNoise(256));
+
+function paintNoise(size: number) {
   const data = new Uint8Array(size * size * 4);
   const cells = 8;
   for (let y = 0; y < size; y++) {

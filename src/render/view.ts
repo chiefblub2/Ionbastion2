@@ -87,6 +87,7 @@ export class BoardView {
   }
 
   dispose() {
+    this.ghostMaterial.dispose();
     this.stage.dispose();
   }
 

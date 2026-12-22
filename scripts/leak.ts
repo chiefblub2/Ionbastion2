@@ -1,0 +1,81 @@
+import assert from "node:assert/strict";
+import { MISSIONS } from "../src/content/missions";
+import type { BoardView } from "../src/render/view";
+import type { Game } from "../src/sim/game";
+import type { Mission } from "../src/sim/types";
+import { launch } from "./browser";
+
+type Hook = { __xeno: { game: Game; view: BoardView; load: (g: Game) => void } };
+const LEVELS = 3;
+/** The smallest and the last map, the second with everything a run can add. */
+const PLACES: Mission[] = [
+  MISSIONS[0],
+  { ...MISSIONS[3], swarm: { plating: 2, frenzy: 1 }, hybrids: { railgun: "chitin", mortar: "spore", arc: "synapse" } },
+];
+
+/** Every view must leave the GPU as it found it: after one warm-up round over all levels and maps nothing may grow. */
+export async function checkLeaks(rounds = 2) {
+  const browser = await launch();
+  const page = await browser.newPage({ viewport: { width: 480, height: 270 } });
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+  await page.goto("http://localhost:4180/?quality=high&mission=landfall");
+  await page.waitForFunction("window.__xeno");
+  const cdp = await page.context().newCDPSession(page);
+  /** Living objects of a class after a garbage collection. */
+  const alive = async (type: string) => {
+    const { result } = await cdp.send("Runtime.evaluate", { expression: `${type}.prototype`, objectGroup: "leak" });
+    const { objects } = await cdp.send("Runtime.queryObjects", { prototypeObjectId: result.objectId!, objectGroup: "leak" });
+    const { result: n } = await cdp.send("Runtime.callFunctionOn", { objectId: objects.objectId, functionDeclaration: "function(){ return this.length }", returnByValue: true });
+    await cdp.send("Runtime.releaseObjectGroup", { objectGroup: "leak" });
+    return n.value as number;
+  };
+  const samples: Record<string, number>[] = [];
+  for (let r = 0; r < rounds; r++) {
+    for (const mission of PLACES) {
+      await page.evaluate((mission) => {
+        const { game, load } = (window as never as Hook).__xeno;
+        load(new (game.constructor as new (m: Mission) => Game)(mission));
+      }, mission);
+      for (let q = 0; q < LEVELS; q++) {
+        // A busy moment, drawn once; the frame loop then idles because software WebGL is slow.
+        await page.evaluate(() => {
+          (window as never as Hook).__xeno.view.stage.render = () => {};
+          document.querySelector<HTMLElement>('[data-a="quality"]')!.click();
+          const { game, view } = (window as never as Hook).__xeno;
+          const s = game.state;
+          if (!s.towers.length) {
+            s.ore = 1e5;
+            const kinds = ["railgun", "mortar", "arc", "acid", "flak", "cryo"] as const;
+            for (let y = 0; y < game.mission.map.height; y++) for (let x = 0; x < game.mission.map.width && s.towers.length < 12; x++) game.command({ type: "build", tower: kinds[(x + y) % 6], x, y });
+            game.command({ type: "wave" });
+            s.spawns = [];
+            for (const [i, kind] of (["skitter", "gnawer", "drifter", "broodsac", "bulwark", "mender"] as const).entries()) s.aliens.push({ id: s.nextId++, kind, hp: 1e5, maxHp: 1e5, distance: 4 + i * 2, pace: 1, act: 0 });
+          }
+          for (let i = 0; i < 40; i++) {
+            game.tick();
+            view.consume(game.drain());
+          }
+          view.preview("mortar", { x: 5, y: 5 }, true);
+          view.render(0.5, 1 / 60, 1 / 60);
+          view.stage.render(1 / 60);
+          view.preview(undefined);
+          view.stage.render = () => {};
+        });
+      }
+    }
+    const info = await page.evaluate(() => {
+      const { info } = (window as never as Hook).__xeno.view.stage.renderer;
+      // Not `memory.textures`: that counter drifts upward although the textures themselves are gone.
+      return { geometries: info.memory.geometries, programs: info.programs!.length };
+    });
+    samples.push({ ...info, contexts: await alive("WebGL2RenderingContext"), buffers: await alive("WebGLBuffer"), glTextures: await alive("WebGLTexture"), glPrograms: await alive("WebGLProgram") });
+    console.log("after", (r + 1) * PLACES.length * LEVELS, "switches", samples[r]);
+  }
+  await browser.close();
+  assert.deepEqual(errors, []);
+  const [warm, last] = [samples[0], samples[rounds - 1]];
+  for (const key of Object.keys(warm)) assert.ok(last[key] <= warm[key], `${key} grew from ${warm[key]} to ${last[key]}`);
+  console.log("nothing piles up");
+}

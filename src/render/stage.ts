@@ -5,6 +5,8 @@ import {
   FogExp2,
   HalfFloatType,
   HemisphereLight,
+  InstancedMesh,
+  Light,
   Mesh,
   MeshBasicMaterial,
   NoToneMapping,
@@ -16,6 +18,7 @@ import {
   SphereGeometry,
   Vector3,
   WebGLRenderer,
+  type Texture,
 } from "three";
 import {
   BloomEffect,
@@ -31,26 +34,64 @@ import {
 } from "postprocessing";
 import { N8AOPostPass } from "n8ao";
 import type { Quality } from "./quality";
+import { isShared } from "./shared";
 
 const HAZE = 0x17303a;
 const SUN = new Vector3(-9, 15, -7);
 
-/** Renderer, light and picture finish. Knows nothing about the game. */
+/** Light from all around, for reflections on metal and chitin: a dusk sky with a few bright clouds. */
+function sky(renderer: WebGLRenderer) {
+  const world = new Scene();
+  world.add(
+    new Mesh(
+      new SphereGeometry(20, 32, 16),
+      new ShaderMaterial({
+        side: BackSide,
+        vertexShader: "varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",
+        fragmentShader: /* glsl */ `varying vec3 vP; void main(){
+          vec3 c = mix(vec3(.95,.5,.28), vec3(.09,.28,.4), smoothstep(-.05,.45,vP.y));
+          c = mix(c, vec3(.05,.04,.07), smoothstep(.0,-.25,vP.y));
+          c += vec3(1.,.8,.55) * 5. * pow(max(0., dot(vP, normalize(vec3(-9.,8.,-7.)))), 24.);
+          gl_FragColor = vec4(c, 1.); }`,
+      }),
+    ),
+  );
+  for (const [x, y, z, r] of [[8, 9, 4, 2.2], [-6, 12, 6, 1.6], [3, 13, -7, 1.8]]) {
+    const cloud = new Mesh(new SphereGeometry(r, 12, 8), new MeshBasicMaterial({ color: new Color(1.8, 2.3, 2.6) }));
+    cloud.position.set(x, y, z);
+    world.add(cloud);
+  }
+  const pmrem = new PMREMGenerator(renderer);
+  const { texture } = pmrem.fromScene(world, 0.03);
+  pmrem.dispose();
+  return texture;
+}
+
+let gpu: { renderer: WebGLRenderer; sky: Texture } | undefined;
+/** One renderer for the whole session: a second one would stay in memory, held by the shared materials and models. */
+function device() {
+  if (gpu) return gpu;
+  const renderer = new WebGLRenderer({ antialias: false, powerPreference: "high-performance", stencil: false });
+  renderer.toneMapping = NoToneMapping;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = PCFShadowMap;
+  return (gpu = { renderer, sky: sky(renderer) });
+}
+
+/** Light and picture finish of one view. Knows nothing about the game. */
 export class Stage {
   readonly scene = new Scene();
   readonly renderer: WebGLRenderer;
   private composer: EffectComposer;
 
   constructor(host: HTMLElement, private camera: PerspectiveCamera, private quality: Quality, reach: number) {
-    this.renderer = new WebGLRenderer({ antialias: false, powerPreference: "high-performance", stencil: false });
-    this.renderer.toneMapping = NoToneMapping;
-    this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = PCFShadowMap;
+    const { renderer, sky } = device();
+    this.renderer = renderer;
     host.append(this.renderer.domElement);
     const { scene } = this;
     scene.background = new Color(HAZE);
     scene.fog = new FogExp2(HAZE, 0.0135);
-    scene.environment = this.sky();
+    scene.environment = sky;
     scene.environmentIntensity = 0.55;
 
     const sun = new DirectionalLight(0xffdcb0, 3.6);
@@ -87,34 +128,6 @@ export class Stage {
     this.composer.addPass(new EffectPass(camera, new SMAAEffect()));
   }
 
-  /** Light from all around, for reflections on metal and chitin: a dusk sky with a few bright clouds. */
-  private sky() {
-    const world = new Scene();
-    world.add(
-      new Mesh(
-        new SphereGeometry(20, 32, 16),
-        new ShaderMaterial({
-          side: BackSide,
-          vertexShader: "varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",
-          fragmentShader: /* glsl */ `varying vec3 vP; void main(){
-            vec3 c = mix(vec3(.95,.5,.28), vec3(.09,.28,.4), smoothstep(-.05,.45,vP.y));
-            c = mix(c, vec3(.05,.04,.07), smoothstep(.0,-.25,vP.y));
-            c += vec3(1.,.8,.55) * 5. * pow(max(0., dot(vP, normalize(vec3(-9.,8.,-7.)))), 24.);
-            gl_FragColor = vec4(c, 1.); }`,
-        }),
-      ),
-    );
-    for (const [x, y, z, r] of [[8, 9, 4, 2.2], [-6, 12, 6, 1.6], [3, 13, -7, 1.8]]) {
-      const cloud = new Mesh(new SphereGeometry(r, 12, 8), new MeshBasicMaterial({ color: new Color(1.8, 2.3, 2.6) }));
-      cloud.position.set(x, y, z);
-      world.add(cloud);
-    }
-    const pmrem = new PMREMGenerator(this.renderer);
-    const { texture } = pmrem.fromScene(world, 0.03);
-    pmrem.dispose();
-    return texture;
-  }
-
   resize(width: number, height: number) {
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, this.quality.pixelRatio));
     this.composer.setSize(width, height);
@@ -124,11 +137,15 @@ export class Stage {
     this.composer.render(dt);
   }
 
+  /** Frees everything that belongs to this view; the renderer and whatever is marked as shared stay. */
   dispose() {
     this.composer.dispose();
-    this.renderer.dispose();
-    this.renderer.forceContextLoss();
-    this.renderer.domElement.remove();
+    this.scene.traverse((o) => {
+      if (o instanceof InstancedMesh || o instanceof Light) o.dispose();
+      if (!(o instanceof Mesh)) return;
+      for (const part of [o.geometry, o.material].flat()) if (!isShared(part)) part.dispose();
+    });
+    this.scene.clear();
   }
 
   get view() {
