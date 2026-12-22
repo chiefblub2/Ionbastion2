@@ -3,7 +3,7 @@ import { ALIENS } from "../content/aliens";
 import type { AlienKind, Swarm as Mutations } from "../sim/types";
 import { mutate } from "./xeno";
 import { BIO, BONE, FLESH, SHELL } from "./palette";
-import { CHITIN, CHITIN_DEPTH, Parts, ball, limb, slab, turned } from "./surface";
+import { CHITIN, CHITIN_DEPTH, Parts, ball, limb, ring, slab, turned } from "./surface";
 
 /** Bodies look along +x. Legs move by vertex weights, so a whole swarm is one draw call per kind. */
 const leg = (p: Parts, x: number, side: number, phase: number, size: number, reach: number, finish = SHELL) => {
@@ -225,10 +225,152 @@ function matriarch() {
   return p.build();
 }
 
-const BODIES: Record<AlienKind, () => BufferGeometry> = { skitter, mite, gnawer, bulwark, drifter, broodsac, mender, burrower, matriarch };
+/** Everything of the Ember Rifts is charred black over a fire that shows in the gaps. */
+const CHAR = { color: 0x2b1f1d, metal: 0, rough: 0.8 };
+const SLAG = { color: 0x5a443b, metal: 0, rough: 0.82 };
+const hot = (glow = 1.5) => hue(0xff5a1c, glow);
+const spark = (glow = 2.4) => hue(0xffc24a, glow);
+
+/** A runner carrying a coal that bursts when it dies. */
+function cinderling() {
+  const p = new Parts();
+  for (const side of [-1, 1]) [0.14, -0.1].forEach((x, i) => leg(p, x, side, i * Math.PI + (side > 0 ? Math.PI : 0), 0.62, 0.2 - i * 0.26, CHAR));
+  p.add(ball(0.11, 12), CHAR, { at: [0.08, 0.2, 0], scale: [1.6, 0.7, 0.75], rot: [0, 0, 0.12] });
+  p.add(ball(0.155, 14), hot(2), { at: [-0.14, 0.27, 0], scale: [1.1, 1, 0.95] });
+  // Cracked shell around the coal.
+  for (let i = 0; i < 9; i++) {
+    const y = 0.9 - (i / 9) * 1.3;
+    const r = Math.sqrt(Math.max(0, 1 - y * y));
+    p.add(ball(0.072, 6), CHAR, { at: [-0.14 + Math.cos(i * 2.4) * r * 0.145, 0.27 + y * 0.135, Math.sin(i * 2.4) * r * 0.13], scale: [1, 0.8, 1] });
+  }
+  for (const side of [-1, 1]) {
+    p.add(limb([[-0.2, 0.36, side * 0.05], [-0.34, 0.48, side * 0.1], [-0.5, 0.5, side * 0.08]], 0.03, 0.003, 5, 6), CHAR);
+    p.add(ball(0.022, 6), spark(), { at: [0.24, 0.225, side * 0.045] });
+    p.add(limb([[0.22, 0.18, side * 0.04], [0.33, 0.17, side * 0.075], [0.4, 0.13, side * 0.02]], 0.018, 0.002, 5, 6), BONE, { limb: (v) => [0, 0, 0, side * 0.24 * Math.max(0, v.x - 0.22)] });
+  }
+  return p.build();
+}
+
+/** A boulder on legs: cooled slag over a molten body. */
+function slagback() {
+  const p = new Parts();
+  for (const side of [-1, 1]) [0.26, 0.02, -0.24].forEach((x, i) => p.add(
+    limb([[x, 0.26, side * 0.2], [x + 0.05, 0.34, side * 0.42], [x + 0.04, 0, side * 0.5]], 0.085, 0.045, 7, 6),
+    CHAR,
+    { limb: (v) => { const w = Math.min(1, Math.max(0, (0.34 - v.y) / 0.3)); return [i * 2.1 + (side > 0 ? Math.PI : 0), 0.09 * w, 0.07 * w, 0]; } },
+  ));
+  p.add(ball(0.33, 16), hot(1.3), { at: [-0.04, 0.36, 0], scale: [1.22, 0.86, 1.02] });
+  // Slabs of crust with gaps the fire shines through.
+  for (let i = 0; i < 26; i++) {
+    const y = 0.98 - (i / 26) * 1.25;
+    const r = Math.sqrt(Math.max(0, 1 - y * y));
+    const a = i * 2.4;
+    p.add(slab([[-0.12, -0.09], [0.05, -0.13], [0.14, 0], [0.06, 0.12], [-0.1, 0.1]], 0.075, 0.02), i % 3 ? SLAG : CHAR, {
+      at: [-0.04 + Math.cos(a) * r * 0.41, 0.36 + y * 0.29, Math.sin(a) * r * 0.345],
+      rot: [Math.PI / 2 + Math.sin(a) * r * 1.2, 0, -Math.cos(a) * r * 1.2],
+    });
+  }
+  for (const [x, h] of [[0.14, 0.2], [-0.06, 0.27], [-0.26, 0.19]]) p.add(turned([[0.085, -0.05], [0.05, h * 0.6], [0, h]], 5), CHAR, { at: [x, 0.62, 0], rot: [0, x * 9, 0.25] });
+  p.add(ball(0.15, 12), CHAR, { at: [0.42, 0.28, 0], scale: [1.1, 0.8, 1.2] });
+  for (const side of [-1, 1]) {
+    p.add(ball(0.03, 7), spark(), { at: [0.55, 0.32, side * 0.09] });
+    p.add(limb([[0.48, 0.2, side * 0.12], [0.64, 0.18, side * 0.17], [0.73, 0.2, side * 0.06]], 0.042, 0.006, 6, 6), BONE, { limb: (v) => [0, 0, 0, side * 0.2 * Math.max(0, v.x - 0.48)] });
+  }
+  return p.build();
+}
+
+/** Narrow burnt wings with embers along the edge. */
+function emberwing() {
+  const p = new Parts();
+  const beat = (v: { z: number }): [number, number, number, number] => [0, 0, 0.42 * Math.max(0, Math.abs(v.z) - 0.05), 0];
+  p.add(ball(0.12, 14), CHAR, { at: [0, 0, 0], scale: [2, 0.65, 0.8] });
+  p.add(ball(0.09, 12), hot(1.8), { at: [-0.02, -0.05, 0], scale: [1.8, 0.6, 0.7] });
+  p.add(ball(0.075, 10), CHAR, { at: [0.26, 0.03, 0], scale: [1.3, 0.8, 0.85] });
+  p.add(limb([[0.32, 0.02, 0], [0.42, 0, 0], [0.48, -0.06, 0]], 0.03, 0.003, 5, 6), BONE);
+  for (const side of [-1, 1]) {
+    p.add(limb([[0.12, 0.03, side * 0.06], [0.2, 0.05, side * 0.28], [-0.02, 0.03, side * 0.56]], 0.03, 0.006, 6, 9), CHAR, { limb: beat });
+    for (let i = 0; i < 5; i++) {
+      const z = side * (0.12 + i * 0.095);
+      const back = 0.36 - i * 0.045;
+      const x = 0.16 - Math.abs(i - 1) * 0.045;
+      p.add(limb([[x, 0.03, z], [x - back * 0.6, 0.02, z + side * 0.03], [x - back, 0, z + side * 0.07]], 0.05, 0.008, 4, 5), { ...CHAR, color: 0x3a2320 }, { limb: beat, scale: [1, 0.35, 1] });
+      p.add(ball(0.017, 5), spark(1.8), { at: [x - back, 0, z + side * 0.07], limb: beat });
+    }
+    p.add(ball(0.018, 6), spark(), { at: [0.32, 0.055, side * 0.04] });
+  }
+  for (const z of [-0.05, 0, 0.05]) p.add(limb([[-0.2, 0, z * 0.5], [-0.38, 0.02, z * 1.6], [-0.56, 0, z * 3]], 0.025, 0.003, 5, 7), CHAR);
+  return p.build();
+}
+
+/** A tall weaver under a glowing canopy: what stands below it is hard to hurt. */
+function ashweaver() {
+  const p = new Parts();
+  const veil = { color: 0x9b8f8a, metal: 0, rough: 0.9 };
+  for (const side of [-1, 1]) [0.13, 0, -0.13].forEach((x, i) => p.add(
+    limb([[x, 0.34, side * 0.06], [x * 1.6, 0.56, side * 0.26], [x * 2.4, 0.26, side * 0.4], [x * 2.8, 0, side * 0.44]], 0.03, 0.007, 5, 9),
+    CHAR,
+    { limb: (v) => { const w = Math.min(1, Math.max(0, (Math.abs(v.z) - 0.08) / 0.3)); return [i * 2.1 + (side > 0 ? Math.PI : 0), 0.08 * w, 0.08 * w, 0]; } },
+  ));
+  p.add(ball(0.12, 12), CHAR, { at: [0.03, 0.36, 0], scale: [1.4, 0.8, 0.85] });
+  p.add(ball(0.13, 12), hot(1.5), { at: [-0.16, 0.42, 0], scale: [1.1, 1.1, 0.95] });
+  for (let i = 0; i < 4; i++) p.add(ring(0.137 - Math.abs(i - 1.5) * 0.02, 0.016, 16), veil, { at: [-0.25 + i * 0.06, 0.42, 0], rot: [0, 0, Math.PI / 2] });
+  // Canopy: ribs with light at their tips and a ring between them.
+  for (let i = 0; i < 8; i++) {
+    const a = (i * Math.PI) / 4 + 0.2;
+    const [c, s] = [Math.cos(a), Math.sin(a)];
+    p.add(limb([[-0.05, 0.46, 0], [-0.05 + c * 0.14, 0.78, s * 0.14], [-0.05 + c * 0.36, 0.76, s * 0.36]], 0.018, 0.006, 5, 8), CHAR);
+    p.add(ball(0.03, 7), spark(2), { at: [-0.05 + c * 0.36, 0.76, s * 0.36] });
+  }
+  p.add(ring(0.24, 0.012, 28), hot(1.6), { at: [-0.05, 0.8, 0] });
+  p.add(ring(0.36, 0.008, 32), veil, { at: [-0.05, 0.765, 0] });
+  for (const side of [-1, 1]) for (const [dx, dy] of [[0.18, 0.4], [0.2, 0.36]]) p.add(ball(0.017, 6), spark(), { at: [dx, dy, side * 0.04] });
+  return p.build();
+}
+
+/** The boss of the rifts: a furnace on six pillars, crowned with horns, jaws wide enough for a drill. */
+function tyrant() {
+  const p = new Parts();
+  const plate = { color: 0x30211f, metal: 0, rough: 0.78 };
+  for (const side of [-1, 1]) [0.5, 0.05, -0.45].forEach((x, i) => p.add(
+    limb([[x, 0.6, side * 0.32], [x + 0.12, 0.95, side * 0.7], [x + 0.18 - i * 0.12, 0.45, side * 0.95], [x + 0.2 - i * 0.16, 0, side * 1]], 0.15, 0.06, 8, 12),
+    plate,
+    { limb: (v) => { const w = Math.min(1, Math.max(0, (Math.abs(v.z) - 0.35) / 0.55)); return [i * 2.1 + (side > 0 ? Math.PI : 0), 0.15 * w, 0.15 * w, 0]; } },
+  ));
+  p.add(ball(0.52, 24), hot(1.2), { at: [-0.22, 0.72, 0], scale: [1.6, 0.88, 1.02] });
+  for (let i = 0; i < 48; i++) {
+    const y = 0.99 - (i / 48) * 1.35;
+    const r = Math.sqrt(Math.max(0, 1 - y * y));
+    const a = i * 2.4;
+    p.add(slab([[-0.15, -0.1], [0.06, -0.15], [0.17, 0], [0.08, 0.14], [-0.13, 0.12]], 0.1, 0.025), i % 4 ? plate : SLAG, {
+      at: [-0.22 + Math.cos(a) * r * 0.84, 0.72 + y * 0.47, Math.sin(a) * r * 0.55],
+      rot: [Math.PI / 2 + Math.sin(a) * r * 1.2, 0, -Math.cos(a) * r],
+    });
+  }
+  // Chimneys along the back.
+  for (let i = 0; i < 5; i++) {
+    const x = 0.3 - i * 0.25;
+    const h = 0.42 - Math.abs(i - 1.5) * 0.07;
+    for (const side of [-1, 1]) {
+      p.add(turned([[0.11, -0.12], [0.075, h * 0.7], [0.085, h], [0.05, h], [0.04, h * 0.8]], 7), plate, { at: [x, 1.1, side * 0.2], rot: [side * 0.45, 0, 0.35] });
+      p.add(ball(0.05, 8), spark(2.2), { at: [x - 0.36 * h, 1.1 + h * 0.86, side * (0.2 + h * 0.4)] });
+    }
+  }
+  p.add(ball(0.3, 18), plate, { at: [0.82, 0.78, 0], scale: [1.25, 0.8, 1.05] });
+  p.add(ball(0.17, 14), hot(2.4), { at: [1.05, 0.68, 0], scale: [0.9, 0.7, 1.15] });
+  for (const side of [-1, 1]) {
+    for (const [dx, dy, dz] of [[1.12, 0.9, 0.1], [1.06, 0.96, 0.17], [1.1, 0.84, 0.2]]) p.add(ball(0.036, 8), spark(2.6), { at: [dx, dy, side * dz] });
+    p.add(limb([[0.98, 0.64, side * 0.22], [1.3, 0.56, side * 0.38], [1.52, 0.52, side * 0.2], [1.58, 0.52, side * 0.02]], 0.1, 0.012, 8, 10), BONE, { limb: (v) => [0, 0, 0, side * 0.32 * Math.max(0, v.x - 1)] });
+    p.add(limb([[0.78, 0.98, side * 0.18], [0.86, 1.32, side * 0.36], [1.2, 1.5, side * 0.34]], 0.085, 0.008, 7, 10), BONE);
+    p.add(limb([[0.66, 0.98, side * 0.24], [0.58, 1.22, side * 0.5], [0.78, 1.42, side * 0.6]], 0.06, 0.006, 6, 8), BONE);
+  }
+  p.add(limb([[-1, 0.7, 0], [-1.35, 0.72, 0], [-1.7, 0.95, 0]], 0.22, 0.03, 8, 10), plate);
+  return p.build();
+}
+
+const BODIES: Record<AlienKind, () => BufferGeometry> = { skitter, mite, gnawer, bulwark, drifter, broodsac, mender, burrower, matriarch, cinderling, slagback, emberwing, ashweaver, tyrant };
 
 /** Stride per cell walked; flyers beat their wings with time instead. */
-export const STRIDE: Record<AlienKind, number> = { skitter: 15, mite: 22, gnawer: 10, bulwark: 9, drifter: 9, broodsac: 12, mender: 11, burrower: 9, matriarch: 7 };
+export const STRIDE: Record<AlienKind, number> = { skitter: 15, mite: 22, gnawer: 10, bulwark: 9, drifter: 9, broodsac: 12, mender: 11, burrower: 9, matriarch: 7, cinderling: 13, slagback: 8, emberwing: 12, ashweaver: 10, tyrant: 6 };
 /** Height of a flyer's body over the path. */
 export const FLIGHT = 1.05;
 

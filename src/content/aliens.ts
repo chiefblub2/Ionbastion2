@@ -34,4 +34,23 @@ export const ALIENS: Record<AlienKind, AlienDef> = {
       { below: 0.33, speed: 1.6, armor: 0, brood: { alien: "mite", count: 6, every: 5 }, screech: { radius: 3.2, time: 3, every: 8 } },
     ],
   },
+  cinderling: { name: "Cinderling", hp: 48, speed: 1.75, layer: ground, leak: 1, bounty: 3, size: 0.25, flare: { radius: 1.5, time: 1.4 } },
+  slagback: { name: "Slagback", hp: 300, speed: 0.6, layer: ground, leak: 3, bounty: 12, size: 0.46, crust: 14 },
+  emberwing: { name: "Emberwing", hp: 88, speed: 1.15, layer: "air", leak: 1, bounty: 5, size: 0.34, warm: true },
+  ashweaver: { name: "Ashweaver", hp: 150, speed: 0.8, layer: ground, leak: 1, bounty: 9, size: 0.34, shield: { radius: 1.8, share: 0.45 } },
+  tyrant: {
+    name: "Pyre Tyrant",
+    hp: 1900,
+    speed: 0.34,
+    layer: ground,
+    leak: 99,
+    bounty: 200,
+    size: 0.9,
+    warm: true,
+    phases: [
+      { below: 1, speed: 1, armor: 10, brood: { alien: "cinderling", count: 3, every: 9 }, crust: { hits: 30, every: 10 } },
+      { below: 0.66, speed: 1.2, armor: 6, brood: { alien: "emberwing", count: 3, every: 8 }, burrow: { period: 6, below: 2 } },
+      { below: 0.33, speed: 1.5, armor: 0, brood: { alien: "cinderling", count: 4, every: 7 }, heat: { radius: 3, time: 2.4, every: 8, burn: 45 } },
+    ],
+  },
 };

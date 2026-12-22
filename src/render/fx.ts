@@ -271,6 +271,52 @@ export class Effects {
     this.burst(30, at, 0xff4fb0, radius * 2, { size: 0.08, life: 0.7 });
   }
 
+  /** The Tyrant's heat wave rolls over the ground. */
+  heat(at: Vector3, radius: number) {
+    for (const k of [1, 0.8, 0.55]) this.shock(at, radius * k, 0xff5a1c);
+    this.flash(at.clone().setY(1), 0xff6a2a, 16, 0.35);
+    this.burst(40, at, 0xff7a2a, radius * 2.4, { size: 0.1, life: 0.8, up: 0.5 });
+    this.burst(14, at, 0x2a2220, radius, { smoke: true, size: 0.4, grow: 2.2, life: 1.3, alpha: 0.45 });
+  }
+
+  flare(at: Vector3, radius: number) {
+    this.shock(at, radius, 0xffa03a);
+    this.flash(at.clone().setY(0.5), 0xff8a3a, 7, 0.2);
+    this.burst(12, at, 0xffb04a, radius * 2.2, { size: 0.06, life: 0.5, gravity: 2 });
+  }
+
+  /** Chain Reaction: an alien bursts in the player's favour, so in the colours of human technology. */
+  pop(at: Vector3, radius: number) {
+    this.shock(at, radius, 0x7fe6ff);
+    this.burst(6, at, 0x9fecff, radius * 2.4, { size: 0.05, life: 0.35 });
+  }
+
+  /** Chips fly off a crust; many more when it breaks. */
+  crust(at: Vector3, broken: boolean) {
+    this.burst(broken ? 16 : 3, at, broken ? 0xff7a2a : 0xc9a88a, broken ? 3 : 1.8, { size: broken ? 0.09 : 0.045, life: 0.45, gravity: 6 });
+    if (broken) this.burst(5, at, 0x3a302c, 0.9, { smoke: true, size: 0.24, grow: 2, life: 0.8, alpha: 0.5 });
+  }
+
+  /** Ash drifting at the edge of a weaver's shield. */
+  veil(at: Vector3, radius: number) {
+    for (let i = 0; i < 2; i++) {
+      const a = this.random() * 6.283;
+      this.light.spawn({ at: at.clone().add(new Vector3(Math.cos(a) * radius, 0.05, Math.sin(a) * radius)), velocity: new Vector3(-Math.sin(a) * 0.4, 0.35, Math.cos(a) * 0.4), color: new Color(0xffa050), life: 1, size: 0.045, alpha: 0.8 });
+    }
+  }
+
+  furnace(at: Vector3) {
+    this.burst(2, at, 0xff8a3a, 0.9, { size: 0.06, life: 0.7, up: 2 });
+    this.burst(1, at, 0x2a2220, 0.6, { smoke: true, size: 0.22, grow: 2.2, life: 1.1, alpha: 0.4, up: 2 });
+  }
+
+  /** Last Light: the core throws everything back. */
+  spared(at: Vector3) {
+    for (const k of [6, 4, 2]) this.shock(at, k, 0x9fecff);
+    this.flash(at.clone().setY(1.2), 0xbff4ff, 24, 0.6);
+    this.burst(50, at, 0xbff4ff, 8, { size: 0.09, life: 0.9 });
+  }
+
   spores(at: Vector3, radius: number) {
     this.shock(at, radius, 0x9dff6a);
     this.burst(16, at, 0x9dff6a, radius * 2.4, { size: 0.07, life: 0.7, gravity: 1.5 });

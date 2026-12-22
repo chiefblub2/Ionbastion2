@@ -9,6 +9,9 @@ export const VENT_PACE = 0.8;
 /** Ore for every cleared wave: base plus this much per wave number. */
 export const WAVE_BONUS = { base: 14, perWave: 3 };
 
+/** Levels open without further ado; the fourth comes with the second act. */
+export const LEVELS = 3;
+
 export interface DrillLevel {
   cost: number;
   hp: number;
@@ -20,6 +23,7 @@ export const DRILL: DrillLevel[] = [
   { cost: 50, hp: 60, rate: 1 },
   { cost: 55, hp: 100, rate: 1.7 },
   { cost: 90, hp: 160, rate: 2.6 },
+  { cost: 160, hp: 260, rate: 3.9 },
 ];
 /** Each drill standing makes the next one this much dearer. */
 export const DRILL_SURCHARGE = 0.3;

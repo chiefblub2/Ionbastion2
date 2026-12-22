@@ -2,7 +2,8 @@ import { expect, test } from "vitest";
 import { GENOME_KINDS, HYBRIDS } from "../content/genomes";
 import { REACH } from "../content/maps";
 import { ANSWER, MAX_MUTATION, MUTATIONS, MUTATION_KINDS, RESIST_CAP } from "../content/mutations";
-import { BASE_MODS, RELICS, RELIC_KINDS, modsOf } from "../content/relics";
+import { BASE_MODS, RELICS, RELIC_KINDS, STRONG_RELICS, modsOf } from "../content/relics";
+import { ACTS } from "../content/missions";
 import { TOWER_KINDS } from "../content/towers";
 import { vary } from "../content/vary";
 import { spawn } from "../sim/aliens";
@@ -95,7 +96,7 @@ test("a camp gives either repairs or splices, and splices cost", () => {
   expect(choose(leaveCamp(spliced), 0).phase).toBe("mission");
 });
 
-test("core and Xenite carry over, a loss ends the run, the boss wins it", () => {
+test("core and Xenite carry over, a loss ends the run, the boss opens the second act", () => {
   let run = leaveCamp(atCamp());
   run = choose(run, 0);
   expect(missionOf(run)).toMatchObject({ coreLeft: run.core, xenite: run.xenite });
@@ -103,14 +104,61 @@ test("core and Xenite carry over, a loss ends the run, the boss wins it", () => 
   expect(finishMission(run, outcome("acid", { status: "lost", core: 0 })).phase).toBe("lost");
   run = finishMission(run, outcome("acid"));
   run = choose(leaveCamp(choose(takeRelic(run, run.offers[0]), 0)), 0);
-  expect(finishMission(run, outcome("acid")).phase).toBe("won");
+  const act = finishMission(run, outcome("acid", { core: 6 }));
+  expect(act.phase).toBe("act");
+  expect(act.core).toBeGreaterThan(6);
+  expect(act.offers.every((r) => RELICS[r].strong)).toBe(true);
+  const second = takeRelic(act, act.offers[0]);
+  expect(second).toMatchObject({ act: 2, column: 0, phase: "map", hybrids: run.hybrids, genomes: act.genomes });
+  expect(missionOf(choose(second, 0)).maxLevel).toBeGreaterThan(3);
+});
+
+/** Wins on paper until the run ends or `until` holds. */
+function paper(run: Run, until: (r: Run) => boolean = () => false): Run {
+  while (run.phase !== "won" && !until(run)) {
+    if (run.phase === "map") run = choose(run, 0);
+    else if (run.phase === "mission") run = finishMission(run, outcome("shock"));
+    else if (run.phase === "camp") run = leaveCamp(run);
+    else run = takeRelic(run, run.offers[0]);
+  }
+  return run;
+}
+
+test("a run has two acts, and only the second brings new mutations", () => {
+  for (const seed of [1, 2, 3]) {
+    const end = paper(newRun(seed));
+    expect(end).toMatchObject({ act: ACTS.length, phase: "won" });
+    expect(end.log).toHaveLength(ACTS.length * 4);
+    expect(new Set(end.relics).size).toBe(end.relics.length);
+    const wilds = (act: number) => actOf(seed, act).flat().flatMap((s) => (s.kind === "mission" && s.wild ? [s.wild.kind] : []));
+    expect(wilds(1).some((k) => MUTATIONS[k].act)).toBe(false);
+  }
+});
+
+test("runs from before the second act go on in the first", () => {
+  const { act: _, ...old } = atCamp();
+  expect(parseRun(JSON.stringify(old))).toEqual({ ...old, act: 1 });
+  expect(missionOf(choose(newRun(12), 0)).id).toBe("12-0-0");
+  const act = paper(newRun(4), (r) => r.phase === "act");
+  expect(parseRun(JSON.stringify(act))).toEqual(act);
+  expect(parseRun(JSON.stringify({ ...act, act: 3 }))).toBeUndefined();
+});
+
+test("the Field Crew does both jobs of a camp, each repair once", () => {
+  const camp: Run = { ...atCamp(), relics: ["crew"], core: 5 };
+  const genome = GENOME_KINDS.find((g) => camp.genomes[g])!;
+  const both = repair(splice(camp, "railgun", genome));
+  expect(both.core).toBeGreaterThan(5);
+  expect(both.hybrids.railgun).toBe(genome);
+  expect(repair(both)).toBe(both);
+  expect(canSplice(repair(camp), "railgun", genome)).toBe(true);
 });
 
 test("offers never repeat an owned relic, and every relic changes something", () => {
   const run = finishMission({ ...choose(newRun(9), 0), relics: RELIC_KINDS.slice(0, 6) }, outcome("shock"));
   expect(new Set(run.offers).size).toBe(run.offers.length);
   expect(run.offers.some((r) => run.relics.includes(r))).toBe(false);
-  for (const r of RELIC_KINDS) expect(RELICS[r].core || JSON.stringify(modsOf([r])) !== JSON.stringify(BASE_MODS), r).toBeTruthy();
+  for (const r of [...RELIC_KINDS, ...STRONG_RELICS.filter((r) => r !== "crew")]) expect(RELICS[r].core || JSON.stringify(modsOf([r])) !== JSON.stringify(BASE_MODS), r).toBeTruthy();
   const at = { kind: "railgun", level: 1, x: 6, y: 2 } as const;
   expect(towerStats({ map: REACH, mods: modsOf(["tungsten"]) }, at).damage).toBeGreaterThan(towerStats({ map: REACH }, at).damage);
 });
@@ -123,7 +171,7 @@ test("varied maps keep path, amounts and distances", () => {
   expect([...varied.cells].sort()).toEqual([...REACH.cells].sort());
   expect(varied.cells).not.toEqual(REACH.cells);
   for (const d of varied.deposits) expect(varied.cells[d.y * varied.width + d.x]).toBe("deposit");
-  expect(actOf(77)).toEqual(actOf(77));
+  expect(actOf(77, 2)).toEqual(actOf(77, 2));
 });
 
 test("a journal rebuilds a mission exactly, and a foreign one is refused", () => {

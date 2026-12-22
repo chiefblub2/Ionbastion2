@@ -1,12 +1,14 @@
 import { expect, test } from "vitest";
 import { ALIENS } from "../content/aliens";
 import { parseMap } from "../content/maps";
-import { MISSIONS } from "../content/missions";
+import { ACTS } from "../content/missions";
+import { modsOf } from "../content/relics";
 import { TOWERS, TOWER_KINDS } from "../content/towers";
 import { armorOf, isBelow, phaseOf, spawn } from "./aliens";
 import { attack, damage, tickAcid, towerStats } from "./combat";
 import { Game, STEP } from "./game";
-import type { AlienKind, TowerKind } from "./types";
+import { waveOf } from "./mutation";
+import type { Alien, AlienKind, Mission, RelicKind, TowerKind } from "./types";
 
 const map = parseMap("t", "T", "...............\nN=============C\n...............");
 /** A running wave with one tower beside cell 5 and the given aliens standing on the path. */
@@ -115,11 +117,13 @@ test("the Matriarch changes phase, lays brood and silences towers", () => {
   expect(silenced).toBe(true);
 });
 
-test("every alien appears in the act, and the boss comes last", () => {
-  const seen = new Set(MISSIONS.flatMap((m) => m.waves.flat().map((g) => g.alien)));
-  expect([...seen].sort()).toEqual(Object.keys(ALIENS).sort());
-  const bosses = MISSIONS.flatMap((m, i) => m.waves.flatMap((w, j) => w.filter((g) => ALIENS[g.alien].phases).map(() => [i, j])));
-  expect(bosses).toEqual([[MISSIONS.length - 1, MISSIONS.at(-1)!.waves.length - 1]]);
+test("every alien appears, and each act ends with its boss", () => {
+  const missions = ACTS.flatMap((a) => a.missions);
+  expect([...new Set(missions.flatMap((m) => m.waves.flat().map((g) => g.alien)))].sort()).toEqual(Object.keys(ALIENS).sort());
+  for (const { missions } of ACTS) {
+    const bosses = missions.flatMap((m, i) => m.waves.flatMap((w, j) => w.filter((g) => ALIENS[g.alien].phases).map(() => [i, j])));
+    expect(bosses).toEqual([[missions.length - 1, missions.at(-1)!.waves.length - 1]]);
+  }
 });
 
 test("a tower on a heat vent fires faster, and only that", () => {
@@ -128,4 +132,152 @@ test("a tower on a heat vent fires faster, and only that", () => {
   expect(at(0).interval).toBeLessThan(at(2).interval);
   expect({ ...at(0), interval: 0 }).toEqual({ ...at(2), interval: 0 });
   expect(at(1).range).toBeGreaterThan(at(0).range);
+});
+
+/** The same field with rules a run brings along. */
+function rules(over: Partial<Mission>, tower: TowerKind | undefined, ...aliens: [AlienKind, number][]) {
+  const game = new Game({ id: "t", name: "T", map, ore: 5000, core: 50, hpGrowth: 0, waves: [[{ alien: "skitter", count: 1, interval: 1, delay: 9999 }]], ...over });
+  if (tower) game.command({ type: "build", tower, x: 5, y: 0 });
+  game.command({ type: "wave" });
+  return { game, aliens: aliens.map(([kind, at]) => spawn(game, kind, at)), tower: game.state.towers[0] };
+}
+const relic = (r: RelicKind) => ({ mods: modsOf([r]) });
+const hurt = (game: Game, alien: Alien, amount = 10, over = {}) => {
+  const before = alien.hp;
+  damage(game, alien, { amount, type: "kinetic", source: 0, ...over });
+  return before - alien.hp;
+};
+
+test("a crust swallows a number of hits, however strong, and keeps acid out", () => {
+  const { game, aliens: [back] } = field(undefined, ["slagback", 4]);
+  const hits = back.crust!;
+  expect(hurt(game, back, 5, { overTime: true })).toBe(0);
+  for (let i = 0; i < hits; i++) expect(hurt(game, back, 1e4)).toBe(0);
+  expect(hurt(game, back)).toBeGreaterThan(0);
+});
+
+test("a Cinderling's death silences nearby towers, cold leaves an Emberwing alone", () => {
+  const { game, aliens: [cinder], tower } = field("railgun", ["cinderling", 5]);
+  hurt(game, cinder, 1e4);
+  expect(tower.stunned).toBeGreaterThan(0);
+  const cold = field("cryo", ["emberwing", 5], ["drifter", 5]);
+  attack(cold.game, STEP);
+  expect(cold.aliens.map((a) => !!a.slow)).toEqual([false, true]);
+});
+
+test("an Ashweaver shields its neighbours until it dies, never itself", () => {
+  const { game, aliens: [weaver, near, far] } = field(undefined, ["ashweaver", 5], ["gnawer", 5.5], ["gnawer", 11]);
+  expect(hurt(game, near)).toBeLessThan(hurt(game, far));
+  expect(hurt(game, weaver)).toBe(10);
+  hurt(game, weaver, 1e4);
+  expect(hurt(game, near)).toBe(10);
+});
+
+test("the Pyre Tyrant grows its crust again, dives and burns drills", () => {
+  const ore = parseMap("o", "O", "....o..........\nN=============C\n...............");
+  const { game, aliens: [boss] } = rules({ map: ore }, "railgun", ["tyrant", 1]);
+  game.command({ type: "drill", x: 4, y: 0 });
+  const crust = boss.crust!;
+  delete boss.crust;
+  run(game, ALIENS.tyrant.phases![0].crust!.every + 0.2);
+  expect(boss.crust).toBeGreaterThan(crust / 2);
+  boss.hp = boss.maxHp * 0.5;
+  boss.distance = 5.5;
+  expect(isBelow(boss)).toBe(true);
+  boss.hp = boss.maxHp * 0.2;
+  expect(isBelow(boss)).toBe(false);
+  boss.distance = 3;
+  const { hp } = game.state.drills[0];
+  run(game, ALIENS.tyrant.phases![2].heat!.every);
+  expect(game.state.drills[0]?.hp ?? 0).toBeLessThan(hp);
+  expect(game.drain().some((e) => e.type === "heat")).toBe(true);
+});
+
+test("Carapace armors everyone, Overbrood sends more but weaker aliens and no second boss", () => {
+  const { game, aliens: [a] } = rules({ swarm: { carapace: 2 } }, undefined, ["gnawer", 4]);
+  expect(hurt(game, a, 20)).toBeLessThan(20);
+  const waves = [[{ alien: "gnawer" as const, count: 10, interval: 1, delay: 0 }, { alien: "matriarch" as const, count: 1, interval: 1, delay: 0 }]];
+  const [crowd, boss] = waveOf({ waves, swarm: { overbrood: 2 } }, 0);
+  expect(crowd.count).toBeGreaterThan(10);
+  expect(boss.count).toBe(1);
+  expect(rules({ swarm: { overbrood: 1 } }, undefined, ["gnawer", 4]).aliens[0].hp).toBeLessThan(ALIENS.gnawer.hp);
+});
+
+test("the top level follows the mission, and every level is better than the last", () => {
+  for (const maxLevel of [undefined, 4]) {
+    const { game, tower } = rules({ maxLevel }, "railgun");
+    let ups = 1;
+    while (game.command({ type: "upgrade", id: tower.id }).ok) ups++;
+    expect(ups).toBe(maxLevel ?? 3);
+  }
+  for (const kind of TOWER_KINDS) {
+    const { levels } = TOWERS[kind];
+    expect(levels).toHaveLength(4);
+    for (let i = 1; i < 4; i++) {
+      expect(levels[i].range).toBeGreaterThan(levels[i - 1].range);
+      expect(levels[i].damage / levels[i].interval).toBeGreaterThanOrEqual(levels[i - 1].damage / levels[i - 1].interval);
+    }
+  }
+});
+
+test("strong relics change the rules they name", () => {
+  // Overcharger: more shots in the same time.
+  const shots = (over: Partial<Mission>) => {
+    const { game } = rules({ toughness: 500, ...over }, "railgun", ["bulwark", 5]);
+    run(game, 9);
+    return game.drain().filter((e) => e.type === "rail").length;
+  };
+  expect(shots(relic("overcharger"))).toBeGreaterThan(shots({}));
+  // High Ground doubles both kinds of special cell.
+  const special = parseMap("v", "V", "v^.\nN=C\n...");
+  const at = (x: number, r?: RelicKind) => towerStats({ map: special, mods: r && modsOf([r]) }, { kind: "railgun", level: 1, x, y: 0 });
+  expect(at(2).interval - at(0, "ground").interval).toBeCloseTo(2 * (at(2).interval - at(0).interval));
+  expect(at(1, "ground").range - at(2).range).toBeCloseTo(2 * (at(1).range - at(2).range));
+  // Chain Reaction hurts neighbours, and a neighbour that dies of it sets off nothing more.
+  const burst = rules(relic("chain"), undefined, ["bulwark", 5], ["mite", 5.4], ["bulwark", 6.4]);
+  hurt(burst.game, burst.aliens[0], 1e4);
+  expect(burst.aliens[1].hp).toBeLessThanOrEqual(0);
+  expect(burst.aliens[2].hp).toBe(burst.aliens[2].maxHp);
+  // Kindred Flesh, Deep Freeze.
+  const swarm = { plating: 3 };
+  const through = (over: Partial<Mission>) => {
+    const { game, aliens: [a], tower } = rules({ swarm, hybrids: { railgun: "spore" }, ...over }, "railgun", ["gnawer", 9]);
+    return hurt(game, a, 20, { source: tower.id });
+  };
+  expect(through(relic("kindred"))).toBeCloseTo(20);
+  expect(through({})).toBeLessThan(20);
+  const cold = rules(relic("freeze"), undefined, ["gnawer", 4]);
+  cold.aliens[0].slow = { factor: 0.5, left: 9 };
+  expect(hurt(cold.game, cold.aliens[0])).toBeGreaterThan(10);
+  // Veteran Crews.
+  const [plain, veteran] = [rules({}, "railgun"), rules(relic("veterans"), "railgun")];
+  expect(veteran.tower.level).toBe(plain.tower.level + 1);
+  expect(veteran.tower.spent).toBe(plain.tower.spent);
+});
+
+test("Deep Bore keeps empty ore deposits going", () => {
+  const ore = parseMap("o", "O", "....o....\nN=======C\n.........");
+  const mined = (over: Partial<Mission>) => {
+    const { game } = rules({ map: ore, ...over }, undefined);
+    game.command({ type: "drill", x: 4, y: 0 });
+    game.state.deposits[0].left = 0;
+    run(game, 20);
+    return game.state.mined;
+  };
+  expect(mined({})).toBe(0);
+  expect(mined(relic("bore"))).toBeGreaterThan(0);
+});
+
+test("Last Light saves the core once, but not from a boss", () => {
+  const { game, aliens: [first, second, late] } = rules({ core: 1, ...relic("light") }, undefined, ["skitter", 13.9], ["skitter", 13.8], ["skitter", 2]);
+  run(game, 0.2);
+  expect(first.hp).toBe(0);
+  expect(game.state).toMatchObject({ core: 1, status: "wave" });
+  expect(second.stun?.left).toBeGreaterThan(0);
+  expect(late.stun?.left).toBeGreaterThan(0);
+  run(game, 9);
+  expect(game.state.status).toBe("lost");
+  const boss = rules({ core: 5, ...relic("light") }, undefined, ["matriarch", 13.95]);
+  run(boss.game, 1);
+  expect(boss.game.state.status).toBe("lost");
 });

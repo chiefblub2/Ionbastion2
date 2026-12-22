@@ -1,4 +1,4 @@
-# Design: vertical slice
+# Design
 
 **You breed your enemy, then harvest it.**
 
@@ -18,21 +18,40 @@
 - **Mutation:** the next mutation is shown before the route choice. Resistances are capped, and every mutation has a weakness.
 - **Run:** core damage carries over between missions; a loss ends the run.
 
-## Content of the slice
+## Two acts
+
+1. **The Colony:** overgrown colony, four missions, the Hive Matriarch.
+2. **Ember Rifts:** burning ground with heat vents (a tower on one fires faster), four missions, the Pyre Tyrant.
+
+Between them the core gets back part of what it lost, the player takes one of three strong relics, and towers and drills open level four. Strong relics change a rule instead of a value.
+
+New in the rifts:
+
+| | |
+| --- | --- |
+| Cinderling | runner; its death silences towers nearby |
+| Slagback | tank; its crust swallows a number of hits, so fast towers break it |
+| Emberwing | flyer that cold does not slow |
+| Ashweaver | shields the others around it until it dies |
+| Pyre Tyrant | crust that grows again, then dives into the lava, then heat waves against towers and drills |
+| Carapace | mutation: armor for every alien |
+| Overbrood | mutation: more, but weaker aliens |
+
+## Content
 
 | Area | Scope |
 | --- | --- |
-| Act | 4 missions (two normal, one normal or elite, a boss) with two camps in between |
-| Towers | Railgun, Mortar, Arc Coil, Acid Sprayer, Flak, Cryo Field; three levels each |
-| Mining | one drill with three levels; ore and Xenite deposits |
-| Aliens | runner, swarm, tank, flyer, splitter, healer, burrower, gnawer |
-| Boss | Hive Matriarch: three phases, lays brood, carries the run's mutations |
-| Mutations | 6: one per damage type, plus speed and regeneration |
+| Each act | 4 missions (two normal, one normal or elite, a boss) with two camps in between |
+| Towers | Railgun, Mortar, Arc Coil, Acid Sprayer, Flak, Cryo Field; three levels each, a fourth in the second act |
+| Mining | one drill with as many levels; ore and Xenite deposits |
+| Aliens | runner, swarm, tank, flyer, splitter, healer, burrower, gnawer; four more in the second act |
+| Bosses | Hive Matriarch and Pyre Tyrant: three phases each, lay brood, carry the run's mutations |
+| Mutations | 6: one per damage type, plus speed and regeneration; two more in the second act |
 | Genomes | Chitin, Spore, Synapse: 6 × 3 = 18 hybrids |
-| Relics | 12 |
-| Terrain | one biome (overgrown colony), four maps |
+| Relics | 12, and 9 strong ones |
+| Terrain | two biomes, four maps each |
 
-Not in the slice: acts II and III, multiplayer, editor, campaign, permanent progression, music.
+Not included: act III, multiplayer, editor, campaign, permanent progression, music.
 
 ## Progress
 
@@ -43,6 +62,8 @@ Not in the slice: acts II and III, multiplayer, editor, campaign, permanent prog
 - [x] 5 Xeno systems: mutations with forecast, genomes, Splice Lab, 18 hybrids with their own looks
 - [x] 6 Run: act map, relics, camps, save and resume inside a wave, result
 - [ ] 7 Polish: sound effects, hints in the first mission and bot balance are done; open is play feedback
+- [x] 8 Phones: touch, sideways missions, upright menus
+- [x] 9 Second act
 
 Measured on the author's computer: 120 FPS on every quality level. The laptop ran hot at that rate, so the game draws at most 60 frames per second, and 30 while it rests (menu, pause, quiet build phase, window in the background).
 
@@ -54,5 +75,7 @@ Measured on the author's computer: 120 FPS on every quality level. The laptop ra
 - A camp gives repairs or splices, not both.
 - Each stop adds its own wild mutation, so the route decides part of what the swarm becomes and which genomes it leaves.
 - Hybrids ignore part of the swarm's resistances.
+- The second act draws its randomness from streams of its own, so runs and open missions from before it go on unchanged.
+- Balance of the second act: of the bot runs that reach it, a mixed defense wins about half and a single damage type almost never.
 - One renderer serves the whole session. A new one per mission or quality change stayed in memory, held by the shared materials.
 - Sounds are computed from layers in the code, like the models. The first version, one tone plus noise per effect, sounded cheap.

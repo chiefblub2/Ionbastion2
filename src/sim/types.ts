@@ -3,7 +3,8 @@ export type Layer = "ground" | "air";
 export type Priority = "first" | "last" | "strong" | "close";
 export type OreKind = "ore" | "xenite";
 export type TowerKind = "railgun" | "mortar" | "arc" | "acid" | "flak" | "cryo";
-export type AlienKind = "skitter" | "mite" | "gnawer" | "bulwark" | "drifter" | "broodsac" | "mender" | "burrower" | "matriarch";
+export type AlienKind = "skitter" | "mite" | "gnawer" | "bulwark" | "drifter" | "broodsac" | "mender" | "burrower" | "matriarch"
+  | "cinderling" | "slagback" | "emberwing" | "ashweaver" | "tyrant";
 
 export interface Point {
   x: number;
@@ -83,6 +84,14 @@ export interface AlienDef {
   heal?: { share: number; radius: number; interval: number };
   /** Of every `period` cells it walks the last `below` underground, out of reach. */
   burrow?: { period: number; below: number };
+  /** Silences towers within `radius` for `time` seconds when it dies. */
+  flare?: { radius: number; time: number };
+  /** Hits a crust swallows whole before any of them hurts. Damage over time does not get through it either. */
+  crust?: number;
+  /** Cold does not slow it. */
+  warm?: boolean;
+  /** While it lives, others within `radius` take this share less damage. */
+  shield?: { radius: number; share: number };
   /** Boss phases, from full health down; the last one whose `below` share is reached counts. */
   phases?: BossPhase[];
 }
@@ -94,6 +103,12 @@ export interface BossPhase {
   brood: { alien: AlienKind; count: number; every: number };
   /** Silences towers within `radius` for `time` seconds. */
   screech?: { radius: number; time: number; every: number };
+  /** A crust that forms again `every` seconds. */
+  crust?: { hits: number; every: number };
+  /** Dives like a burrower while the phase lasts. */
+  burrow?: { period: number; below: number };
+  /** A heat wave silences towers for `time` seconds and burns drills. */
+  heat?: { radius: number; time: number; every: number; burn: number };
 }
 
 export interface SpawnGroup {
@@ -121,9 +136,11 @@ export interface Mission {
   mods?: Mods;
   /** Factor on all alien health. */
   toughness?: number;
+  /** Highest level of towers and drills; `LEVELS` when absent. */
+  maxLevel?: number;
 }
 
-export type MutationKind = "plating" | "heatscale" | "insulation" | "mucus" | "frenzy" | "regrowth";
+export type MutationKind = "plating" | "heatscale" | "insulation" | "mucus" | "frenzy" | "regrowth" | "carapace" | "overbrood";
 /** Mutation levels the whole swarm carries. */
 export type Swarm = Partial<Record<MutationKind, number>>;
 export type Genome = "chitin" | "spore" | "synapse";
@@ -136,7 +153,8 @@ export type Graft = { name: string } & (
 );
 
 export type RelicKind =
-  | "tungsten" | "thermite" | "capacitor" | "catalyst" | "optics" | "prefab" | "bits" | "hull" | "supply" | "stockpile" | "salvage" | "bulkhead";
+  | "tungsten" | "thermite" | "capacitor" | "catalyst" | "optics" | "prefab" | "bits" | "hull" | "supply" | "stockpile" | "salvage" | "bulkhead"
+  | "overcharger" | "crew" | "ground" | "chain" | "bore" | "kindred" | "light" | "freeze" | "veterans";
 
 /** The sum of a run's relics. */
 export interface Mods {
@@ -150,6 +168,23 @@ export interface Mods {
   ore: number;
   /** Share of the price a sale returns. */
   sell: number;
+  /* Rules of the strong relics, absent without them. */
+  /** Every n-th shot fires twice. */
+  twice?: number;
+  /** Factor on what raised cells and vents give. */
+  ground?: number;
+  /** Killed aliens burst: share of their full health, radius. */
+  burst?: { share: number; radius: number };
+  /** Share of its rate at which a drill keeps digging in an empty ore deposit. */
+  seep?: number;
+  /** Hybrids ignore every resistance. */
+  kindred?: boolean;
+  /** Once a mission the core survives the last hit and every alien freezes for so many seconds. */
+  light?: number;
+  /** Extra damage to slowed aliens. */
+  freeze?: number;
+  /** Level a new tower starts at. */
+  start?: number;
 }
 
 export interface Tower {
@@ -168,7 +203,7 @@ export interface Tower {
   kills: number;
   /** Seconds it stays silenced; absent when it is not. */
   stunned?: number;
-  /** Synapse hybrids only: shots fired, and whether the last one paralyses. */
+  /** Synapse hybrids and the Overcharger: shots fired, and whether the last one paralyses. */
   shots?: number;
   charged?: boolean;
 }
@@ -203,8 +238,12 @@ export interface Alien {
   pace: number;
   /** Seconds until it acts again: bites, heals or lays brood. */
   act: number;
-  /** Seconds until a boss screeches. */
+  /** Seconds until a boss screeches, sends a heat wave or grows its crust again. */
   screech?: number;
+  heat?: number;
+  regrow?: number;
+  /** Hits its crust still swallows. */
+  crust?: number;
   slow?: { factor: number; left: number };
   acid?: { dps: number; left: number; source: number };
   /** Marks of hybrid towers. `stun` first holds for `left`, then protects for `rest`. */
@@ -253,6 +292,8 @@ export interface State {
   shells: Shell[];
   spawns: Spawn[];
   nextId: number;
+  /** Set once Last Light has saved the core. */
+  spared?: true;
 }
 
 /** What happened, for sound and effects. Drained by the view, never read by the simulation, not part of the hash. */
@@ -269,6 +310,11 @@ export type GameEvent =
   | { type: "brood"; at: Point; alien: number }
   | { type: "phase"; alien: number; phase: number }
   | { type: "screech"; alien: number; at: Point; radius: number }
+  | { type: "heat"; alien: number; at: Point; radius: number }
+  | { type: "crust"; alien: number; at: Point; left: number }
+  | { type: "flare"; at: Point; radius: number }
+  | { type: "pop"; at: Point; radius: number }
+  | { type: "spared"; at: Point }
   | { type: "hit"; alien: number; at: Point; amount: number; damage: DamageType }
   | { type: "death"; alien: number; kind: AlienKind; at: Point; damage: DamageType; bounty: number }
   | { type: "leak"; at: Point; amount: number }

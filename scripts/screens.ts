@@ -1,5 +1,6 @@
 import { launch } from "./browser";
 import { type Outcome, type Run, choose, finishMission, leaveCamp, newRun, splice, takeRelic } from "../src/run/run";
+import { onPaper, secondAct } from "../src/run/sample";
 
 /** Pictures of every screen of a run into `shots/` (`npm run dev` running), and a check that nothing overflows sideways. `-- map camp` picks some. */
 const won = (dealt: Partial<Outcome["dealt"]>): Outcome => ({ status: "won", core: 14, xenite: 26, kills: 118, mined: 640, dealt: { kinetic: 0, thermal: 0, shock: 0, acid: 0, ...dealt } });
@@ -16,6 +17,14 @@ run = { ...choose(run, 1), hybrids: { railgun: "chitin", mortar: "spore", arc: "
 states.hybrids = run;
 states.mutants = { ...run, swarm: { plating: 2, frenzy: 1, regrowth: 1, mucus: 1 } };
 states["mutants-heat"] = { ...run, swarm: { heatscale: 2, insulation: 2 } };
+states.act = secondAct(5);
+const rifts = takeRelic(states.act, states.act.offers[0]);
+states["map-rifts"] = rifts;
+states.boss = onPaper(rifts, (r) => r.column === 5 && r.phase === "map");
+states["camp-crew"] = { ...onPaper(rifts, (r) => r.phase === "camp"), relics: ["crew", "optics"], core: 9, xenite: 60, genomes: { chitin: 3, spore: 2, synapse: 2 } };
+states.won = onPaper(rifts, (r) => r.phase === "won");
+states.rifts = states["rift-boss"] = { ...states.boss, column: 5, lane: 0, phase: "mission", swarm: { carapace: 2, overbrood: 1 } };
+states["level-4"] = { ...states.rifts, hybrids: {} };
 states.result = finishMission(run, { ...won({}), status: "lost", core: 0 });
 
 const INJECT: Record<string, string> = {
@@ -23,6 +32,10 @@ const INJECT: Record<string, string> = {
   mutants: `game.state.aliens = ["skitter", "mite", "gnawer", "broodsac", "mender", "bulwark", "burrower", "drifter"].map((kind, i) => ({ id: 900 + i, kind, hp: 9e5, maxHp: 9e5, distance: 15.4 + i * 1.12 + (kind === "burrower" ? 1.5 : 0), pace: 1, act: 1 })); const p = game.mission.map.path[19]; view.camera.look(p.x - 9.5, p.y - 6, 0.4, 0);`,
 };
 INJECT["mutants-heat"] = INJECT.mutants;
+const line = (kinds: string, gap: number, look: string) => `game.state.aliens = ${kinds}.map((kind, i) => ({ id: 900 + i, kind, hp: 9e5, maxHp: 9e5, distance: 6.4 - i * ${gap}, pace: 1, act: 1, ...(kind === "slagback" ? { crust: 9 } : {}) })); const p = game.mission.map.path[4]; view.camera.look(p.x - 9.5, p.y - 6, ${look});`;
+INJECT.rifts = line('["cinderling", "slagback", "emberwing", "ashweaver"]', 1.15, "0.3, 0");
+INJECT["rift-boss"] = line('["tyrant"]', 1, "0.34, 0.2");
+INJECT["level-4"] = `["railgun", "mortar", "arc", "acid", "flak", "cryo"].forEach((kind, i) => { for (const level of [3, 4]) game.state.towers.push({ id: 100 + i * 9 + level, kind, x: 6 + i * 1.4, y: 3 + level * 1.1, level, cooldown: 0, spent: 0, priority: "first", damageDealt: 0, kills: 0 }); }); view.camera.look(0, 1, 0.36, 0.1);`;
 
 const only = process.argv.slice(2).filter((a) => a !== "--");
 const browser = await launch();

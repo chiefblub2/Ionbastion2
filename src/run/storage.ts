@@ -1,4 +1,5 @@
 import { HYBRIDS } from "../content/genomes";
+import { ACTS } from "../content/missions";
 import { MUTATIONS } from "../content/mutations";
 import { RELICS } from "../content/relics";
 import { TOWERS } from "../content/towers";
@@ -8,7 +9,7 @@ import { type Run, actOf, newRun } from "./run";
 const RUN_KEY = "xeno:run";
 const JOURNAL_KEY = "xeno:journal";
 
-/** Reads a stored run; anything unknown or damaged reads as no run. */
+/** Reads a stored run; anything unknown or damaged reads as no run. Runs from before the second act stand in the first. */
 export function parseRun(text: string | null): Run | undefined {
   try {
     const stored = JSON.parse(text ?? "");
@@ -16,9 +17,10 @@ export function parseRun(text: string | null): Run | undefined {
     const known =
       stored.v === 1 &&
       Number.isInteger(run.seed) &&
-      ["map", "mission", "reward", "camp", "won", "lost"].includes(run.phase) &&
-      !!actOf(run.seed)[run.column] &&
-      (run.lane === undefined || !!actOf(run.seed)[run.column][run.lane]) &&
+      ["map", "mission", "reward", "camp", "act", "won", "lost"].includes(run.phase) &&
+      !!ACTS[run.act - 1] &&
+      !!actOf(run.seed, run.act)[run.column] &&
+      (run.lane === undefined || !!actOf(run.seed, run.act)[run.column][run.lane]) &&
       (run.lane !== undefined || run.phase === "map") &&
       [run.core, run.maxCore, run.xenite, ...Object.values(run.genomes)].every(Number.isFinite) &&
       [...run.relics, ...run.offers].every((r) => r in RELICS) &&

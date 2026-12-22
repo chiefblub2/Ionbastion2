@@ -45,12 +45,14 @@
   .screen h1 { font-size: 24px; } .screen h3 { font-size: 13px; margin-bottom: 2px; }
   .page { padding: 6px 0 0; gap: 8px; } .lead { margin-top: -6px; font-size: 14px; }
   .screen.title { padding-left: calc(28px + var(--sl)); } .screen.title h1 { font-size: 34vh; } .name { gap: 8px; } .name > p:first-child { font-size: 18px; } .name .pitch { font-size: 16px; margin: 8px 0; }
-  .strip { flex: none; padding: 0 4px 0 12px; font-size: 14px; gap: 2px 16px; min-height: 44px; } .strip b { font-size: 16px; } .strip button { min-height: 44px; } .hybrids img { width: 34px; height: 34px; }
+  .strip { flex: none; position: relative; padding: 0 74px 0 12px; font-size: 14px; gap: 2px 16px; min-height: 44px; } .strip b { font-size: 16px; } .strip button { position: absolute; right: 4px; top: 0; min-height: 44px; } .hybrids img { width: 34px; height: 34px; }
   .track { font-size: 12px; } .track li { padding-top: 18px; } .track li:not(.here) small, .track .ahead span + small + span { display: none; } .track .here { flex: 2; display: flex; flex-wrap: wrap; justify-content: center; column-gap: 5px; } .track li::after { top: 0; }
   .stops { gap: 10px; flex-direction: row; align-items: stretch; } .stop { padding: 10px 14px; gap: 8px; } .stop h2 { font-size: 19px; } .stop header p { font-size: 13px; margin: 0; } .sketch { width: 100px; }
   .stop-body { gap: 6px; font-size: 13px; } .swarm { gap: 2px; } .swarm span { font-size: 12px; } .stop .go { align-self: stretch; }
   .pair { grid-template-columns: 1fr 1fr; gap: 10px; width: 100%; } .note { padding: 8px 12px; font-size: 14px; } .screen .ask { margin: 2px 0 -4px; font-size: 15px; }
   .choices { grid-template-columns: repeat(3, 1fr); gap: 10px; width: 100%; } .relic { min-height: 64px; padding: 8px 12px; gap: 2px; } .relic b { font-size: 16px; } .relic span { font-size: 13px; }
+  /* What the next act brings comes after the choice, which must stay in sight. */
+  .next-act { order: 1; width: 100%; }
   .camp { grid-template-columns: 170px 1fr; gap: 10px; } .lab { padding: 8px 12px; gap: 6px; font-size: 13px; } .seg3 button { min-height: 44px; padding: 0 12px; }
   .splices { grid-template-columns: repeat(3, 1fr); gap: 8px; } .splice { grid-template-columns: 44px 1fr; padding: 6px 8px; } .splice img { width: 44px; height: 44px; grid-row: 1 / 3; } .splice span { grid-column: 1 / -1; font-size: 12px; } .splice .act { margin-top: 4px; }
   .log th, .log td { padding: 4px 14px; }

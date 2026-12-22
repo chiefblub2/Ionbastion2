@@ -44,7 +44,7 @@ export class Bars {
           void main(){ vUv2 = uv; vInfo = info; vec4 v = viewMatrix * vec4(at.xyz, 1.); v.xy += position.xy * vec2(at.w, .06); gl_Position = projectionMatrix * v; }`,
         fragmentShader: /* glsl */ `varying vec2 vUv2; varying vec2 vInfo;
           void main(){ vec2 e = min(vUv2, 1. - vUv2) * vec2(12., 1.); bool rim = e.x < .22 || e.y < .2;
-            vec3 full = vInfo.y > .5 ? vec3(.08,.42,.6) : mix(vec3(.75,.02,.05), vec3(.62,.08,.3), vInfo.x);
+            vec3 full = vInfo.y > 1.5 ? vec3(.62,.5,.4) : vInfo.y > .5 ? vec3(.08,.42,.6) : mix(vec3(.75,.02,.05), vec3(.62,.08,.3), vInfo.x);
             vec3 c = rim ? vec3(.01) : vUv2.x < vInfo.x ? full : vec3(.05,.03,.05); gl_FragColor = vec4(c, rim ? .8 : .95); }`,
       }),
     );
@@ -56,10 +56,10 @@ export class Bars {
     this.count = 0;
   }
 
-  put(x: number, y: number, z: number, width: number, share: number, own = false) {
+  put(x: number, y: number, z: number, width: number, share: number, look: "alien" | "drill" | "crust" = "alien") {
     if (this.count >= BARS) return;
     this.at.setXYZW(this.count, x, y, z, width);
-    this.info.setXY(this.count++, share, own ? 1 : 0);
+    this.info.setXY(this.count++, share, look === "alien" ? 0 : look === "drill" ? 1 : 2);
   }
 
   end() {

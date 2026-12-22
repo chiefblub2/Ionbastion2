@@ -243,6 +243,40 @@ export const RECIPES = {
       return shape(fm(0.4, (t) => 330 + 120 * Math.sin(t * beat * 6.3), 0.5, glide(5, 1, 0.1)), hit(0.08, 0.012));
     },
   },
+  // The Ember Rifts: burning, cracking, stone instead of flesh.
+  "death-ember": {
+    versions: 4, level: -12, bus: "body", gap: 0.05, top: 5500,
+    make: (r) => mix(0.8, [crunch(r, 420, 2100, 0.03), 0.9], [air(r, 1900, 160, 0.11), 0.9], [thump(140, 48, 0.07), 0.8], [grains(0.6, (t) => 160 * Math.exp(-t / 0.18), 500, 2600, 0.006, r), 0.45, 0.04]),
+  },
+  "death-slag": {
+    versions: 3, level: -5, bus: "body", gap: 0.08, top: 5000,
+    make: (r) => mix(1.7, [thump(100, 34, 0.2, 3), 1.1], [crunch(r, 190, 1300, 0.14), 1], ...[0.09, 0.2, 0.34].map((at): [Wave, number, number] => [ring(0.4, 170 + r() * 90, BODY.stone, 0.06, r), 0.6, at + r() * 0.04]), [dying(1.5)(r), 0.6], [grains(1.2, (t) => 70 * Math.exp(-t / 0.4), 160, 1100, 0.016, r), 0.6, 0.1]),
+  },
+  crust: {
+    versions: 4, level: -16, bus: "body", gap: 0.09, top: 5000,
+    make: (r) => mix(0.35, [ring(0.3, 240 * (0.88 + r() * 0.24), BODY.stone, 0.035, r), 1], [crunch(r, 500, 1900, 0.012), 0.6], [thump(120, 60, 0.03), 0.5]),
+  },
+  "crust-break": {
+    versions: 3, level: -7, bus: "body", gap: 0.1, top: 5500,
+    make: (r) => mix(1.1, [crack(r, 0.012, 500), 1], [crunch(r, 260, 1800, 0.09), 1], [thump(115, 38, 0.13, 3), 1], [air(r, 1300, 120, 0.16), 0.7, 0.03], [grains(0.8, (t) => 90 * Math.exp(-t / 0.22), 240, 1500, 0.012, r), 0.5, 0.08]),
+  },
+  flare: {
+    versions: 3, level: -10, bus: "body", gap: 0.12, top: 5000,
+    make: (r) => mix(0.9, [drive(air(r, 1500, 150, 0.14), 2), 0.9], [thump(110, 42, 0.1), 0.8], [shape(filter(saw(0.7, glide(210, 44, 0.2)), "low", glide(1300, 160, 0.16)), swell(0.02, 0.24, 0.1)), 0.6, 0.03]),
+  },
+  pop: {
+    versions: 4, level: -14, bus: "body", gap: 0.08, top: 4500,
+    make: (r) => mix(0.5, [thump(150, 50, 0.07, 3), 1], [drive(air(r, 1500, 150, 0.06), 2.5), 0.8], [crack(r, 0.006, 600), 0.5]),
+  },
+  heat: {
+    versions: 2, level: -2, bus: "big", gap: 0.5, top: 5500,
+    make: (r) =>
+      mix(2.4, [shape(filter(noise(2.2, r), "low", (t) => 180 + 1500 * Math.min(1, t / 0.35) * Math.exp(-Math.max(0, t - 0.35) / 0.35), 1.2), swell(0.3, 0.8, 0.35)), 1.3], [explosion(r, 1.2), 0.8, 0.3], [shape(growl(1.8, glide(95, 42, 0.7), [240, 610, 1300], 24, r), swell(0.1, 1, 0.3)), 0.8], [grains(1.6, (t) => 110 * Math.exp(-t / 0.5), 400, 2200, 0.008, r), 0.35, 0.4]),
+  },
+  spared: {
+    versions: 1, level: -1, bus: "big", gap: 1, top: 6000,
+    make: (r) => mix(3.4, [thump(80, 30, 0.4, 3), 1.1], [explosion(r, 1.1), 0.6], [horn(r, 73.4, 3.2, 1.3), 0.6, 0.06], [horn(r, 110, 3.1, 1.2), 0.5, 0.06], [ring(3, 293.7, BODY.crystal, 0.8, r), 0.3, 0.05]),
+  },
 } satisfies Record<string, Recipe>;
 
 export type SoundId = keyof typeof RECIPES;

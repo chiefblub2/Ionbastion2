@@ -44,6 +44,12 @@ const MARKS: Record<MutationKind, (p: Parts, at: [number, number, number], s: nu
   insulation: (p, [x, y, z], s, i) => p.add(ball(0.2 + (i % 2) * 0.05, 8), { color: 0xe6d089, rough: 0.95 }, { at: [x, y, z], scale: [s, s * 0.6, s] }),
   mucus: (p, [x, y, z], s, i) => p.add(ball(0.15 + (i % 3) * 0.04, 8), { color: 0x7ee06a, rough: 0.04, glow: 0.3 }, { at: [x, y - 0.03 * s, z * 1.15], scale: [s * 1.1, s * 0.8, s] }),
   frenzy: (p, [x, y, z], s) => p.add(limb([[0, -0.05, 0], [-0.2, 0.28, 0], [-0.62, 0.42, 0]], 0.06, 0.006, 5, 6), { color: 0xff2a3c, rough: 0.35, glow: 1.1 }, { at: [x, y, z], scale: s, rot: [z * 1.3 / s, 0, 0] }),
+  carapace: (p, [x, y, z], s) => {
+    for (const [k, size] of [[0, 1], [1, 0.72], [2, 0.46]]) p.add(ball(0.19 * size, 9), { color: k % 2 ? 0x6d5a4a : 0xb59a78, metal: 0.1, rough: 0.6 }, { at: [x - k * 0.07 * s, y + k * 0.05 * s, z], scale: [s * 0.9, s * 0.4, s] });
+  },
+  overbrood: (p, [x, y, z], s, i) => {
+    for (let k = 0; k < 4; k++) p.add(ball(0.075 + ((i + k) % 3) * 0.02, 7), { color: 0xffb14a, rough: 0.25, glow: 0.7 }, { at: [x + Math.cos(k * 1.7) * 0.1 * s, y + 0.03 * s, z + Math.sin(k * 1.7) * 0.1 * s], scale: s });
+  },
   regrowth: (p, [x, y, z], s) => {
     p.add(limb([[0, -0.05, 0], [0.05, 0.16, 0], [-0.04, 0.32, 0]], 0.045, 0.02, 5, 5), FLESH, { at: [x, y, z], scale: s });
     p.add(ball(0.09, 7), { color: 0xffc2e4, rough: 0.3, glow: 0.9 }, { at: [x - 0.04 * s, y + 0.34 * s, z], scale: s });

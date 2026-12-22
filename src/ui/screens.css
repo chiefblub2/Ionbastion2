@@ -40,7 +40,7 @@
 .aliens { display: flex; flex-wrap: wrap; gap: 2px 14px; }
 .sketch { flex: none; width: 168px; } .sketch polyline { fill: none; stroke: #a43a86; stroke-width: 0.8; stroke-linejoin: round; stroke-linecap: round; }
 .sketch .ore { fill: var(--ore); } .sketch .xenite { fill: var(--xenite); } .sketch .nest { fill: #ff4fb0; } .sketch .core { fill: var(--ion); } .sketch.ember polyline { stroke: #8f2f33; } .sketch.ember .nest { fill: #ff4a30; }
-.swarm { list-style: none; margin: 0; padding: 0; display: grid; gap: 7px; } .swarm li { display: grid; } .swarm b { font-weight: 600; } .swarm span { color: var(--dim); font-size: 14px; }
+.swarm { list-style: none; margin: 0; padding: 0; display: grid; gap: 7px 18px; } .stop .swarm { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); } .swarm li { display: grid; align-content: start; } .swarm b { font-weight: 600; } .swarm span { color: var(--dim); font-size: 14px; }
 .swarm .up b { color: #ff9fd0; } .swarm em { font-style: normal; font-size: 12px; color: var(--warm); margin-left: 4px; }
 
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; width: min(900px, 100%); }
@@ -65,5 +65,9 @@
 .guide { position: absolute; left: 50%; bottom: 166px; translate: -50% 0; max-width: 480px; padding: 11px 18px; border-color: var(--ion); text-align: center; font-size: 16px; } .guide[hidden] { display: none; }
 .guide:not([hidden]) ~ .toast { bottom: 236px; }
 .graft { color: var(--g) !important; margin-bottom: 10px; }
+.act-name { font-size: 26px; } .act-name small { font-size: 14px; font-weight: 600; letter-spacing: 0.08em; color: var(--warm); margin-right: 8px; }
+.next-act { border-color: #ff7a3a; } .next-act b { color: #ffb27a; }
+.strong .relic { border-color: #ffb45a; } .strong .relic b { color: #ffc77a; }
+.log .act-row th { color: var(--warm); padding-top: 10px; }
 @media (max-width: 900px) { .stops { flex-direction: column; align-items: center; } .camp, .splices, .choices, .pair { grid-template-columns: 1fr; } .track { font-size: 12px; } }
 @media (max-height: 800px) { .page { padding: 12px 0; gap: 14px; } .screen { padding-bottom: 14px; } .screen h1 { font-size: 32px; } .lead { margin-top: -8px; } .screen.title h1 { font-size: clamp(90px, 15vw, 150px); } .lab { padding: 12px 18px; gap: 9px; } .splice { grid-template-columns: 64px 1fr; padding: 8px 12px; } .splice img { width: 64px; height: 64px; } }

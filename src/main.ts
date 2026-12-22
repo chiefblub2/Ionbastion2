@@ -7,7 +7,7 @@ import "./ui/phone.css";
 import { bindBoard } from "./input";
 import { snap } from "./touch";
 import { Sound } from "./audio/sound";
-import { MISSIONS, RIFT_MISSIONS } from "./content/missions";
+import { ACTS } from "./content/missions";
 import { TOWER_KINDS } from "./content/towers";
 import { modelIcons } from "./render/icons";
 import { IDLE_RATE, PLAY_RATE, Pace } from "./render/pace";
@@ -19,6 +19,7 @@ import { loadJournal, loadRun, saveJournal, saveRun } from "./run/storage";
 import { Game, STEP } from "./sim/game";
 import type { Command, Drill, Point, Tower } from "./sim/types";
 import { UPRIGHT, explainOnTap, touching } from "./ui/device";
+import { secondAct } from "./run/sample";
 import { Hud, TOOLS, type Tool } from "./ui/hud";
 import { Screens } from "./ui/screens";
 
@@ -29,14 +30,14 @@ app.append(board);
 
 const query = new URLSearchParams(location.search);
 /** `?mission=<id>` opens one mission outside any run, for scripts and testing. */
-const single = [...MISSIONS, ...RIFT_MISSIONS].find((m) => m.id === query.get("mission"));
+const single = ACTS.flatMap((a) => a.missions).find((m) => m.id === query.get("mission"));
 const sound = new Sound();
 let run = loadRun();
 let journal: Journal | undefined;
 let level: QualityLevel = loadQuality();
 let game: Game;
 let view: BoardView;
-let hud: Hud;
+let hud!: Hud;
 let tool: Tool | undefined;
 let selected: number | undefined;
 let hover: Point | undefined;
@@ -169,7 +170,7 @@ function show() {
       saveQuality(level);
       show();
     },
-  }, (t) => modelIcons(TOOLS.map((k) => [k, k === "drill" ? undefined : game.mission.hybrids?.[k]]))(t, t === "drill" ? undefined : game.mission.hybrids?.[t]), run?.column === 0 && !!journal);
+  }, (t) => modelIcons(TOOLS.map((k) => [k, k === "drill" ? undefined : game.mission.hybrids?.[k]]))(t, t === "drill" ? undefined : game.mission.hybrids?.[t]), run?.act === 1 && run.column === 0 && !!journal);
   hud.hide(hidden);
   fit();
   Object.assign(window, { __xeno: { game, view, command, pick, enter, load, go } });
@@ -304,7 +305,7 @@ function frame(now: number) {
 }
 
 explainOnTap(app);
-load(new Game(single ?? MISSIONS[0]));
+load(new Game(single ?? ACTS[(run?.act ?? 1) - 1].missions[0]));
 new ResizeObserver(fit).observe(board);
 // Safari zooms the page with two fingers unless every such gesture is refused.
 for (const type of ["gesturestart", "gesturechange"]) addEventListener(type, (e) => e.preventDefault(), { passive: false });
@@ -313,5 +314,10 @@ board.querySelector("canvas")!.addEventListener("webglcontextrestored", () => {
   keep();
   location.reload();
 });
-if (!single) title();
+if (query.get("act") === "2") {
+  // Testing: a run as the second act usually finds it. Kept out of the way of the player's own run until a choice is made.
+  run = secondAct(Number(query.get("seed") ?? 1));
+  screens.show("run", run);
+  hud.hide(true);
+} else if (!single) title();
 requestAnimationFrame(frame);

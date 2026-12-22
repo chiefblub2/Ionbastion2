@@ -9,7 +9,7 @@ type Hook = { __xeno: { game: Game; view: BoardView; load: (g: Game) => void } }
 const LEVELS = 3;
 /** One map of each landscape, the second with everything a run can add. */
 const PLACES: Mission[] = [
-  RIFT_MISSIONS[0],
+  { ...RIFT_MISSIONS[3], swarm: { carapace: 1, overbrood: 1 } },
   { ...MISSIONS[3], swarm: { plating: 2, frenzy: 1 }, hybrids: { railgun: "chitin", mortar: "spore", arc: "synapse" } },
 ];
 

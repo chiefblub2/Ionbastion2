@@ -1,10 +1,10 @@
 import { ALIENS } from "../content/aliens";
 import { HYBRIDS } from "../content/genomes";
 import { HYBRID_PIERCE, MUTATIONS, MUTATION_KINDS, RESIST, RESIST_CAP, WEAKNESS } from "../content/mutations";
-import type { Alien, DamageType, Graft, Mission, Swarm, Tower, TowerKind } from "./types";
+import type { Alien, DamageType, Graft, Mission, SpawnGroup, Swarm, Tower, TowerKind } from "./types";
 
 /** What the swarm makes of a damage type: 1 is normal, less resists, more hurts. */
-export function damageFactor(swarm: Swarm | undefined, type: DamageType, hybrid = false) {
+export function damageFactor(swarm: Swarm | undefined, type: DamageType, hybrid = false, pierce = HYBRID_PIERCE) {
   let resist = 0;
   let weak = 0;
   for (const kind of MUTATION_KINDS) {
@@ -12,15 +12,21 @@ export function damageFactor(swarm: Swarm | undefined, type: DamageType, hybrid 
     if (MUTATIONS[kind].resists === type) resist += RESIST[level];
     if (MUTATIONS[kind].weakTo === type) weak += WEAKNESS * level;
   }
-  return 1 - Math.min(RESIST_CAP, resist) * (hybrid ? 1 - HYBRID_PIERCE : 1) + weak;
+  return 1 - Math.min(RESIST_CAP, resist) * (hybrid ? 1 - pierce : 1) + weak;
 }
 
-const sum = (swarm: Swarm | undefined, key: "speed" | "hp" | "regrow") =>
+const sum = (swarm: Swarm | undefined, key: "speed" | "hp" | "regrow" | "armor" | "more") =>
   MUTATION_KINDS.reduce((total, kind) => total + (MUTATIONS[kind][key] ?? 0) * (swarm?.[kind] ?? 0), 0);
 
 export const swarmSpeed = (swarm?: Swarm) => 1 + sum(swarm, "speed");
 export const swarmHp = (swarm?: Swarm) => 1 + sum(swarm, "hp");
 export const swarmRegrow = (swarm?: Swarm) => sum(swarm, "regrow");
+export const swarmArmor = (swarm?: Swarm) => sum(swarm, "armor");
+/** A wave as it really comes: some swarms send more of everything but bosses. */
+export const waveOf = ({ waves, swarm }: Pick<Mission, "waves" | "swarm">, wave: number): SpawnGroup[] => {
+  const more = 1 + sum(swarm, "more");
+  return (waves[wave] ?? []).map((g) => (more === 1 || ALIENS[g.alien].phases ? g : { ...g, count: Math.round(g.count * more), interval: g.interval / more }));
+};
 
 export function graftOf(mission: Mission, kind: TowerKind): Graft | undefined {
   const genome = mission.hybrids?.[kind];

@@ -8,11 +8,12 @@ Notes for agents working on ION BASTION 2: XENO. Design and progress: `docs/desi
 npm run dev      # game on :4180
 npm test         # unit tests
 npm run build    # tsc --noEmit && vite build
-npx vite-node scripts/run-balance.ts -- 40       # bot plays whole runs with different plans, about a minute; `-- 40 smart` picks plans
+npx vite-node scripts/run-balance.ts -- 40       # bot plays whole runs with different plans, about a minute; `-- 40 smart` plays that plan only (start several at once); `act2` starts at the way into the second act
 npx vite-node scripts/balance.ts                 # the same for single missions without mutations
 # with `npm run dev` running (headless Chrome, software WebGL):
 npx vite-node scripts/playtest.ts                # real mouse and keyboard plays a whole run through the interface, about 30 s
 npx vite-node scripts/phone.ts -- mission 874     # touch input and layout on phones: `mission` or `menus`, sizes 667, 874, 956 and 402 (menus upright); about 30 s each
+npx vite-node scripts/golden.ts                  # fingerprint of the first act: save it before a change of the rules, diff it after
 npx vite-node scripts/screens.ts -- map camp     # run screens, hybrids and mutants into shots/, checks overflow
 npx vite-node scripts/shots.ts -- high board     # screenshots into shots/, names in SHOTS; about 20 s each
 npx vite-node scripts/bench.ts -- high           # script time, draw calls and triangles at 200 aliens and 40 towers
@@ -21,7 +22,7 @@ npx vite-node scripts/sound-check.ts             # a battle through the real mix
 # /sounds.html plays every sound and that battle (development only)
 ```
 
-URL switches: `?mission=<id>` (one mission outside a run), `?quality=low|medium|high`, `?fps` or the `F` key (frame meter). The page exposes `window.__xeno` (`game`, `view`) for scripts.
+URL switches: `?mission=<id>` (one mission outside a run), `?act=2` (a prepared run at the way into the second act, `&seed=<n>`; it replaces the stored run with the first choice), `?quality=low|medium|high`, `?fps` or the `F` key (frame meter). The page exposes `window.__xeno` (`game`, `view`) for scripts.
 
 Run `npm test` and `npm run build` before every push. Every push to `main` deploys to GitHub Pages (`.github/workflows/pages.yml`, base path from `VITE_BASE`). `three` stays below 0.188 until `postprocessing` supports it.
 
@@ -39,11 +40,15 @@ Run `npm test` and `npm run build` before every push. Every push to `main` deplo
 
 ## Run
 
-- `src/run/run.ts` is pure: every step takes a `Run` and returns the next one. The act (`actOf`) follows from the seed and is never stored. `content/act.ts` holds the tuning.
+- `src/run/run.ts` is pure: every step takes a `Run` and returns the next one. The stops of an act (`actOf(seed, act)`) follow from the seed and are never stored. `content/act.ts` holds the tuning, `ACTS` in `content/missions.ts` the acts.
+- Runs from before the second act must go on: the first act keeps the names of its random streams (`purpose`) and its mission ids, draws only from `wildsOf(1)` and `RELIC_KINDS`, and new state fields stay absent until needed. `scripts/golden.ts` shows any drift.
+- `run/sample.ts` plays runs on paper for `?act=2` and the scripts.
 - A mission gets everything from the run through optional `Mission` fields (`swarm`, `hybrids`, `mods`, `coreLeft`, `xenite`, `toughness`); the simulation knows nothing about runs.
 - `sim/mutation.ts` turns mutations into factors and applies a hybrid's genome. `MUTATIONS`, `HYBRIDS` and `RELICS` are data.
 - `run/journal.ts`: commands with their tick rebuild a mission after a reload; a differing hash starts it over. Changing the rules therefore resets open missions, not runs.
-- `ui/screens.ts` draws everything outside a mission. Balance goal: a mixed defense wins far more runs than any single damage type, and neither drills first nor no drills is best.
+- Strong relics (`strong`, offered only between the acts) are optional fields of `Mods`; the Field Crew is the only one that lives in the run itself.
+- Levels come from the data up to `topLevel(mission)`: `LEVELS`, or `Mission.maxLevel`.
+- `ui/screens.ts` draws everything outside a mission. Balance goal: a mixed defense wins far more runs than any single damage type, and neither drills first nor no drills is best. Of the runs that reach the second act the mixed one wins about half.
 
 ## Rendering
 

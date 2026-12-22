@@ -229,6 +229,8 @@ function patch(material: Material, motion: Motion, shaded: boolean) {
         ${limbs ? "diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.55, .8, .95) * (.5 + stain), vFlash.y * .42); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.35, .55, .05), vFlash.z * smoothstep(.5, .68, stain) * .6); float gone = vDeath * 1.15 - stain; if (vDeath > .0 && gone > 0.) discard;" : ""}`,
       )
       .replace("#include <roughnessmap_fragment>", "float roughnessFactor = clamp(vSurf.y + (stain - .5) * .3 + (grain - .5) * .16, .06, 1.);")
+      // Rough hides do not shimmer: ash and slag stay dull.
+      .replace("#include <lights_physical_fragment>", `#include <lights_physical_fragment>\n${limbs ? "material.iridescence *= smoothstep(.76, .66, vSurf.y); material.clearcoat *= smoothstep(.76, .66, vSurf.y);" : ""}`)
       .replace("#include <metalnessmap_fragment>", "float metalnessFactor = vSurf.x;")
       .replace(
         "#include <emissivemap_fragment>",

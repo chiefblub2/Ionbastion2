@@ -1,32 +1,52 @@
 import { ALIENS } from "../content/aliens";
 import type { Game } from "./game";
-import { swarmHp, swarmRegrow, swarmSpeed } from "./mutation";
+import { swarmArmor, swarmHp, swarmRegrow, swarmSpeed } from "./mutation";
 import { dist, pathLength, pointAt } from "./path";
-import type { Alien, AlienKind, BossPhase, Layer } from "./types";
+import type { Alien, AlienKind, BossPhase, Drill, Layer, Point, Swarm } from "./types";
 
 export function spawn(game: Game, kind: AlienKind, distance = 0) {
   const s = game.state;
   const { hp: base, heal, phases } = ALIENS[kind];
   const hp = Math.round(base * (1 + game.mission.hpGrowth * (s.wave - 1)) * swarmHp(game.mission.swarm) * (game.mission.toughness ?? 1));
   const alien: Alien = { id: s.nextId++, kind, hp, maxHp: hp, distance: Math.max(0, distance), pace: 1, act: heal?.interval ?? phases?.[0].brood.every ?? 0 };
+  const crust = ALIENS[kind].crust ?? phases?.[0].crust?.hits;
+  if (crust) alien.crust = crust;
   s.aliens.push(alien);
   return alien;
 }
 
+export const burrowOf = (alien: Pick<Alien, "kind" | "hp" | "maxHp">) => ALIENS[alien.kind].burrow ?? phaseOf(alien)?.burrow;
+
 /** Underground it is out of reach of everything. Follows from the distance alone. */
-export function isBelow(alien: Pick<Alien, "kind" | "distance">) {
-  const burrow = ALIENS[alien.kind].burrow;
+export function isBelow(alien: Pick<Alien, "kind" | "distance" | "hp" | "maxHp">) {
+  const burrow = burrowOf(alien);
   return !!burrow && alien.distance % burrow.period >= burrow.period - burrow.below;
 }
 
 export const canHit = (targets: Layer[], alien: Alien) => alien.hp > 0 && targets.includes(ALIENS[alien.kind].layer) && !isBelow(alien);
 
-export function phaseOf(alien: Alien): BossPhase | undefined {
+export function phaseOf(alien: Pick<Alien, "kind" | "hp" | "maxHp">): BossPhase | undefined {
   return ALIENS[alien.kind].phases?.findLast((p) => alien.hp <= alien.maxHp * p.below);
 }
 
-/** Armor right now; acid halves it. */
-export const armorOf = (alien: Alien) => (phaseOf(alien)?.armor ?? ALIENS[alien.kind].armor ?? 0) * (alien.acid ? 0.5 : 1);
+/** Armor right now, its own and the swarm's; acid halves it. */
+export const armorOf = (alien: Alien, swarm?: Swarm) => ((phaseOf(alien)?.armor ?? ALIENS[alien.kind].armor ?? 0) + swarmArmor(swarm)) * (alien.acid ? 0.5 : 1);
+
+/** Share of the damage an Ashweaver nearby keeps off. Weavers and bosses get none, so killing the weaver first always pays. */
+export function shieldOn(game: Game, alien: Alien) {
+  const { shield: own, phases } = ALIENS[alien.kind];
+  if (own || phases) return 0;
+  const { map } = game.mission;
+  let at: Point | undefined;
+  let share = 0;
+  for (const other of game.state.aliens) {
+    const { shield } = ALIENS[other.kind];
+    if (!shield || other.hp <= 0 || shield.share <= share) continue;
+    at ??= pointAt(map, alien.distance);
+    if (dist(at, pointAt(map, other.distance)) <= shield.radius) share = shield.share;
+  }
+  return share;
+}
 
 export function moveAliens(game: Game, dt: number) {
   const s = game.state;
@@ -64,6 +84,13 @@ export function moveAliens(game: Game, dt: number) {
     alien.hp = 0;
     const amount = Math.min(def.leak, s.core);
     s.core -= amount;
+    const { light } = game.mission.mods ?? {};
+    if (light && !s.core && !s.spared && !def.phases) {
+      s.core = 1;
+      s.spared = true;
+      for (const a of s.aliens) a.stun = { left: light, rest: 0 };
+      game.emit({ type: "spared", at: pointAt(map, end) });
+    }
     game.emit({ type: "leak", at: pointAt(map, end), amount });
   }
 }
@@ -78,11 +105,20 @@ function bite(game: Game, alien: Alien) {
   if (alien.act) return;
   alien.act = interval;
   const at = { x: drill.x, y: drill.y };
-  drill.hp -= damage;
   game.emit({ type: "bite", alien: alien.id, drill: drill.id, from, at });
+  hurtDrill(game, drill, damage);
+}
+
+function hurtDrill(game: Game, drill: Drill, damage: number) {
+  drill.hp -= damage;
   if (drill.hp > 0) return;
-  s.drills = s.drills.filter((d) => d !== drill);
-  game.emit({ type: "drill-lost", at });
+  game.state.drills = game.state.drills.filter((d) => d !== drill);
+  game.emit({ type: "drill-lost", at: { x: drill.x, y: drill.y } });
+}
+
+/** Towers fall silent; a longer silence is never cut short. */
+export function silence(game: Game, at: Point, radius: number, time: number) {
+  for (const t of game.state.towers) if (dist(t, at) <= radius) t.stunned = Math.max(t.stunned ?? 0, time);
 }
 
 /** Menders heal others, never themselves or each other: killing them first always pays. */
@@ -108,11 +144,28 @@ function rage(game: Game, alien: Alien, phase: BossPhase, dt: number) {
     for (let i = 0; i < phase.brood.count; i++) spawn(game, phase.brood.alien, alien.distance - 0.3 - i * 0.22);
     game.emit({ type: "brood", at, alien: alien.id });
   }
+  if (phase.crust && !alien.crust) {
+    alien.regrow = (alien.regrow ?? phase.crust.every) - dt;
+    if (alien.regrow <= 0) {
+      alien.crust = phase.crust.hits;
+      delete alien.regrow;
+    }
+  } else if (!phase.crust) delete alien.crust;
+  if (phase.heat) {
+    const { radius, time, every, burn } = phase.heat;
+    alien.heat = (alien.heat ?? every / 2) - dt;
+    if (alien.heat <= 0) {
+      alien.heat = every;
+      silence(game, at, radius, time);
+      game.emit({ type: "heat", alien: alien.id, at, radius });
+      for (const drill of game.state.drills.filter((d) => dist(d, at) <= radius)) hurtDrill(game, drill, burn);
+    }
+  }
   if (!phase.screech) return;
   const { radius, time, every } = phase.screech;
   alien.screech = (alien.screech ?? every / 2) - dt;
   if (alien.screech > 0) return;
   alien.screech = every;
-  for (const t of game.state.towers) if (dist(t, at) <= radius) t.stunned = time;
+  silence(game, at, radius, time);
   game.emit({ type: "screech", alien: alien.id, at, radius });
 }

@@ -42,10 +42,14 @@ export function alienTraits(def: AlienDef): string[] {
   if (def.split) out.push("splits");
   if (def.heal) out.push("heals");
   if (def.burrow) out.push("burrows");
+  if (def.crust) out.push(`crust stops ${def.crust} hits`);
+  if (def.flare) out.push("silences towers when it dies");
+  if (def.warm && !def.phases) out.push("cannot be slowed");
+  if (def.shield) out.push(`others nearby take ${percent(def.shield.share)} less damage`);
   return out;
 }
 
-const ROMAN = ["", "I", "II", "III"];
+const ROMAN = ["", "I", "II", "III", "IV"];
 export const roman = (level: number) => ROMAN[level];
 const signed = (v: number) => `${v > 0 ? "+" : "−"}${Math.abs(Math.round(v * 100))}%`;
 
@@ -55,6 +59,8 @@ export function mutationText(kind: MutationKind, level: number) {
   const parts: string[] = [];
   if (m.resists) parts.push(`${percent(RESIST[level])} less ${m.resists} damage`);
   if (m.regrow) parts.push(`regrows ${num(m.regrow * level * 100)}% health per second`);
+  if (m.armor) parts.push(`+${num(m.armor * level)} armor for every alien`);
+  if (m.more) parts.push(`${signed(m.more * level)} aliens`);
   if (m.speed) parts.push(`${signed(m.speed * level)} speed`);
   if (m.hp) parts.push(`${signed(m.hp * level)} health`);
   if (m.weakTo) parts.push(`${percent(WEAKNESS * level)} more ${m.weakTo} damage`);

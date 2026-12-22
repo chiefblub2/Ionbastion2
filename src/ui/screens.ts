@@ -1,13 +1,13 @@
 import { RUN } from "../content/act";
 import { ALIENS } from "../content/aliens";
 import { GENOMES, GENOME_KINDS, HYBRIDS } from "../content/genomes";
-import { MISSIONS } from "../content/missions";
+import { ACTS } from "../content/missions";
 import { MUTATIONS, MUTATION_KINDS } from "../content/mutations";
 import { RELICS } from "../content/relics";
 import { TOWERS, TOWER_KINDS } from "../content/towers";
-import { type Run, type Stop, actOf, canSplice, forecast } from "../run/run";
+import { type Run, type Stop, actOf, canRepair, canSplice, forecast } from "../run/run";
 import type { AlienKind, GameMap, Genome, RelicKind, Swarm, TowerKind } from "../sim/types";
-import { graftText, mutationText, roman } from "./facts";
+import { alienTraits, graftText, mutationText, roman } from "./facts";
 
 export interface ScreenActions {
   start: () => void;
@@ -57,25 +57,26 @@ function status(run: Run, icon: Icon) {
 }
 
 const stopName = (stop: Stop) => (stop.kind === "camp" ? "Camp" : stop.map.name);
-const isBoss = (stop: Stop) => stop.kind === "mission" && stop.stage === MISSIONS.length - 1;
+const isBoss = (run: Run, stop: Stop) => stop.kind === "mission" && stop.stage === ACTS[run.act - 1].missions.length - 1;
 
 function track(run: Run) {
-  return `<ol class="track">${actOf(run.seed)
+  return `<h1 class="act-name"><small>Act ${roman(run.act)}</small> ${ACTS[run.act - 1].name}</h1><ol class="track">${actOf(run.seed, run.act)
     .map((lanes, i) => {
       const state = i < run.column ? "done" : i === run.column ? "here" : "ahead";
       const lost = i < run.column;
-      return `<li class="${state}">${lanes.map((s) => `<span class="${s.kind}${isBoss(s) ? " boss-stop" : ""}${s.kind === "mission" && s.elite ? " elite" : ""}">${isBoss(s) ? "Boss" : stopName(s)}</span>`).join(lost ? "" : "<small>or</small>")}</li>`;
+      return `<li class="${state}">${lanes.map((s) => `<span class="${s.kind}${isBoss(run, s) ? " boss-stop" : ""}${s.kind === "mission" && s.elite ? " elite" : ""}">${isBoss(run, s) ? "Boss" : stopName(s)}</span>`).join(lost ? "" : "<small>or</small>")}</li>`;
     })
     .join("")}</ol>`;
 }
 
 function stopCard(run: Run, stop: Stop, lane: number) {
-  if (stop.kind === "camp") return `<article class="panel stop"><h2>Camp</h2><p>Repair the core by ${RUN.repair}, or use the Splice Lab to turn towers into hybrids. One of the two.</p><button class="go" data-choose="${lane}">Enter camp</button></article>`;
-  const kinds = [...new Set(MISSIONS[stop.stage].waves.flat().map((g) => g.alien))] as AlienKind[];
+  if (stop.kind === "camp") return `<article class="panel stop"><h2>Camp</h2><p>Repair the core by ${RUN.repair}, or use the Splice Lab to turn towers into hybrids. ${run.relics.includes("crew") ? "Your Field Crew does both." : "One of the two."}</p><button class="go" data-choose="${lane}">Enter camp</button></article>`;
+  const { waves } = ACTS[run.act - 1].missions[stop.stage];
+  const kinds = [...new Set(waves.flat().map((g) => g.alien))] as AlienKind[];
   return `<article class="panel stop${stop.elite ? " elite" : ""}">
-    <header><div><h2>${stop.map.name}</h2><p>${stop.elite ? `Elite: aliens have ${Math.round((RUN.elite.toughness - 1) * 100)}% more health. Brings ${RUN.elite.xenite} more Xenite and double genomes.` : isBoss(stop) ? "The Hive Matriarch waits here. Hold, and the act is won." : `${MISSIONS[stop.stage].waves.length} waves`}</p></div>${sketch(stop.map)}</header>
+    <header><div><h2>${stop.map.name}</h2><p>${stop.elite ? `Elite: aliens have ${Math.round((RUN.elite.toughness - 1) * 100)}% more health. Brings ${RUN.elite.xenite} more Xenite and double genomes.` : isBoss(run, stop) ? ACTS[run.act - 1].boss : `${waves.length} waves`}</p></div>${sketch(stop.map)}</header>
     <div class="stop-body"><section><h3>The swarm here</h3>${swarmList(forecast(run, stop), run.swarm)}</section>
-    <section><h3>Aliens</h3><p class="aliens">${kinds.map((k) => `<span class="alien ${k}">${ALIENS[k].name}</span>`).join("")}</p></section></div>
+    <section><h3>Aliens</h3><p class="aliens">${kinds.map((k) => `<span class="alien ${k}" title="${alienTraits(ALIENS[k]).join(", ") || "no special traits"}">${ALIENS[k].name}</span>`).join("")}</p></section></div>
     <button class="go" data-choose="${lane}">Deploy</button></article>`;
 }
 
@@ -83,19 +84,24 @@ function rewardHtml(run: Run) {
   const last = run.log.at(-1)!;
   const a = run.adapting!;
   const harvest = GENOME_KINDS.filter((g) => run.harvest[g]);
-  return `<h1>${last.name} holds</h1><p class="lead">${last.kills} aliens killed, ${last.mined} ore mined, core at ${run.core}/${run.maxCore}.</p>
+  const next = ACTS[run.act];
+  const between = run.phase === "act";
+  return `<h1>${between ? "The Matriarch falls" : `${last.name} holds`}</h1><p class="lead">${last.kills} aliens killed, ${last.mined} ore mined${between ? `. ${last.core < run.core ? `Crews bring the core from ${last.core} back to ${run.core}/${run.maxCore}` : `The core stands at ${run.core}/${run.maxCore}`}.` : `, core at ${run.core}/${run.maxCore}.`}</p>
+    ${between ? `<section class="panel note next-act"><h3>Act ${roman(run.act + 1)}: ${next.name}</h3><p>The swarm fled into burning ground. Towers on <b>heat vents</b> fire faster, and every tower and drill can now reach <b>level ${roman(next.missions[0].maxLevel!)}</b>. New aliens wait there.</p></section>` : ""}
     <div class="pair"><section class="panel note"><h3>The swarm adapts</h3><p>${MUTATIONS[a].resists![0].toUpperCase()}${MUTATIONS[a].resists!.slice(1)} hurt it most. From the next mission on it grows <b>${MUTATIONS[a].name} ${roman(Math.min(3, (run.swarm[a] ?? 0) + 1))}</b>: ${mutationText(a, Math.min(3, (run.swarm[a] ?? 0) + 1))}.</p></section>
     <section class="panel note"><h3>Harvest</h3><p>${harvest.length ? harvest.map((g) => chip(g, run.harvest[g]!)).join(" ") + " genomes from its mutations." : "No genomes yet: only mutated aliens leave them."}</p></section></div>
-    <h3 class="ask">Choose a relic</h3>
-    <div class="choices">${run.offers.map((r) => `<button class="panel relic" data-relic="${r}"><b>${RELICS[r].name}</b><span>${RELICS[r].text}</span></button>`).join("")}</div>`;
+    <h3 class="ask">${between ? "Choose a strong relic. It changes a rule for the rest of the run" : "Choose a relic"}</h3>
+    <div class="choices${between ? " strong" : ""}">${run.offers.map((r) => `<button class="panel relic" data-relic="${r}"><b>${RELICS[r].name}</b><span>${RELICS[r].text}</span></button>`).join("")}</div>`;
 }
 
 function campHtml(run: Run, genome: Genome, icon: Icon) {
-  const why = run.campUsed === "repair" ? "The camp spent its time on repairs" : run.genomes[genome] < RUN.spliceGenomes ? `Needs ${RUN.spliceGenomes} ${GENOMES[genome].name} genome` : run.xenite < RUN.spliceXenite ? `Needs ${RUN.spliceXenite} Xenite` : "";
+  const crew = run.relics.includes("crew");
+  const repaired = run.campUsed === "repair" || run.campUsed === "both";
+  const why = run.campUsed === "repair" && !crew ? "The camp spent its time on repairs" : run.genomes[genome] < RUN.spliceGenomes ? `Needs ${RUN.spliceGenomes} ${GENOMES[genome].name} genome` : run.xenite < RUN.spliceXenite ? `Needs ${RUN.spliceXenite} Xenite` : "";
   const full = run.core >= run.maxCore;
-  return `<h1>Camp</h1><p class="lead">Repair the core or work in the Splice Lab. There is time for one of them.</p>
-    <div class="camp"><section class="panel note"><h3>Repair</h3><p>${run.campUsed === "repair" ? `Done. The core stands at ${run.core}/${run.maxCore}.` : full ? "The core is intact." : `Core ${run.core}/${run.maxCore} rises to ${Math.min(run.maxCore, run.core + RUN.repair)}.`}</p>
-      <button class="act" data-a="repair"${run.campUsed || full ? " disabled" : ""}>Repair ${RUN.repair}</button>${run.campUsed === "splice" ? '<p class="dim">You chose the lab.</p>' : ""}</section>
+  return `<h1>Camp</h1><p class="lead">${crew ? "Repair the core and work in the Splice Lab. Your Field Crew has time for both." : "Repair the core or work in the Splice Lab. There is time for one of them."}</p>
+    <div class="camp"><section class="panel note"><h3>Repair</h3><p>${repaired ? `Done. The core stands at ${run.core}/${run.maxCore}.` : full ? "The core is intact." : `Core ${run.core}/${run.maxCore} rises to ${Math.min(run.maxCore, run.core + RUN.repair)}.`}</p>
+      <button class="act" data-a="repair"${canRepair(run) ? "" : " disabled"}>Repair ${RUN.repair}</button>${run.campUsed === "splice" && !crew ? '<p class="dim">You chose the lab.</p>' : ""}</section>
     <section class="panel lab" style="--g:${GENOMES[genome].color}"><header><h3>Splice Lab</h3><div class="seg3">${GENOME_KINDS.map((g) => `<button data-genome="${g}" class="${g === genome ? "on" : ""}" style="--g:${GENOMES[g].color}">${GENOMES[g].name} <b>${run.genomes[g]}</b></button>`).join("")}</div></header>
       <p>${GENOMES[genome].role}. Hybrids also cut through most of the swarm's resistances. All towers of the type change for the rest of the run.</p>
       <div class="splices">${TOWER_KINDS.map((t) => {
@@ -107,8 +113,11 @@ function campHtml(run: Run, genome: Genome, icon: Icon) {
 
 function resultHtml(run: Run) {
   const won = run.phase === "won";
-  return `<h1>${won ? "The hive is broken" : "The core is lost"}</h1><p class="lead">${won ? "The Matriarch is dead and the colony breathes again." : `Your run ends at ${run.log.at(-1)?.name ?? "Landfall"}.`}</p>
-    <table class="panel log"><tr><th>Mission</th><th>Killed</th><th>Ore mined</th><th>Core</th></tr>${run.log.map((l) => `<tr><td>${l.name}</td><td>${l.kills}</td><td>${l.mined}</td><td>${l.core}</td></tr>`).join("")}</table>
+  const { missions } = ACTS[0];
+  /** Old runs that ended with the first act are shorter. */
+  const acts = ACTS.map((a, i) => ({ name: a.name, log: run.log.slice(i * missions.length, (i + 1) * missions.length) })).filter((a) => a.log.length);
+  return `<h1>${won ? "The hive is broken" : "The core is lost"}</h1><p class="lead">${won ? run.log.length > missions.length ? "The Tyrant's fire is out. The rifts cool, and the colony breathes again." : "The Matriarch is dead and the colony breathes again." : `Your run ends at ${run.log.at(-1)?.name ?? "Landfall"}.`}</p>
+    <table class="panel log"><tr><th>Mission</th><th>Killed</th><th>Ore mined</th><th>Core</th></tr>${acts.map((a) => `${acts.length > 1 ? `<tr class="act-row"><th colspan="4">${a.name}</th></tr>` : ""}${a.log.map((l) => `<tr><td>${l.name}</td><td>${l.kills}</td><td>${l.mined}</td><td>${l.core}</td></tr>`).join("")}`).join("")}</table>
     <section class="panel note"><h3>The swarm you bred</h3>${swarmList(run.swarm, run.swarm)}</section>
     <button class="go" data-a="start">New run</button>`;
 }
@@ -148,7 +157,7 @@ export class Screens {
   }
 
   show(screen: Screen, run?: Run) {
-    if (screen !== this.screen || run?.column !== this.run?.column) this.root.scrollTop = 0;
+    if (screen !== this.screen || run?.column !== this.run?.column || run?.act !== this.run?.act) this.root.scrollTop = 0;
     this.screen = screen;
     this.run = run;
     this.sure = false;
@@ -178,8 +187,8 @@ export class Screens {
     if (run.phase === "camp" && !run.campUsed && !run.genomes[this.genome]) this.genome = GENOME_KINDS.find((g) => run.genomes[g]) ?? this.genome;
     const body =
       run.phase === "map"
-        ? `${track(run)}<div class="stops">${actOf(run.seed)[run.column].map((s, i) => stopCard(run, s, i)).join("")}</div>`
-        : run.phase === "reward"
+        ? `${track(run)}<div class="stops">${actOf(run.seed, run.act)[run.column].map((s, i) => stopCard(run, s, i)).join("")}</div>`
+        : run.phase === "reward" || run.phase === "act"
           ? rewardHtml(run)
           : run.phase === "camp"
             ? campHtml(run, this.genome, this.icon)

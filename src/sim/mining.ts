@@ -14,18 +14,20 @@ export function mine(game: Game, dt: number) {
   const s = game.state;
   for (const drill of s.drills) {
     const deposit = depositAt(s, drill.x, drill.y)!;
-    if (!deposit.left) continue;
+    const { seep = 0 } = game.mission.mods ?? {};
+    const empty = !deposit.left;
+    if (empty && !(seep && deposit.kind === "ore")) continue;
     const haul = HAUL[deposit.kind];
-    const rate = drillRate(game.mission, drill.level) * (deposit.kind === "xenite" ? XENITE_RATE : 1);
+    const rate = drillRate(game.mission, drill.level) * (deposit.kind === "xenite" ? XENITE_RATE : 1) * (empty ? seep : 1);
     drill.progress += (rate * dt) / haul;
     if (drill.progress < 1) continue;
     drill.progress -= 1;
-    const amount = Math.min(haul, deposit.left);
-    deposit.left -= amount;
+    const amount = empty ? haul : Math.min(haul, deposit.left);
+    if (!empty) deposit.left -= amount;
     s[deposit.kind] += amount;
     if (deposit.kind === "ore") s.mined += amount;
     const at = { x: drill.x, y: drill.y };
     game.emit({ type: "mine", drill: drill.id, at, kind: deposit.kind, amount });
-    if (!deposit.left) game.emit({ type: "exhausted", at });
+    if (!deposit.left && !empty) game.emit({ type: "exhausted", at });
   }
 }

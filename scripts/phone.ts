@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import type { Page } from "playwright-core";
 import { choose, finishMission, leaveCamp, newRun, splice, takeRelic, type Outcome, type Run } from "../src/run/run";
+import { onPaper, secondAct } from "../src/run/sample";
 import type { Game } from "../src/sim/game";
 import type { BoardView } from "../src/render/view";
 import type { Command } from "../src/sim/types";
@@ -26,6 +27,11 @@ function screens() {
   run = finishMission(choose(run, 0), won({ kinetic: 9 }));
   run = out.camp = choose(takeRelic(run, run.offers[1]), 0);
   run = out.elite = leaveCamp(splice(run, "railgun", (["chitin", "spore", "synapse"] as const).find((g) => run.genomes[g])!));
+  out.act = secondAct(5);
+  const rifts = (out["map-rifts"] = takeRelic(out.act, out.act.offers[0]));
+  out.boss = onPaper(rifts, (r) => r.column === 5 && r.phase === "map");
+  out["camp-crew"] = { ...onPaper(rifts, (r) => r.phase === "camp"), relics: ["crew", "optics"], core: 9, xenite: 60, genomes: { chitin: 3, spore: 2, synapse: 2 } };
+  out.won = onPaper(rifts, (r) => r.phase === "won");
   out.result = finishMission(choose(run, 1), { ...won({}), status: "lost", core: 0 });
   return out;
 }
@@ -195,8 +201,8 @@ async function menus(width: number, height: number, notch: number) {
     await page.waitForTimeout(100);
     await picture(page, `${size}-${name}`);
     assert.deepEqual(await flaws(page), [], `${size} ${name}`);
-    const box = (await page.locator(name === "reward" ? ".relic" : ".screen .go").first().boundingBox())!;
-    assert.ok(box.y >= 0 && box.y + (name === "reward" ? 40 : box.height) <= height, `${size} ${name}: the way on is out of sight at ${Math.round(box.y)}`);
+    const box = (await page.locator(name === "reward" || name === "act" ? ".relic" : ".screen .go").first().boundingBox())!;
+    assert.ok(box.y >= 0 && box.y + (name === "reward" || name === "act" ? 40 : box.height) <= height, `${size} ${name}: the way on is out of sight at ${Math.round(box.y)}`);
     if (name !== "map") continue;
     await page.tap(".relics i");
     assert.ok(await page.locator(".tip").isVisible(), "a relic does not explain itself on tap");

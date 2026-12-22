@@ -11,6 +11,11 @@ export interface MutationDef {
   speed?: number;
   hp?: number;
   regrow?: number;
+  /** Per level: armor for everyone, and share of additional aliens. */
+  armor?: number;
+  more?: number;
+  /** The act it first appears in; the first when absent. */
+  act?: number;
 }
 
 /** Share of a damage type resisted at levels 1 to 3. */
@@ -30,8 +35,12 @@ export const MUTATIONS: Record<MutationKind, MutationDef> = {
   mucus: { name: "Mucus Coat", genome: "spore", resists: "acid", weakTo: "kinetic" },
   frenzy: { name: "Frenzy", genome: "synapse", speed: 0.12, hp: -0.08 },
   regrowth: { name: "Regrowth", genome: "chitin", regrow: 0.012, speed: -0.06 },
+  carapace: { name: "Carapace", genome: "chitin", armor: 3, speed: -0.05, act: 2 },
+  overbrood: { name: "Overbrood", genome: "spore", more: 0.25, hp: -0.12, act: 2 },
 };
 export const MUTATION_KINDS = Object.keys(MUTATIONS) as MutationKind[];
+/** The mutations that grow in the wild of an act. */
+export const wildsOf = (act: number) => MUTATION_KINDS.filter((k) => (MUTATIONS[k].act ?? 1) <= act);
 
 /** The swarm's answer to the damage type that hurt it most. */
 export const ANSWER: Record<DamageType, MutationKind> = { kinetic: "plating", thermal: "heatscale", shock: "insulation", acid: "mucus" };

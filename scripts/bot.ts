@@ -1,7 +1,7 @@
 import { ALIENS } from "../src/content/aliens";
 import { TOWERS, TOWER_KINDS } from "../src/content/towers";
 import { RAISED_RANGE } from "../src/content/economy";
-import { Game } from "../src/sim/game";
+import { Game, topLevel } from "../src/sim/game";
 import { damageFactor } from "../src/sim/mutation";
 import { drillPrice } from "../src/sim/mining";
 import { coverage, pathDistance } from "../src/sim/path";
@@ -77,7 +77,7 @@ export function play(mission: Mission, plan: Plan) {
       } else kind = plan.towers[s.towers.length % plan.towers.length];
       if (!kind) break;
       const upgrade = spare
-        .filter((t) => TOWERS[t.kind].levels[t.level])
+        .filter((t) => t.level < topLevel(mission))
         .sort((a, b) => TOWERS[a.kind].levels[a.level].cost - TOWERS[b.kind].levels[b.level].cost)[0];
       if (upgrade && s.towers.length >= 3 + s.wave && game.command({ type: "upgrade", id: upgrade.id }).ok) done = false;
       else {

@@ -1,9 +1,9 @@
-import { DRILL, WAVE_BONUS, depositSize } from "../content/economy";
+import { DRILL, LEVELS, WAVE_BONUS, depositSize } from "../content/economy";
 import { BASE_MODS } from "../content/relics";
-import { TOWERS } from "../content/towers";
 import { moveAliens, spawn } from "./aliens";
 import { attack, moveShells, tickAcid, towerStats } from "./combat";
 import { fnv, stable } from "./hash";
+import { waveOf } from "./mutation";
 import { depositAt, drillMaxHp, drillPrice, mine, repairPrice } from "./mining";
 import { pathDistance } from "./path";
 import type { Command, GameEvent, Mission, Refusal, Result, SpawnGroup, State } from "./types";
@@ -13,6 +13,7 @@ export const STEP = 1 / 30;
 const no = (reason: Refusal): Result => ({ ok: false, reason });
 
 export const waveBonus = ({ mods = BASE_MODS }: Mission, wave: number) => WAVE_BONUS.base + WAVE_BONUS.perWave * wave + mods.waveBonus;
+export const topLevel = (mission: Mission) => mission.maxLevel ?? LEVELS;
 export const sellValue = ({ mods = BASE_MODS }: Mission, spent: number) => Math.floor(spent * mods.sell);
 
 export function initialState(mission: Mission): State {
@@ -97,7 +98,7 @@ export class Game {
     switch (c.type) {
       case "wave": {
         if (s.status === "wave") return no("wave-running");
-        s.spawns = schedule(this.mission.waves[s.wave]);
+        s.spawns = schedule(waveOf(this.mission, s.wave));
         s.wave++;
         s.waveTime = 0;
         s.status = "wave";
@@ -110,7 +111,7 @@ export class Game {
         const { cost } = towerStats(this.mission, { kind: c.tower, level: 1, x: c.x, y: c.y });
         if (!this.pay(cost)) return no("no-ore");
         const id = s.nextId++;
-        s.towers.push({ id, kind: c.tower, x: c.x, y: c.y, level: 1, cooldown: 0, spent: cost, priority: "first", damageDealt: 0, kills: 0 });
+        s.towers.push({ id, kind: c.tower, x: c.x, y: c.y, level: this.mission.mods?.start ?? 1, cooldown: 0, spent: cost, priority: "first", damageDealt: 0, kills: 0 });
         this.emit({ type: "build", at: { x: c.x, y: c.y } });
         return { ok: true, id };
       }
@@ -131,7 +132,7 @@ export class Game {
         const drill = s.drills.find((d) => d.id === c.id);
         const unit = tower ?? drill;
         if (!unit) return no("missing");
-        if (!(tower ? TOWERS[tower.kind].levels : DRILL)[unit.level]) return no("max-level");
+        if (unit.level >= topLevel(this.mission)) return no("max-level");
         const cost = tower ? towerStats(this.mission, { ...tower, level: tower.level + 1 }).cost : DRILL[unit.level].cost;
         if (!this.pay(cost)) return no("no-ore");
         if (drill) drill.hp += drillMaxHp(this.mission, { ...drill, level: drill.level + 1 }) - drillMaxHp(this.mission, drill);

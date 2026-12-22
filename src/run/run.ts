@@ -1,8 +1,8 @@
 import { RUN } from "../content/act";
-import { CRADLE, LANDFALL, REACH, YARD } from "../content/maps";
-import { MISSIONS } from "../content/missions";
-import { ANSWER, MAX_MUTATION, MUTATIONS, MUTATION_KINDS } from "../content/mutations";
-import { RELICS, RELIC_KINDS, modsOf } from "../content/relics";
+import { CRADLE, CRUCIBLE, GATE, LANDFALL, REACH, SLAG, SPAN, YARD } from "../content/maps";
+import { ACTS } from "../content/missions";
+import { ANSWER, MAX_MUTATION, MUTATIONS, MUTATION_KINDS, wildsOf } from "../content/mutations";
+import { RELICS, RELIC_KINDS, STRONG_RELICS, modsOf } from "../content/relics";
 import { vary } from "../content/vary";
 import { streamOf } from "../sim/rng";
 import type { DamageType, GameMap, Genome, Mission, MutationKind, RelicKind, State, Swarm, TowerKind } from "../sim/types";
@@ -24,10 +24,12 @@ export interface MissionLog {
 export interface Run {
   v: 1;
   seed: number;
+  /** 1 or 2. */
+  act: number;
   /** Position in the act; `lane` once a stop of the column is chosen. */
   column: number;
   lane?: number;
-  phase: "map" | "mission" | "reward" | "camp" | "won" | "lost";
+  phase: "map" | "mission" | "reward" | "camp" | "act" | "won" | "lost";
   core: number;
   maxCore: number;
   xenite: number;
@@ -40,31 +42,40 @@ export interface Run {
   offers: RelicKind[];
   /** Genomes the last mission brought, for the reward screen. */
   harvest: Partial<Record<Genome, number>>;
-  /** A camp repairs once; whoever splices gives the repair up. */
-  campUsed?: "repair" | "splice";
+  /** A camp repairs once; whoever splices gives the repair up, unless the Field Crew is there. */
+  campUsed?: "repair" | "splice" | "both";
   log: MissionLog[];
 }
 
-/** The act follows from the seed alone: a run only stores where it stands. */
-export function actOf(seed: number): Stop[][] {
-  const random = streamOf(seed, "act");
-  const maps = random() < 0.5 ? [REACH, YARD] : [YARD, REACH];
-  const wilds = [...MUTATION_KINDS];
+const PLACES: { first: GameMap; middle: GameMap[]; last: GameMap }[] = [
+  { first: LANDFALL, middle: [REACH, YARD], last: CRADLE },
+  { first: GATE, middle: [SLAG, SPAN], last: CRUCIBLE },
+];
+/** Randomness of the first act keeps its names, so runs from before the second act go on unchanged. */
+const purpose = (name: string, act: number) => (act === 1 ? name : `${name}-${act}`);
+
+/** An act follows from the seed alone: a run only stores where it stands. */
+export function actOf(seed: number, act: number): Stop[][] {
+  const random = streamOf(seed, purpose("act", act));
+  const { first, middle: [a, b], last } = PLACES[act - 1];
+  const maps = random() < 0.5 ? [a, b] : [b, a];
+  const wilds = wildsOf(act);
   const wild = () => wilds.splice(Math.floor(random() * wilds.length), 1)[0];
   const mission = (stage: number, map: GameMap, extra: Partial<Stop & { kind: "mission" }> = {}): Stop => ({ kind: "mission", stage, map: vary(map, streamOf(seed, "map", map.id)), elite: false, ...extra });
   return [
-    [mission(0, LANDFALL)],
+    [mission(0, first)],
     [mission(1, maps[0], { wild: { kind: wild(), level: 1 } }), mission(1, maps[1], { wild: { kind: wild(), level: 1 } })],
     [{ kind: "camp" }],
     [mission(2, maps[1], { wild: { kind: wild(), level: 1 } }), mission(2, maps[0], { elite: true, wild: { kind: wild(), level: RUN.elite.wild } })],
     [{ kind: "camp" }],
-    [mission(3, CRADLE)],
+    [mission(3, last)],
   ];
 }
 
 export const newRun = (seed: number): Run => ({
   v: 1,
   seed: seed >>> 0,
+  act: 1,
   column: 0,
   phase: "map",
   core: RUN.core,
@@ -90,14 +101,14 @@ export function forecast(run: Run, stop: Stop): Swarm {
 }
 
 export function choose(run: Run, lane: number): Run {
-  const stop = actOf(run.seed)[run.column]?.[lane];
+  const stop = actOf(run.seed, run.act)[run.column]?.[lane];
   if (run.phase !== "map" || !stop) return run;
   if (stop.kind === "camp") return { ...run, lane, phase: "camp", campUsed: undefined };
   return { ...run, lane, phase: "mission", swarm: forecast(run, stop), adapting: undefined };
 }
 
 export function stopOf(run: Run): Stop | undefined {
-  return run.lane === undefined ? undefined : actOf(run.seed)[run.column][run.lane];
+  return run.lane === undefined ? undefined : actOf(run.seed, run.act)[run.column][run.lane];
 }
 
 /** The mission the run stands in, with everything the run brings along. */
@@ -105,10 +116,10 @@ export function missionOf(run: Run): Mission {
   const stop = stopOf(run);
   if (stop?.kind !== "mission") throw new Error("the run is not in a mission");
   const mods = modsOf(run.relics);
-  const { id: _, name: __, map: ___, ...stage } = MISSIONS[stop.stage];
+  const { id: _, name: __, map: ___, ...stage } = ACTS[run.act - 1].missions[stop.stage];
   return {
     ...stage,
-    id: `${run.seed}-${run.column}-${run.lane}`,
+    id: `${run.seed}${run.act === 1 ? "" : `-act${run.act}`}-${run.column}-${run.lane}`,
     name: stop.map.name,
     map: stop.map,
     ore: stage.ore + mods.ore,
@@ -118,7 +129,7 @@ export function missionOf(run: Run): Mission {
     swarm: run.swarm,
     hybrids: run.hybrids,
     mods,
-    toughness: stop.elite ? RUN.elite.toughness : 1,
+    toughness: (stage.toughness ?? 1) * (stop.elite ? RUN.elite.toughness : 1),
   };
 }
 
@@ -144,32 +155,41 @@ export function finishMission(run: Run, end: Outcome): Run {
   if (run.phase !== "mission" || stop?.kind !== "mission") return run;
   const next: Run = { ...run, core: end.core, log: [...run.log, { name: stop.map.name, core: end.core, kills: end.kills, mined: end.mined }] };
   if (end.status !== "won") return { ...next, phase: "lost" };
-  if (run.column === actOf(run.seed).length - 1) return { ...next, phase: "won" };
+  const boss = run.column === actOf(run.seed, run.act).length - 1;
+  if (boss && run.act === ACTS.length) return { ...next, phase: "won" };
   const harvest = harvestOf(run.swarm, stop.elite);
   const genomes = { ...run.genomes };
   for (const g of Object.keys(harvest) as Genome[]) genomes[g] += harvest[g]!;
-  const random = streamOf(run.seed, "relics", run.column);
-  const left = RELIC_KINDS.filter((r) => !run.relics.includes(r));
+  const random = streamOf(run.seed, purpose("relics", run.act), run.column);
+  const left = (boss ? STRONG_RELICS : RELIC_KINDS).filter((r) => !run.relics.includes(r));
   const offers = Array.from({ length: RUN.offers }, () => left.splice(Math.floor(random() * left.length), 1)[0]);
-  return { ...next, phase: "reward", xenite: end.xenite + RUN.missionXenite + (stop.elite ? RUN.elite.xenite : 0), genomes, harvest, adapting: ANSWER[mostDealt(end.dealt)], offers };
+  const core = boss ? end.core + Math.round((run.maxCore - end.core) * RUN.actRepair) : end.core;
+  return { ...next, core, phase: boss ? "act" : "reward", xenite: end.xenite + RUN.missionXenite + (stop.elite ? RUN.elite.xenite : 0), genomes, harvest, adapting: ANSWER[mostDealt(end.dealt)], offers };
 }
 
 const advance = (run: Run): Run => ({ ...run, column: run.column + 1, lane: undefined, phase: "map", offers: [], harvest: {}, campUsed: undefined });
 
 export function takeRelic(run: Run, relic: RelicKind): Run {
-  if (run.phase !== "reward" || !run.offers.includes(relic)) return run;
+  if ((run.phase !== "reward" && run.phase !== "act") || !run.offers.includes(relic)) return run;
   const gain = RELICS[relic].core ?? 0;
-  return advance({ ...run, relics: [...run.relics, relic], core: run.core + gain, maxCore: run.maxCore + gain });
+  const next = advance({ ...run, relics: [...run.relics, relic], core: run.core + gain, maxCore: run.maxCore + gain });
+  return run.phase === "act" ? { ...next, act: run.act + 1, column: 0 } : next;
 }
 
+/** With the Field Crew a camp does both jobs. */
+const crew = (run: Run) => run.relics.includes("crew");
+const used = (run: Run, job: "repair" | "splice") => (run.campUsed && run.campUsed !== job ? "both" : job);
+
+export const canRepair = (run: Run) => run.phase === "camp" && run.core < run.maxCore && (!run.campUsed || (crew(run) && run.campUsed === "splice"));
+
 export const canSplice = (run: Run, tower: TowerKind, genome: Genome) =>
-  run.phase === "camp" && run.campUsed !== "repair" && run.xenite >= RUN.spliceXenite && run.genomes[genome] >= RUN.spliceGenomes && run.hybrids[tower] !== genome;
+  run.phase === "camp" && (run.campUsed !== "repair" || crew(run)) && run.xenite >= RUN.spliceXenite && run.genomes[genome] >= RUN.spliceGenomes && run.hybrids[tower] !== genome;
 
 export function splice(run: Run, tower: TowerKind, genome: Genome): Run {
   if (!canSplice(run, tower, genome)) return run;
   return {
     ...run,
-    campUsed: "splice",
+    campUsed: used(run, "splice"),
     xenite: run.xenite - RUN.spliceXenite,
     genomes: { ...run.genomes, [genome]: run.genomes[genome] - RUN.spliceGenomes },
     hybrids: { ...run.hybrids, [tower]: genome },
@@ -177,8 +197,8 @@ export function splice(run: Run, tower: TowerKind, genome: Genome): Run {
 }
 
 export function repair(run: Run): Run {
-  if (run.phase !== "camp" || run.campUsed || run.core >= run.maxCore) return run;
-  return { ...run, campUsed: "repair", core: Math.min(run.maxCore, run.core + RUN.repair) };
+  if (!canRepair(run)) return run;
+  return { ...run, campUsed: used(run, "repair"), core: Math.min(run.maxCore, run.core + RUN.repair) };
 }
 
 export const leaveCamp = (run: Run): Run => (run.phase === "camp" ? advance(run) : run);

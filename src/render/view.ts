@@ -1,7 +1,7 @@
 import { Mesh, MeshLambertMaterial, Vector2, Vector3 } from "three";
 import { ALIENS } from "../content/aliens";
 import { TOWERS } from "../content/towers";
-import { isBelow } from "../sim/aliens";
+import { burrowOf, isBelow, phaseOf } from "../sim/aliens";
 import { towerStats } from "../sim/combat";
 import { STEP, type Game } from "../sim/game";
 import { drillMaxHp } from "../sim/mining";
@@ -254,6 +254,26 @@ export class BoardView {
           }
           break;
         }
+        case "heat":
+          this.fx.heat(this.toWorld(e.at, 0.15), e.radius);
+          this.camera.kick(1.1);
+          break;
+        case "flare":
+          this.fx.flare(this.toWorld(e.at, 0.1), e.radius);
+          break;
+        case "pop":
+          this.fx.pop(this.toWorld(e.at, 0.15), e.radius);
+          break;
+        case "crust": {
+          const at = this.body(e.alien);
+          if (at) this.fx.crust(at, !e.left);
+          break;
+        }
+        case "spared":
+          this.core.hit();
+          this.fx.spared(this.toWorld(e.at, 0.4));
+          this.camera.kick(1.4);
+          break;
         case "screech":
           this.fx.screech(this.toWorld(e.at, 0.3), e.radius);
           this.camera.kick(1);
@@ -321,9 +341,10 @@ export class BoardView {
     const lane = (hash01(alien.id, 3) - 0.5) * Math.max(0, 0.66 - def.size * 0.7);
     const air = def.layer === "air";
     // A burrower sinks and comes up over half a cell.
-    const { period, below } = def.burrow ?? { period: 1, below: 0 };
+    const burrow = burrowOf(alien);
+    const { period, below } = burrow ?? { period: 1, below: 0 };
     const phase = d % period;
-    const sunk = def.burrow ? Math.min(1, Math.max(0, Math.min((phase - (period - below)) / 0.5 + 0.5, 1)) + Math.max(0, 1 - phase / 0.5) * Number(d > period)) : 0;
+    const sunk = burrow ? Math.min(1, Math.max(0, Math.min((phase - (period - below)) / 0.5 + 0.5, 1)) + Math.max(0, 1 - phase / 0.5) * Number(d > period)) : 0;
     const flash = Math.max(0, (this.flashes.get(alien.id) ?? 0) - dt * 7);
     const bite = Math.max(0, (this.bites.get(alien.id) ?? 0) - dt * 0.9);
     this.flashes.set(alien.id, flash);
@@ -333,7 +354,7 @@ export class BoardView {
     return {
       kind: alien.kind,
       x: worldX(this.map, p.x) - Math.sin(heading) * lane,
-      y: air ? FLIGHT * (0.25 + 0.75 * rise) + Math.sin(this.time * 2.2 + alien.id) * 0.06 : -PATH_DEPTH - (1 - rise) * 0.45 - sunk * 0.62,
+      y: air ? FLIGHT * (0.25 + 0.75 * rise) + Math.sin(this.time * 2.2 + alien.id) * 0.06 : -PATH_DEPTH - (1 - rise) * 0.45 - sunk * (def.phases ? 1.9 : 0.62),
       z: worldZ(this.map, p.y) + Math.cos(heading) * lane,
       heading: -heading,
       scale: 0.92 + hash01(alien.id, 4) * 0.2,
@@ -368,7 +389,10 @@ export class BoardView {
       const def = ALIENS[alien.kind];
       const hidden = isBelow(alien);
       if (hidden && dt && hash01(s.tick, alien.id) < 0.35) this.fx.dirt(new Vector3(pose.x, -PATH_DEPTH + 0.05, pose.z));
-      if (alien.hp < alien.maxHp && !hidden && !def.phases) this.bars.put(pose.x, (def.layer === "air" ? FLIGHT + 0.25 : def.size * 1.5 + 0.12), pose.z, 0.24 + ALIENS[alien.kind].size * 0.75, alien.hp / alien.maxHp);
+      const crust = alien.crust && alien.crust / (def.crust ?? phaseOf(alien)?.crust?.hits ?? alien.crust);
+      if ((crust || alien.hp < alien.maxHp) && !hidden && !def.phases) this.bars.put(pose.x, (def.layer === "air" ? FLIGHT + 0.25 : def.size * 1.5 + 0.12), pose.z, 0.24 + def.size * 0.75, crust || alien.hp / alien.maxHp, crust ? "crust" : "alien");
+      if (def.shield && dt && hash01(s.tick, alien.id) < 0.3) this.fx.veil(new Vector3(pose.x, -PATH_DEPTH + 0.1, pose.z), def.shield.radius);
+      if (def.phases && def.warm && dt && hash01(s.tick, alien.id, 5) < 0.4) this.fx.furnace(new Vector3(pose.x, pose.y + 1.4, pose.z));
     }
     for (const id of this.flashes.keys()) if (!this.poses.has(id)) this.flashes.delete(id);
     for (const id of this.bites.keys()) if (!this.poses.has(id)) this.bites.delete(id);
@@ -407,7 +431,7 @@ export class BoardView {
       alive.add(d.id);
       const u = this.unit(d.id, "drill", d.level, d);
       const deposit = s.deposits.find((o) => o.x === d.x && o.y === d.y)!;
-      const busy = s.status === "wave" && deposit.left > 0;
+      const busy = s.status === "wave" && (deposit.left > 0 || (deposit.kind === "ore" && !!this.game.mission.mods?.seep));
       if (busy && dt) {
         u.kick += dt;
         u.model.barrel.rotation.y -= dt * 9;
@@ -416,7 +440,7 @@ export class BoardView {
         if (hash01(s.tick, d.id) < dt * 14) this.fx.dig(this.toWorld(d, 0.12), FX[deposit.kind]);
       }
       const max = drillMaxHp(this.game.mission, d);
-      if (d.hp < max) this.bars.put(worldX(this.map, d.x), 1.15, worldZ(this.map, d.y), 0.62, d.hp / max, true);
+      if (d.hp < max) this.bars.put(worldX(this.map, d.x), 1.15, worldZ(this.map, d.y), 0.62, d.hp / max, "drill");
     }
     for (const [id, u] of this.units) {
       if (alive.has(id)) continue;

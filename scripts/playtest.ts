@@ -128,8 +128,43 @@ await page.click('[data-a="leave"]');
 await page.click('[data-choose="0"]');
 await skipPictures();
 await end("won");
+assert.match(await page.locator("main h1").innerText(), /matriarch falls/i);
+assert.ok(await visible(".strong .relic >> nth=0"));
+step("camp, elite and boss: the way into the second act is open");
+await page.click(".relic >> nth=0");
+assert.match(await page.locator(".act-name").innerText(), /Act II/i);
+await page.click('[data-choose="0"]');
+await skipPictures();
+await page.keyboard.press("1");
+const second = await find("free");
+await click(second);
+await click(second);
+while (await visible('[data-a="upgrade"]')) await page.click('[data-a="upgrade"]');
+assert.equal((await state()).towers[0].level, 4);
+assert.equal(await page.locator(".pips .on").count(), 4);
+await page.keyboard.press("Escape");
+await page.keyboard.press("n");
+await page.waitForFunction(() => (window as never as Hook).__xeno.game.state.aliens.length > 0);
+await page.reload();
+await page.waitForFunction("window.__xeno");
+await page.click('[data-a="resume"]');
+await skipPictures();
+assert.equal((await state()).towers[0].level, 4);
+step("level four in the rifts, also after a reload");
+await end("won");
+for (let left = 3; left; left--) {
+  await page.click(".relic >> nth=0");
+  await page.click('[data-choose="0"]');
+  if (left < 3) {
+    await page.click('[data-a="leave"]');
+    await page.click('[data-choose="0"]');
+  }
+  await skipPictures();
+  await end("won");
+}
 assert.match(await page.locator("main h1").innerText(), /hive is broken/i);
-step("camp, elite and boss: the act is won");
+assert.equal(await page.locator(".log td:first-child").count(), 8);
+step("the second boss wins the run");
 await page.click('[data-a="start"]');
 await skipPictures();
 await end("lost");

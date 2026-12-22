@@ -5,7 +5,8 @@ import { GENOMES, HYBRIDS } from "../content/genomes";
 import { MUTATIONS, MUTATION_KINDS } from "../content/mutations";
 import { phaseOf } from "../sim/aliens";
 import { towerStats } from "../sim/combat";
-import { type Game, sellValue } from "../sim/game";
+import { type Game, sellValue, topLevel } from "../sim/game";
+import { waveOf } from "../sim/mutation";
 import { depositAt, drillMaxHp, drillPrice, drillRate, repairPrice } from "../sim/mining";
 import type { AlienKind, Command, Drill, Point, Priority, Refusal, Tower, TowerKind } from "../sim/types";
 import { alienTraits, graftText, mutationText, roman, targetText, towerRows } from "./facts";
@@ -180,7 +181,7 @@ export class Hud {
     this.text("core", `${s.core}/${this.game.mission.core}`);
     this.text("wave", `Wave ${Math.max(1, Math.min(s.wave + (s.status === "ready" ? 1 : 0), waves.length))}/${waves.length}`);
     this.text("phase", s.status === "wave" ? `${s.aliens.length + s.spawns.length} left` : "incoming");
-    const next = waves[s.status === "ready" ? s.wave : s.wave];
+    const next = waves[s.wave] && waveOf(this.game.mission, s.wave);
     const count = new Map<AlienKind, number>();
     for (const g of next ?? []) count.set(g.alien, (count.get(g.alien) ?? 0) + g.count);
     this.html(
@@ -242,7 +243,8 @@ export class Hud {
     if (!unit) return;
     const { state, mission } = this.game;
     const row = (label: string, now: string, next?: string) => `<li><span>${label}</span><b>${now}</b>${next && next !== now ? `<em>${next}</em>` : ""}</li>`;
-    const pips = [1, 2, 3].map((i) => `<i class="${i <= unit.level ? "on" : ""}"></i>`).join("");
+    const top = topLevel(mission);
+    const pips = Array.from({ length: top }, (_, i) => i + 1).map((i) => `<i class="${i <= unit.level ? "on" : ""}"></i>`).join("");
     let title: string;
     let sub: string;
     let rows: string;
@@ -251,7 +253,7 @@ export class Hud {
     if ("kind" in unit) {
       const def = TOWERS[unit.kind];
       const now = towerStats(mission, unit);
-      const up = def.levels[unit.level] ? towerStats(mission, { ...unit, level: unit.level + 1 }) : undefined;
+      const up = unit.level < top ? towerStats(mission, { ...unit, level: unit.level + 1 }) : undefined;
       const genome = mission.hybrids?.[unit.kind];
       const graft = genome && HYBRIDS[unit.kind][genome];
       title = graft?.name ?? def.name;
@@ -267,7 +269,7 @@ export class Hud {
       if (now.attack.kind !== "frost") extra += `<div class="seg" role="group" aria-label="Target priority">${PRIORITIES.map((p) => `<button data-priority="${p}" data-id="${unit.id}" class="${unit.priority === p ? "on" : ""}">${p}</button>`).join("")}</div>`;
     } else {
       const deposit = depositAt(state, unit.x, unit.y)!;
-            const up = DRILL[unit.level];
+      const up = unit.level < top ? DRILL[unit.level] : undefined;
       title = "Drill";
       sub = `<span class="type ${deposit.kind}">${deposit.kind}</span> ${deposit.left} of ${deposit.total} left`;
       cost = up?.cost;

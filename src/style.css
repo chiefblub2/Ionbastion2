@@ -92,7 +92,7 @@ kbd { font: 600 11px/1 "Chakra Petch", monospace; color: var(--dim); }
 .controls option { background: #101d22; }
 .forecast { flex-wrap: wrap; row-gap: 2px; }
 .alien small { margin-left: 5px; }
-.alien.drifter { color: #b7a8ff; } .alien.bulwark { color: #8bd6ff; } .alien.mender { color: #7dff9a; } .alien.burrower { color: #ffa27a; } .alien.matriarch { color: #ffd24a; font-weight: 700; }
+.alien.drifter { color: #b7a8ff; } .alien.bulwark { color: #8bd6ff; } .alien.mender { color: #7dff9a; } .alien.burrower { color: #ffa27a; } .alien.matriarch, .alien.tyrant { color: #ffd24a; font-weight: 700; } .alien.cinderling, .alien.slagback, .alien.emberwing, .alien.ashweaver { color: #ff9a62; }
 .boss { position: absolute; top: 104px; left: 50%; translate: -50% 0; width: min(520px, 60vw); padding: 7px 14px 11px; pointer-events: none; }
 .boss[hidden], .go[hidden] { display: none; }
 .boss div { display: flex; justify-content: space-between; } .boss span { color: var(--dim); }
