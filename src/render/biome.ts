@@ -2,7 +2,7 @@ import type { Biome } from "../sim/types";
 
 type Pair = [dark: number, light: number];
 
-/** Everything that makes a landscape: light, ground and air. The swarm's creep and the colony's machines look the same everywhere. */
+/** Everything that makes a landscape: light, ground, air and what the swarm's way turns into. The colony's machines look the same everywhere. */
 export interface BiomeLook {
   haze: number;
   fog: number;
@@ -18,6 +18,9 @@ export interface BiomeLook {
   rock: Pair;
   /** Share of molten rock in the ground's cracks. */
   lava: number;
+  /** The swarm's way: its ground, the light in its veins, and the share of broken crust instead of slime. */
+  creep: { ground: Pair; vein: number; crust: number };
+  nest: { flesh: number; ridge: number; shell: number; glow: number };
   /** Plants per square, against the colony's jungle. */
   growth: number;
   /** What drifts over the board: its colour, how fast it rises, how often. */
@@ -37,6 +40,8 @@ export const BIOMES: Record<Biome, BiomeLook> = {
     cover: [0x265349, 0x598665],
     rock: [0x555b61, 0x7c7f81],
     lava: 0,
+    creep: { ground: [0x351d40, 0x653461], vein: 0xff61bc, crust: 0 },
+    nest: { flesh: 0x5b2f56, ridge: 0x43254a, shell: 0x2c2346, glow: 0xff3fa8 },
     growth: 1,
     air: { color: 0x58ffd2, rise: 0.12, size: 0.035, rate: 0.12, ash: 0 },
   },
@@ -52,6 +57,8 @@ export const BIOMES: Record<Biome, BiomeLook> = {
     cover: [0x1d1d21, 0x3a3a40],
     rock: [0x2a2c33, 0x50535b],
     lava: 1,
+    creep: { ground: [0x120e11, 0x2f2529], vein: 0xff2440, crust: 1 },
+    nest: { flesh: 0x3a2322, ridge: 0x2c1c1d, shell: 0x19161a, glow: 0xff3a24 },
     growth: 0.3,
     air: { color: 0xff8a3a, rise: 0.45, size: 0.03, rate: 0.4, ash: 0.25 },
   },

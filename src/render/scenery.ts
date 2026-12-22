@@ -264,18 +264,22 @@ export function createScenery(map: GameMap, pathDistance: (x: number, z: number)
 
 /** The hive mouth the swarm crawls out of. */
 export function createNest(map: GameMap) {
+  const { nest: tone } = lookOf(map);
+  const flesh = { ...FLESH, color: tone.flesh };
+  const shell = { ...SHELL, color: tone.shell };
+  const bio = { ...BIO, color: tone.glow };
   const p = new Parts();
-  p.add(turned([[1.05, -0.2], [0.98, 0.1], [0.8, 0.38], [0.62, 0.5], [0.5, 0.42], [0.42, 0.15], [0.36, -0.25]], 30), FLESH);
-  p.add(cyl(0.44, 0.38, 0.02, 24), { ...BIO, glow: 1.6 }, { at: [0, -0.02, 0] });
+  p.add(turned([[1.05, -0.2], [0.98, 0.1], [0.8, 0.38], [0.62, 0.5], [0.5, 0.42], [0.42, 0.15], [0.36, -0.25]], 30), flesh);
+  p.add(cyl(0.44, 0.38, 0.02, 24), { ...bio, glow: 1.6 }, { at: [0, -0.02, 0] });
   for (let i = 0; i < 11; i++) {
     const a = (i / 11) * Math.PI * 2;
     const c = Math.cos(a);
     const s = Math.sin(a);
     const front = c > 0.75;
     const h = front ? 0.3 : 0.75 + hash01(i, 3) * 0.6;
-    p.add(limb([[c * 1.15, -0.2, s * 1.15], [c * 1.0, h * 0.5, s * 1.0], [c * 0.72, h * 0.9, s * 0.72], [c * 0.32, h * 1.12, s * 0.32]], 0.13, 0.014, 8, 14), i % 2 ? SHELL : { ...FLESH, color: 0x43254a });
-    p.add(ball(0.09, 10), BIO, { at: [c * 0.88, 0.32, s * 0.88], scale: [1, 0.7, 1] });
-    p.add(limb([[c * 1.0, 0, s * 1.0], [c * 1.5, 0.05, s * 1.5 + 0.1], [c * 2.0, -0.12, s * 2.0 - 0.1]], 0.1, 0.02, 7, 9), FLESH);
+    p.add(limb([[c * 1.15, -0.2, s * 1.15], [c * 1.0, h * 0.5, s * 1.0], [c * 0.72, h * 0.9, s * 0.72], [c * 0.32, h * 1.12, s * 0.32]], 0.13, 0.014, 8, 14), i % 2 ? shell : { ...flesh, color: tone.ridge });
+    p.add(ball(0.09, 10), bio, { at: [c * 0.88, 0.32, s * 0.88], scale: [1, 0.7, 1] });
+    p.add(limb([[c * 1.0, 0, s * 1.0], [c * 1.5, 0.05, s * 1.5 + 0.1], [c * 2.0, -0.12, s * 2.0 - 0.1]], 0.1, 0.02, 7, 9), flesh);
   }
   for (let i = 0; i < 9; i++) p.around(1, limb([[0, 0, 0], [-0.05, 0.12, 0], [-0.14, 0.2, 0]], 0.03, 0.002, 6, 5), BONE, { radius: 0.56, at: [0, 0.46, 0], start: i * 0.7 });
   const mesh = new Mesh(p.build(), SOLID);
@@ -285,7 +289,7 @@ export function createNest(map: GameMap) {
   const group = new Group();
   group.position.set(worldX(map, x) - (next.x - x) * 0.25, 0, worldZ(map, y) - (next.y - y) * 0.25);
   group.rotation.y = Math.atan2(-(next.y - y), next.x - x);
-  const light = new PointLight(0xff3f9e, 9, 6, 1.8);
+  const light = new PointLight(tone.glow, 9, 6, 1.8);
   light.position.set(0, 1.1, 0);
   group.add(mesh, light);
   return { group, update: (time: number) => void (light.intensity = 8 + Math.sin(time * 1.7) * 3) };

@@ -91,11 +91,25 @@ function boardTexture(map: GameMap) {
 
 const GROUND = /* glsl */ `
 uniform float uTime; uniform sampler2D uNoise; uniform sampler2D uBoard; uniform vec2 uHalf; uniform float uLength; uniform float uBuild;
-uniform vec3 uSoil[2]; uniform vec3 uSlab[2]; uniform vec3 uCover[2]; uniform vec3 uRock[2]; uniform float uLava;
+uniform vec3 uSoil[2]; uniform vec3 uSlab[2]; uniform vec3 uCover[2]; uniform vec3 uRock[2]; uniform float uLava; uniform vec3 uCreep[2]; uniform vec3 uVein; uniform float uCrust;
 varying vec3 vWorld;
 vec4 board(vec2 w){ return texture2D(uBoard, (w + uHalf + ${MARGIN.toFixed(1)}) / (uHalf * 2. + ${(MARGIN * 2).toFixed(1)})); }
 float outsideBoard(vec2 w){ vec2 d = max(vec2(0.), abs(w) - uHalf); return length(d); }
-struct Ground { float height; float slab; float moss; float creep; float vein; float seam; float along; float deposit; float crack; float lava; };
+struct Ground { float height; float slab; float moss; float creep; float vein; float seam; float along; float deposit; float crack; float lava; float ash; };
+vec2 h22(vec2 p){ vec3 q = fract(vec3(p.xyx) * vec3(.1031, .1030, .0973)); q += dot(q, q.yzx + 33.33); return fract((q.xx + q.yz) * q.zy); }
+/** Distance to the seam between two broken plates, and a number per plate. */
+vec2 plates(vec2 p){
+  vec2 i = floor(p), f = fract(p), near; float a = 8., b = 8., id = 0.;
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+    vec2 o = vec2(float(x), float(y)), h = h22(i + o), r = o + h - f; float d = dot(r, r);
+    if (d < a) { a = d; near = r; id = h.x; }
+  }
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+    vec2 o = vec2(float(x), float(y)), r = o + h22(i + o) - f, q = r - near;
+    if (dot(q, q) > .0001) b = min(b, dot(.5 * (near + r), normalize(q)));
+  }
+  return vec2(b, id);
+}
 Ground ground(vec2 w){
   Ground g;
   vec4 a = texture2D(uNoise, w * .035), b = texture2D(uNoise, w * .13 + .37), c = texture2D(uNoise, w * .55), f = texture2D(uNoise, w * 1.9);
@@ -111,19 +125,28 @@ Ground ground(vec2 w){
   float reach = d.r + (b.r - .5) * .42 + (c.g - .5) * .18;
   g.creep = smoothstep(.74, .5, reach) * step(out_, 2.5);
   g.vein = smoothstep(.3, .95, texture2D(uNoise, w * .21 + .11).b) * g.creep;
+  float crust = 0.;
+  g.ash = 0.;
+  if (uCrust > 0. && reach < 1.4) {
+    vec2 p = plates(w * 2.1 + (b.rg - .5) * .9);
+    crust = smoothstep(.015, .09, p.x) * (.5 + .5 * p.y);
+    // Not every seam is open: heat gathers where the plates have broken apart.
+    g.vein = smoothstep(.03 + c.g * .11, .0, p.x) * smoothstep(.42, .66, texture2D(uNoise, w * .27 + .11).r + smoothstep(.5, .1, d.r) * .13) * g.creep;
+    g.ash = smoothstep(1.15, .72, reach) * (1. - g.creep) * step(out_, 2.5);
+  }
   // Molten rock: wide rivers in the wild, thin seams between the plates.
   g.lava = 0.;
   if (uLava > 0.) {
     float river = texture2D(uNoise, w * .045 + .23).b, thread = texture2D(uNoise, w * .16 + .61).b;
     float wild = smoothstep(.2, 1.6, out_ + (b.r - .5));
-    g.lava = max(smoothstep(.7, .95, river + (c.r - .5) * .22) * wild, smoothstep(.72, .97, thread + (c.g - .5) * .2) * mix(.55 * (1. - g.slab * .75), .8, wild)) * (1. - g.creep) * (1. - d.a) * uLava;
+    g.lava = max(smoothstep(.7, .95, river + (c.r - .5) * .22) * wild, smoothstep(.72, .97, thread + (c.g - .5) * .2) * mix(.55 * (1. - g.slab * .75), .8, wild)) * (1. - g.creep) * (1. - d.a) * uLava * smoothstep(.75, 1.5, d.r);
   }
   g.along = d.g;
   g.deposit = d.a * inside;
   float slabH = (1. - g.seam) * .5 - g.crack * .35 + f.r * .12;
   float soilH = c.r * .9 + f.g * .5;
   g.height = mix(soilH, slabH, g.slab) + g.moss * (.25 + f.a * .7);
-  g.height = mix(g.height, .5 + c.g * .9 + g.vein * 1.1 + f.r * .15, g.creep);
+  g.height = mix(g.height, uCrust > 0. ? crust * 1.5 + c.g * .5 + f.r * .3 : .5 + c.g * .9 + g.vein * 1.1 + f.r * .15, g.creep);
   g.height = mix(g.height, .1, g.lava);
   return g;
 }`;
@@ -162,6 +185,9 @@ export function createTerrain(map: GameMap): Terrain {
       uBuild: build,
       ...Object.fromEntries((["soil", "slab", "cover", "rock"] as const).map((k) => [`u${k[0].toUpperCase()}${k.slice(1)}`, { value: look[k].map((c) => new Color(c)) }])),
       uLava: { value: look.lava },
+      uCreep: { value: look.creep.ground.map((c) => new Color(c)) },
+      uVein: { value: new Color(look.creep.vein) },
+      uCrust: { value: look.creep.crust },
     });
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nvarying vec3 vWorld;")
@@ -183,7 +209,8 @@ export function createTerrain(map: GameMap): Terrain {
         vec3 col = mix(soil, slab, g.slab);
         col = mix(col, moss, g.moss * mix(1., .8, g.slab));
         col = mix(col, rock, smoothstep(.5, 1.6, vWorld.y) * smoothstep(.62, .4, fine.a + broad.r * .3));
-        vec3 creep = mix(vec3(.035,.012,.05), vec3(.13,.035,.12), fine.g);
+        vec3 creep = mix(uCreep[0], uCreep[1], fine.g);
+        col = mix(col, vec3(.17,.155,.15) * (.6 + fine.r * .7), g.ash * smoothstep(.3, .6, fine.a) * .75);
         col = mix(col, creep, g.creep);
         col = mix(col, col * .45 + vec3(.01,.05,.045), g.deposit * .7);
         col = mix(col, vec3(.02,.008,.006), smoothstep(.05, .4, g.lava));
@@ -191,7 +218,7 @@ export function createTerrain(map: GameMap): Terrain {
       )
       .replace(
         "#include <roughnessmap_fragment>",
-        "float roughnessFactor = mix(mix(.95, .68 + fine.r * .25, g.slab * (1. - g.moss)), .3 + fine.r * .35, g.creep);",
+        "float roughnessFactor = mix(mix(.95, .68 + fine.r * .25, g.slab * (1. - g.moss)), mix(.3, .55, uCrust) + fine.r * .35, g.creep);",
       )
       .replace(
         "#include <normal_fragment_maps>",
@@ -210,7 +237,7 @@ export function createTerrain(map: GameMap): Terrain {
           totalEmissiveRadiance += mix(vec3(.8,.045,.0), vec3(1.5,.3,.03), smoothstep(.4, 1.15, heat)) * heat * 1.35;
         }
         float pulse = pow(.5 + .5 * sin(g.along * uLength * .8 - uTime * 2.2), 6.);
-        totalEmissiveRadiance += vec3(1., .12, .5) * g.vein * (.16 + pulse * .75);
+        totalEmissiveRadiance += uVein * g.vein * (mix(.16, .55, uCrust) + pulse * mix(.75, 1.9, uCrust));
         vec2 q = abs(fract(w + uHalf) - .5);
         float line = smoothstep(.455, .47, max(q.x, q.y)) * smoothstep(.5, .485, max(q.x, q.y));
         float open = step(outsideBoard(w), 0.) * board(w).b * (1. - g.creep);

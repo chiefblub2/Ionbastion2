@@ -28,7 +28,7 @@ function sketch(map: GameMap) {
   const dots = map.deposits.map((d) => `<circle class="${d.kind}" cx="${d.x + 0.5}" cy="${d.y + 0.5}" r=".36"/>`).join("");
   const nest = map.path[0];
   const core = map.path.at(-1)!;
-  return `<svg class="sketch" viewBox="0 0 ${map.width} ${map.height}" aria-hidden="true"><polyline points="${line}"/>${dots}<circle class="nest" cx="${nest.x + 0.5}" cy="${nest.y + 0.5}" r=".75"/><circle class="core" cx="${core.x + 0.5}" cy="${core.y + 0.5}" r=".75"/></svg>`;
+  return `<svg class="sketch ${map.biome ?? "colony"}" viewBox="0 0 ${map.width} ${map.height}" aria-hidden="true"><polyline points="${line}"/>${dots}<circle class="nest" cx="${nest.x + 0.5}" cy="${nest.y + 0.5}" r=".75"/><circle class="core" cx="${core.x + 0.5}" cy="${core.y + 0.5}" r=".75"/></svg>`;
 }
 
 /** Mutations of a swarm; those that rise against `before` are marked. */
