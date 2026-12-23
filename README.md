@@ -19,7 +19,7 @@ npm run build    # production build to dist/
 
 ## How a run works
 
-1. Hold the Ion Core through four missions. Build beside the path, drill ore, spend it.
+1. Hold the Ion Core through three acts of four missions each. Build beside the path, drill ore, spend it.
 2. After each mission the aliens become resistant to the damage type you used most. The act map shows what comes next.
 3. Mutated aliens drop genomes. In a camp, repair the core or use genomes to mutate towers. In the second act, mutated towers can be raised to mutation II, in the third they can take a second genome.
 4. Core damage stays with you. If the core falls, the run is over.
@@ -27,6 +27,8 @@ npm run build    # production build to dist/
 The waves differ from run to run. From the second mission on, one of them is special, for example all flying; the mission card says which.
 
 Once all aliens of a wave are on the board, you can call the next wave early for extra ore.
+
+Every win opens the next of five difficulty levels, and each level adds a rule. After your first finished run there is also a daily run, with the same maps and waves for everyone, and a history of your last runs. All of it is stored on your device only.
 
 The game saves on its own, also in the middle of a wave. After the first visit it also starts without a network.
 

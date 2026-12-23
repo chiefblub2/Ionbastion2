@@ -52,6 +52,20 @@ New in the hive:
 | Cold Blood | mutation: slows and stuns are weaker |
 | Bloodlust | mutation: aliens below half their HP are faster |
 
+## Difficulty
+
+Every win opens the next level. A level keeps the rules of those before it.
+
+| Level | New rule |
+| --- | --- |
+| 1 | Aliens have more HP |
+| 2 | Aliens start with one mutation |
+| 3 | Camps repair less |
+| 4 | Two special waves per mission, with more HP |
+| 5 | Bosses have more HP |
+
+The daily run takes its seed from the date (UTC) and is always at normal difficulty. The first finished run of a day counts. There is no server: the result can only be copied as text.
+
 ## Content
 
 | Area | Scope |
@@ -82,6 +96,7 @@ Not included: multiplayer, editor, campaign, permanent progression, music.
 - [x] 10 Clearer for new players, after a first user test: one resource, drills and adaptation that explain themselves, one step at a time after a mission
 - [x] 11 Variety: wave lists, special waves, mutation level II, stronger Flak and Cryo Field
 - [x] 12 Third act
+- [x] 13 Reasons for the next run: difficulty 1 to 5, daily run, history
 
 Measured on the author's computer: 120 FPS on every quality level. The laptop ran hot at that rate, so the game draws at most 60 frames per second, and 30 while it rests (menu, pause, quiet build phase, window in the background).
 

@@ -1,4 +1,5 @@
 import { expect, test } from "vitest";
+import { MAX_DIFFICULTY, rulesTo } from "../content/difficulty";
 import { GENOMES, HYBRIDS, second } from "../content/genomes";
 import { ACTS, SPECIALS } from "../content/missions";
 import { MAX_MUTATION, MUTATIONS, MUTATION_KINDS } from "../content/mutations";
@@ -17,6 +18,7 @@ const sentences = [
   ...Object.values(HYBRIDS).flatMap((h) => Object.values(h).map(graftText)),
   ...Object.values(HYBRIDS).flatMap((h) => Object.values(h).map((g) => graftText(second(g)))),
   ...Object.values(SPECIALS).map((s) => s.text),
+  ...rulesTo(MAX_DIFFICULTY),
   ...Object.values(ALIENS).flatMap(alienTraits),
   ...ACTS.flatMap((a, i) => [bossText(i + 1), ...a.news]),
   ...MUTATION_KINDS.flatMap((k) => Array.from({ length: MAX_MUTATION }, (_, i) => mutationText(k, i + 1))),

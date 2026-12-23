@@ -14,7 +14,7 @@ await browser.close();
 
 /** A window with the game and everything a player does in it. */
 async function open(run?: Run) {
-  const page = await (await browser.newContext({ viewport: { width: 960, height: 600 } })).newPage();
+  const page = await (await browser.newContext({ viewport: { width: 960, height: 600 }, permissions: ["clipboard-read", "clipboard-write"] })).newPage();
   if (run) await page.addInitScript((text) => localStorage.getItem("xeno:run") ?? localStorage.setItem("xeno:run", text), JSON.stringify(run));
   // Set as soon as the page offers the game, so a reload draws nothing either.
   await page.addInitScript(() => {
@@ -93,7 +93,7 @@ async function open(run?: Run) {
 }
 
 async function colony({ page, errors, reload, settle, state, click, find, step, visible, hint, toRelics, end }: Awaited<ReturnType<typeof open>>) {
-  await page.click('[data-a="start"]');
+  await page.click('[data-a="new"]');
   await settle(400);
   await hint(/Railgun/);
   step("a run starts with a hint");
@@ -323,7 +323,7 @@ async function rifts({ page, errors, reload, settle, state, click, find, step, v
   assert.deepEqual(errors, []);
 }
 
-async function hive({ page, errors, reload, state, click, step, visible, toRelics, end }: Awaited<ReturnType<typeof open>>) {
+async function hive({ page, errors, reload, state, click, find, step, visible, toRelics, end }: Awaited<ReturnType<typeof open>>) {
   await page.click('[data-a="resume"]');
   await toRelics();
   await page.click(".relic >> nth=0");
@@ -385,12 +385,42 @@ async function hive({ page, errors, reload, state, click, step, visible, toRelic
   assert.match(await page.locator("main h1").innerText(), /victory/i);
   assert.equal(await page.locator(".log td:first-child").count(), 12);
   step("the third boss wins the run");
+  assert.match(await page.locator(".gained").innerText(), /Difficulty 1 unlocked/);
+  await page.click('[data-a="new"]');
+  assert.ok(await page.locator('[data-level="2"]').isDisabled());
+  await page.click('[data-level="1"]');
+  assert.equal(await page.locator('[data-level="1"]').getAttribute("aria-checked"), "true");
   await page.click('[data-a="start"]');
   assert.ok(!(await visible(".guide:not(.news)")));
+  await page.keyboard.press("i");
+  assert.match(await page.locator(".mods").innerText(), /Difficulty 1[^]*\d+% more HP/);
+  await page.keyboard.press("Escape");
+  step("a win opens the next difficulty");
   await end("lost");
   assert.match(await page.locator("main h1").innerText(), /defeat/i);
   await reload();
   assert.ok(!(await visible('[data-a="resume"]')));
   step("a loss ends the run for good");
+  assert.match(await page.locator(".best").innerText(), /Best result: Victory with/);
+  await page.click('[data-a="daily"]');
+  await page.click('[data-a="daily-start"]');
+  await page.keyboard.press("1");
+  const spot = await find("free");
+  await click(spot);
+  assert.equal((await state()).towers.length, 1);
+  await end("lost");
+  await page.click('[data-a="copy"]');
+  await page.waitForFunction(() => document.querySelector('[data-a="copy"]')!.textContent === "Copied");
+  assert.match(await page.evaluate(() => navigator.clipboard.readText()), /daily run \d{4}-\d\d-\d\d\nDefeat after 0 of 12 missions\nhttp/);
+  await page.click('[data-a="title"]');
+  await page.click('[data-a="daily"]');
+  assert.match(await page.locator(".note").innerText(), /Your result[^]*Defeat after 0/);
+  // The same seed again, but nothing of the first try is left.
+  await page.click('[data-a="daily-start"]');
+  assert.equal((await state()).towers.length, 0);
+  await page.click('.hud [data-a="menu"]');
+  await page.click('[data-a="history"]');
+  assert.equal(await page.locator(".runs td:first-child").count(), 3);
+  step("the daily run counts once and can be shared");
   assert.deepEqual(errors, []);
 }

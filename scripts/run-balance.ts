@@ -15,6 +15,8 @@ const MINE = [1, 2, 2, 3];
 const RIGS = [1, 1, 2, 2, 3];
 /** `-- act2`, `-- act3`: every run starts on paper at the way into that act, so plans that never get there can be judged too. */
 const from = Number(process.argv.find((a) => /^act\d$/.test(a))?.[3] ?? 1);
+/** `-- level3`: difficulty of the runs. */
+const difficulty = Number(process.argv.find((a) => /^level\d$/.test(a))?.[5] ?? 0);
 const PLANS: Record<string, Plan & { lab?: boolean }> = {
   smart: { drills: MINE, towers: "smart" },
   "smart rigs": { drills: MINE, rigs: RIGS, towers: "smart" },
@@ -41,7 +43,7 @@ for (const [name, plan] of Object.entries(PLANS)) {
   let spare = 0;
   const used: Record<Genome, number> = { chitin: 0, spore: 0, synapse: 0 };
   for (let seed = first; seed <= last; seed++) {
-    let run: Run = from > 1 ? wayInto(from, seed * 7919) : newRun(seed * 7919);
+    let run: Run = from > 1 ? wayInto(from, seed * 7919, { difficulty }) : newRun(seed * 7919, { difficulty });
     let main: TowerKind[] = [];
     let missions = 0;
     while (run.phase !== "won" && run.phase !== "lost") {

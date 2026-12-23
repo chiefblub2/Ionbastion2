@@ -7,7 +7,7 @@ import type { Alien, AlienKind, BossPhase, DamageType, Drill, Layer, Point, Swar
 export function spawn(game: Game, kind: AlienKind, distance = 0) {
   const s = game.state;
   const { hp: base, heal, phases } = ALIENS[kind];
-  const hp = Math.round(base * (1 + game.mission.hpGrowth * (s.wave - 1)) * swarmHp(game.mission.swarm) * (game.mission.toughness ?? 1));
+  const hp = Math.round(base * (1 + game.mission.hpGrowth * (s.wave - 1)) * swarmHp(game.mission.swarm) * (game.mission.toughness ?? 1) * (phases ? (game.mission.bossHp ?? 1) : 1));
   const alien: Alien = { id: s.nextId++, kind, hp, maxHp: hp, distance: Math.max(0, distance), pace: 1, act: heal?.interval ?? phases?.[0].brood.every ?? 0 };
   const crust = ALIENS[kind].crust ?? phases?.[0].crust?.hits;
   if (crust) alien.crust = crust;

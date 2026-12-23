@@ -1,6 +1,7 @@
 import { GENOME_KINDS } from "../content/genomes";
 import { TOWER_KINDS } from "../content/towers";
 import type { DamageType, Genome } from "../sim/types";
+import { type RunRecord, newRecord, settle } from "./record";
 import { type Run, canSplice, choose, finishMission, leaveCamp, newRun, repair, splice, takeRelic } from "./run";
 
 /** Plays a run on paper until `until` holds: missions are won with different damage types, camps splice what they can. */
@@ -21,4 +22,12 @@ export function onPaper(run: Run, until: (r: Run) => boolean): Run {
 }
 
 /** A run that has just beaten the boss before an act and chooses its strong relic. */
-export const wayInto = (act: number, seed: number) => onPaper(newRun(seed), (r) => r.phase === "act" && r.act === act - 1);
+export const wayInto = (act: number, seed: number, options?: Parameters<typeof newRun>[1]) => onPaper(newRun(seed, options), (r) => r.phase === "act" && r.act === act - 1);
+
+/** The record of someone who has won at normal difficulty and at the first two levels, lost a few times and played today's daily run. */
+export function someRecord(today: string): RunRecord {
+  const won = onPaper(newRun(3), (r) => r.phase === "won");
+  const lost = (missions: number, extra: Partial<Run> = {}): Run => ({ ...won, phase: "lost", core: 0, log: won.log.slice(0, missions), ...extra });
+  const day = (back: number) => new Date(Date.parse(today) - back * 864e5).toISOString().slice(0, 10);
+  return [lost(4), lost(9), won, lost(6, { difficulty: 1 }), { ...won, difficulty: 1, core: 11 }, lost(2, { difficulty: 2 }), { ...won, difficulty: 2, core: 6 }, lost(8, { daily: today })].reduce((record, run, i) => settle(record, run, day(8 - i)).record, newRecord());
+}

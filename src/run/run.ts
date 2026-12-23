@@ -1,4 +1,5 @@
 import { RUN } from "../content/act";
+import { rulesOf } from "../content/difficulty";
 import { CORTEX, CRADLE, CRUCIBLE, GATE, GULLET, LANDFALL, MARROW, OSSUARY, REACH, SLAG, SPAN, YARD } from "../content/maps";
 import { ACTS } from "../content/missions";
 import { ANSWER, MAX_MUTATION, MUTATIONS, MUTATION_KINDS, wildsOf } from "../content/mutations";
@@ -53,6 +54,12 @@ export interface Run {
   log: MissionLog[];
   /** The player has never won a mission: hints, and the waves they are written for. */
   first?: true;
+  /** Absent at normal difficulty. */
+  difficulty?: number;
+  /** The day of a daily run. */
+  daily?: string;
+  /** Set once a finished run stands in the record: whether it is the new best, the day's daily result, and which difficulty it opened. */
+  counted?: { best?: true; daily?: true; opens?: number };
 }
 
 const PLACES: { first: GameMap; middle: GameMap[]; last: GameMap }[] = [
@@ -81,7 +88,14 @@ export function actOf(seed: number, act: number): Stop[][] {
   ];
 }
 
-export const newRun = (seed: number, first = false): Run => ({
+/** What the aliens carry from the start at higher difficulties. */
+function born(seed: number, difficulty: number): Swarm {
+  const random = streamOf(seed, "born");
+  const kinds = wildsOf(1);
+  return Object.fromEntries(Array.from({ length: rulesOf(difficulty).mutations }, () => [kinds.splice(Math.floor(random() * kinds.length), 1)[0], 1]));
+}
+
+export const newRun = (seed: number, { first, difficulty = 0, daily }: { first?: boolean; difficulty?: number; daily?: string } = {}): Run => ({
   v: 1,
   seed: seed >>> 0,
   act: 1,
@@ -91,12 +105,14 @@ export const newRun = (seed: number, first = false): Run => ({
   maxCore: RUN.core,
   genomes: { chitin: 0, spore: 0, synapse: 0 },
   hybrids: {},
-  swarm: {},
+  swarm: born(seed, difficulty),
   relics: [],
   offers: [],
   harvest: {},
   log: [],
   ...(first && { first }),
+  ...(difficulty && { difficulty }),
+  ...(daily && { daily }),
 });
 
 /** The swarm as it will stand at a stop: what it has, its answer and the stop's wild mutation. */
@@ -133,6 +149,7 @@ export function missionOf(run: Run): Mission {
   const stop = stopOf(run);
   if (stop?.kind !== "mission") throw new Error("the run is not in a mission");
   const mods = modsOf(run.relics);
+  const rules = rulesOf(run.difficulty);
   const { id: _, name: __, map: ___, others: ____, ...stage } = ACTS[run.act - 1].missions[stop.stage];
   return {
     ...stage,
@@ -148,7 +165,8 @@ export function missionOf(run: Run): Mission {
     ...(run.potent && { potent: run.potent }),
     ...(run.twins && { twins: run.twins }),
     mods,
-    toughness: (stage.toughness ?? 1) * (stop.elite ? RUN.elite.toughness : 1),
+    toughness: (stage.toughness ?? 1) * (stop.elite ? RUN.elite.toughness : 1) * rules.hp,
+    ...(rules.bossHp !== 1 && { bossHp: rules.bossHp }),
   };
 }
 
@@ -237,9 +255,12 @@ export function splice(run: Run, tower: TowerKind, genome: Genome): Run {
   };
 }
 
+/** Core points a camp repairs. */
+export const repairOf = (run: Run) => rulesOf(run.difficulty).repair;
+
 export function repair(run: Run): Run {
   if (!canRepair(run)) return run;
-  return { ...run, campUsed: used(run, "repair"), core: Math.min(run.maxCore, run.core + RUN.repair) };
+  return { ...run, campUsed: used(run, "repair"), core: Math.min(run.maxCore, run.core + repairOf(run)) };
 }
 
 export const leaveCamp = (run: Run): Run => (run.phase === "camp" ? advance(run) : run);

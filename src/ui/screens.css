@@ -15,6 +15,18 @@
 .name .pitch { font-size: 20px; max-width: 26ch; margin: 14px 0 18px; }
 .name .go { min-width: 220px; justify-content: center; }
 
+.more-ways, .ways { display: flex; gap: 12px; } .name .more-ways .go { min-width: 104px; height: 46px; padding: 0 18px; font-size: 16px; font-weight: 600; }
+.main-ways { display: grid; gap: 14px; }
+.name .best { color: var(--dim); font-size: 15px; }
+.levels { display: grid; gap: 8px; width: min(680px, 100%); }
+.level { display: grid; grid-template-columns: 110px 1fr auto; gap: 14px; align-items: center; min-height: 50px; padding: 8px 18px; text-align: left; } .level span { color: var(--dim); } .level small { color: var(--dim); }
+.level.on { border-color: rgb(255 154 74 / 0.45); } .level.on span { color: var(--text); } .level[aria-checked="true"] { border-color: var(--warm); background: rgb(48 30 16 / 0.88); } .level:disabled { opacity: 0.55; cursor: default; } .level:not(:disabled):hover { border-color: var(--warm); }
+.ends { color: var(--warm); } .today { font-size: 20px; font-weight: 600; user-select: text; -webkit-user-select: text; } .note .go { justify-self: start; height: 46px; font-size: 16px; }
+.wins { display: flex; flex-wrap: wrap; gap: 4px 22px; } .runs { width: min(760px, 100%); } .runs small { color: var(--ion); margin-left: 6px; } .runs .won td:nth-child(2) { color: var(--ore); font-weight: 600; }
+.gained { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 14px; } .gained b { color: #ffc77a; border: 1px solid #ffb45a; border-radius: 3px; padding: 5px 14px; }
+.strip .game { margin: 0; font-size: 16px; color: var(--ion); }
+.tag { color: var(--warm); font-weight: 600; white-space: nowrap; } .tag[title] { cursor: help; }
+
 .strip { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; padding: 9px 10px 9px 18px; }
 .strip b { font-size: 18px; margin-left: 4px; font-variant-numeric: tabular-nums; } .strip .core b { color: var(--ion); }
 .genomes, .hybrids, .relics { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; }

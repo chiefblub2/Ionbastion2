@@ -84,7 +84,7 @@ async function mission(width: number, height: number, notch: number) {
   const size = `${width}x${height}`;
   const page = await open(width, height, notch);
   const shot = (name: string) => picture(page, `${size}-${name}`);
-  await page.tap('[data-a="start"]');
+  await page.tap('[data-a="new"]');
   // Always the same board.
   await page.evaluate((run) => (window as never as Hook).__xeno.go(run), choose(newRun(5), 0));
   await page.waitForTimeout(700);
@@ -247,6 +247,21 @@ async function menus(width: number, height: number, notch: number) {
     if (name !== "map") continue;
     await page.tap(".relics i");
     assert.ok(await page.locator(".tip").isVisible(), "a relic does not explain itself on tap");
+  }
+  // Those runs stand in the record now, so the title leads further.
+  // With an open run it has one more button.
+  await page.evaluate((run) => (window as never as Hook).__xeno.go(run), screens().map!);
+  for (const name of ["record", "new", "daily", "history"]) {
+    if (name !== "new") await page.tap('.strip [data-a="title"]');
+    if (name !== "record") await page.tap(`[data-a="${name}"]`);
+    await picture(page, `${size}-${name}`);
+    assert.deepEqual(await flaws(page), [], `${size} ${name}`);
+    if (name === "record") assert.ok((await page.locator(".name > p").first().boundingBox())!.y >= 0 && (await page.locator(".best").boundingBox())!.y < height - 12, `${size}: the title does not fit`);
+    if (name === "history") assert.ok((await page.locator(".runs tr").count()) > 2);
+    else {
+      const { y, height: h } = (await page.locator(".screen .go").last().boundingBox())!;
+      assert.ok(y >= 0 && y + h <= height, `${size} ${name}: the way on is out of sight at ${Math.round(y)}`);
+    }
   }
   await page.context().close();
   console.log("ok", size, "menus");

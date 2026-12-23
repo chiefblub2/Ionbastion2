@@ -51,7 +51,8 @@
   .screen { padding: calc(6px + var(--st)) calc(10px + var(--sr)) calc(6px + var(--sb)) calc(10px + var(--sl)); }
   .screen h1 { font-size: 24px; } .screen h3 { font-size: 13px; margin-bottom: 2px; }
   .page { padding: 6px 0 0; gap: 8px; } .lead { margin-top: -6px; font-size: 14px; }
-  .screen.title { padding-left: calc(28px + var(--sl)); } .screen.title h1 { font-size: 34vh; } .name { gap: 8px; } .name > p:first-child { font-size: 18px; } .name .pitch { font-size: 16px; margin: 8px 0; }
+  .screen.title { padding-left: calc(28px + var(--sl)); } .screen.title h1 { font-size: 30vh; } .name { gap: 8px; } .name > p:first-child { font-size: 18px; } .name .pitch { font-size: 16px; margin: 8px 0; }
+  .screen.title { justify-content: safe center; } .main-ways { display: flex; gap: 12px; } .name .go { height: 44px; min-width: 150px; } .levels { grid-template-columns: 1fr 1fr; gap: 6px; width: 100%; } .level { min-height: 46px; padding: 4px 12px; grid-template-columns: 82px 1fr; gap: 0 10px; font-size: 14px; } .level small { grid-column: 2; font-size: 12px; } .level small:empty { display: none; } .today { font-size: 16px; } .page > .ways .go { height: 44px; }
   .strip { flex: none; position: relative; padding: 0 74px 0 12px; font-size: 14px; gap: 2px 16px; min-height: 44px; } .strip b { font-size: 16px; } .strip button { position: absolute; right: 4px; top: 0; min-height: 44px; } .hybrids img { width: 34px; height: 34px; }
   .track { font-size: 12px; } .track li { padding-top: 18px; } .track li:not(.here) small, .track .ahead span + small + span { display: none; } .track .here { flex: 2; display: flex; flex-wrap: wrap; justify-content: center; column-gap: 5px; } .track li::after { top: 0; }
   .stops { gap: 10px; flex-direction: row; align-items: stretch; } .stop { padding: 10px 14px; gap: 8px; } .stop h2 { font-size: 19px; } .stop header p { font-size: 13px; margin: 0; } .sketch { width: 100px; }
@@ -74,6 +75,7 @@
   .screen { padding: calc(12px + var(--st)) 12px calc(12px + var(--sb)); }
   .screen.title { padding: 0 24px; } .screen.title h1 { font-size: 30vw; }
   .screen h1 { font-size: 28px; } .lead { font-size: 15px; margin-top: -8px; } .page { padding: 14px 0 0; gap: 14px; justify-content: flex-start; margin: 0 auto; }
+  .level { grid-template-columns: 92px 1fr; padding: 8px 12px; } .level small { grid-column: 2; } .level small:empty { display: none; } .runs th, .runs td { padding-left: 6px; padding-right: 6px; }
   .strip { flex: none; padding: 6px 6px 6px 14px; font-size: 14px; } .strip button { min-height: 44px; }
   .track li { padding-inline: 1px; } .track li > * { display: none; } .track .here > * { display: block; } .track .here { flex: 2.6; }
   .stop { max-width: none; width: 100%; padding: 14px 16px; gap: 10px; } .stop h2 { font-size: 22px; } .sketch { width: 120px; } .stop .go { align-self: stretch; }

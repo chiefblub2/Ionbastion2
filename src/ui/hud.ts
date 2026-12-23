@@ -1,5 +1,6 @@
 import { ALIENS } from "../content/aliens";
 import { ANSWER, MAX_MUTATION, MUTATIONS, MUTATION_KINDS } from "../content/mutations";
+import { difficultyName, rulesTo } from "../content/difficulty";
 import { DRILL } from "../content/economy";
 import { TOWERS, TOWER_KINDS } from "../content/towers";
 import { GENOMES, HYBRIDS } from "../content/genomes";
@@ -80,6 +81,7 @@ export interface HudRun {
   guide?: boolean;
   /** Whether another mission follows in which the swarm answers. */
   learns?: boolean;
+  difficulty?: number;
   /** What the swarm grew for this mission. */
   news?: ReturnType<typeof newsOf>;
   relics?: RelicKind[];
@@ -205,7 +207,9 @@ export class Hud {
   private modsHtml() {
     const { swarm = {}, hybrids = {}, specials = [] } = this.game.mission;
     const group = (title: string, items: string[], after = "") => (items.length ? `<section><h3>${title}</h3><ul>${items.join("")}</ul>${after}</section>` : "");
+    const { difficulty = 0 } = this.run;
     return (
+      group(difficultyName(difficulty), rulesTo(difficulty).map((text) => `<li><b>${text}</b></li>`)) +
       group("Aliens", MUTATION_KINDS.filter((k) => swarm[k]).map((k) => `<li><b>${mutationText(k, swarm[k]!)}</b><small>${mutationName(k, swarm[k]!)}</small></li>`), towersHtml(this.game.mission, this.icon)) +
       group("Special waves", specials.map((w) => `<li><b>${specialText(w)}</b></li>`)) +
       group("Towers", TOWER_KINDS.filter((k) => hybrids[k]).map((k) => {

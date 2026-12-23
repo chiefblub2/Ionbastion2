@@ -147,6 +147,8 @@ export interface Mission {
   mods?: Mods;
   /** Factor on all alien health. */
   toughness?: number;
+  /** Another factor on the health of bosses. */
+  bossHp?: number;
   /** Highest level of towers and drills; `LEVELS` when absent. */
   maxLevel?: number;
   /** Which of the waves (counted from 0) are special. Only the interface reads it. */

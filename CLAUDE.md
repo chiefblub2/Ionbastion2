@@ -8,7 +8,7 @@ Notes for agents working on ION BASTION 2: XENO. Design and progress: `docs/desi
 npm run dev      # game on :4180
 npm test         # unit tests
 npm run build    # tsc --noEmit && vite build
-npx vite-node scripts/run-balance.ts -- 40       # bot plays whole runs with different plans, about a minute; `-- 1-40 smart` plays those seeds with that plan only (start several at once); `act2` and `act3` start at the way into that act
+npx vite-node scripts/run-balance.ts -- 40       # bot plays whole runs with different plans, about a minute; `-- 1-40 smart` plays those seeds with that plan only (start several at once); `act2` and `act3` start at the way into that act, `level3` sets the difficulty
 npx vite-node scripts/balance.ts                 # the same for single missions without mutations
 npx vite-node scripts/wave-lists.ts -- 1-34      # how hard each wave list and special wave is; `act2`, `act3` for the later acts; about a minute, start several ranges at once
 # with `npm run dev` running (headless Chrome, software WebGL):
@@ -65,10 +65,12 @@ Run `npm test` and `npm run build` before every push. Every push to `main` deplo
 - From the third act on a camp adds another genome as a second one (`Run.twins`, `Mission.twins`, level I) instead of replacing the first; `stepOf` in `run.ts` names the step. Ask `graftsOf` for all effects of a tower and `genesOf` for its look; `graftOf` is only the first.
 - Strong relics (`strong`, offered only between the acts, `after` the boss that brings them) are optional fields of `Mods`; the Field Crew is the only one that lives in the run itself.
 - Levels come from the data up to `topLevel(mission)`: `LEVELS`, or `Mission.maxLevel`.
+- Difficulty is data in `content/difficulty.ts`: each level changes a few `Rules` and keeps those before it. Ask `rulesOf(run.difficulty)`; the simulation only sees `toughness` and `bossHp`. `Run.difficulty` is absent at normal.
+- `run/record.ts` is the history of finished runs (`xeno:record`). `settle` counts a run once and leaves `Run.counted` on it; `openTo` says which difficulties a player may choose. A daily run is an ordinary run with the seed of its day (`Run.daily`, UTC); `begin` in `main.ts` drops the journal, because a second try has the same seed and mission ids.
 - `ui/screens.ts` draws everything outside a mission. After a mission it shows one thing at a time (`rewardSteps`); the steps are display only, the run knows just `reward` or `act`. `newsOf` in `run.ts` says where a new mutation comes from.
 - `ui/guide.ts` gives the hints of the first mission, one thought at a time, and names the button each is about.
 - Runs stored before Xenite was removed still load; `parseRun` drops it.
-- Balance goal: a mixed defense wins far more runs than any single damage type, and neither drills first nor no drills is best. Of the runs that reach a later act the mixed one wins about half of that act.
+- Balance goal: a mixed defense wins far more runs than any single damage type, and neither drills first nor no drills is best. Of the runs that reach a later act the mixed one wins about half of that act. Every difficulty wins less than the one before, the highest still sometimes.
 
 ## Rendering
 

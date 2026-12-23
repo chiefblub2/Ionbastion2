@@ -59,7 +59,7 @@ test("a special wave comes in the second half, never last, and has the health of
 });
 
 test("the very first mission keeps the waves its hints talk about", () => {
-  for (let seed = 1; seed < 9; seed++) expect(missionOf(choose(newRun(seed, true), 0)).waves).toEqual(ACTS[0].missions[0].waves);
+  for (let seed = 1; seed < 9; seed++) expect(missionOf(choose(newRun(seed, { first: true }), 0)).waves).toEqual(ACTS[0].missions[0].waves);
 });
 
 const camp = (over: Partial<Run> = {}): Run => ({ ...wayInto(2, 5), phase: "camp", act: 2, campUsed: undefined, hybrids: { railgun: "chitin" }, potent: undefined, genomes: { chitin: 9, spore: 9, synapse: 9 }, ...over });

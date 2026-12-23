@@ -1,10 +1,15 @@
 import { launch } from "./browser";
 import { type Outcome, type Run, choose, finishMission, leaveCamp, newRun, splice, takeRelic } from "../src/run/run";
-import { onPaper, wayInto } from "../src/run/sample";
+import { dayOf, settle } from "../src/run/record";
+import { onPaper, someRecord, wayInto } from "../src/run/sample";
 
 /** Pictures of every screen of a run into `shots/` (`npm run dev` running), and a check that nothing overflows sideways. `-- map camp` picks some. */
 const won = (dealt: Partial<Outcome["dealt"]>): Outcome => ({ status: "won", core: 14, kills: 118, mined: 640, dealt: { kinetic: 0, thermal: 0, shock: 0, acid: 0, ...dealt } });
-const states: Record<string, Run | undefined> = { title: undefined };
+const today = dayOf(new Date());
+const record = someRecord(today);
+/** Pages behind the title, by the buttons that lead there. */
+const PAGES: Record<string, string[]> = { best: [], new: ["new"], daily: ["daily"], history: ["history"] };
+const states: Record<string, Run | undefined> = { title: undefined, ...Object.fromEntries(Object.keys(PAGES).map((k) => [k, undefined])) };
 let run = finishMission(choose(newRun(5), 0), won({ kinetic: 9 }));
 states.reward = run;
 run = states.map = takeRelic(run, run.offers[0]);
@@ -35,6 +40,9 @@ states.won = onPaper(rifts, (r) => r.phase === "won");
 states.rifts = states["rift-boss"] = { ...states.boss, column: 5, lane: 0, phase: "mission", swarm: { carapace: 2, overbrood: 1 } };
 states.second = { ...states.rifts, hybrids: { railgun: "chitin", mortar: "spore", arc: "synapse", acid: "chitin", flak: "spore", cryo: "synapse" }, potent: ["railgun", "mortar", "arc", "acid", "flak", "cryo"] };
 states["level-4"] = { ...states.rifts, hybrids: {} };
+states["won-level"] = settle(record, { ...states.won, difficulty: 3, counted: undefined }, today).run;
+states["won-daily"] = { ...states.won, daily: today, counted: { daily: true } };
+states["map-level"] = { ...states["map-rifts"], difficulty: 5, daily: today };
 states.result = finishMission(run, { ...won({}), status: "lost", core: 0 });
 
 const INJECT: Record<string, string> = {
@@ -67,13 +75,17 @@ await browser.close();
 async function shoot(name: string, state: Run | undefined) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   if (state) await context.addInitScript((text) => localStorage.setItem("xeno:run", text), JSON.stringify(state));
+  if (name in PAGES || /level|daily/.test(name)) await context.addInitScript((text) => localStorage.setItem("xeno:record", text), JSON.stringify(record));
   const page = await context.newPage();
   page.on("pageerror", (e) => console.log("PAGE ERROR", name, e.message));
   await page.goto(`http://localhost:4180/?quality=${INJECT[name] ? "medium" : "low"}`, { timeout: 60000 });
   await page.waitForFunction("window.__xeno");
   if (state) await page.evaluate("window.__xeno.enter()");
+  // Behind a page one picture of the board is enough; software WebGL would draw it again and again.
+  if (!INJECT[name]) await page.evaluate("requestAnimationFrame(() => { Object.getPrototypeOf(window.__xeno.view.stage).render = () => {}; })");
+  for (const button of PAGES[name] ?? []) await page.click(`[data-a="${button}"]`);
   if (INJECT[name]) await page.evaluate(`{ const { game, view } = window.__xeno; ${INJECT[name]} }`);
-  await page.waitForTimeout(2500);
+  await page.waitForTimeout(INJECT[name] ? 2500 : 600);
   const wide = await page.evaluate(() => [...document.querySelectorAll(".screen *, .hud *")].filter((e) => e.getClientRects().length && e.getBoundingClientRect().right > innerWidth + 1).length);
   if (wide) console.log(`OVERFLOW ${name}: ${wide} elements`);
   const hidden = await page.evaluate(() => [...document.querySelectorAll(".screen .go")].filter((b) => b.getBoundingClientRect().bottom > innerHeight).length);

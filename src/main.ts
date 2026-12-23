@@ -18,7 +18,8 @@ import { drillPrice, drillRate } from "./sim/mining";
 import { adaptText, earlyText, incomeText } from "./ui/facts";
 import { type Journal, newJournal, replay } from "./run/journal";
 import { type Run, actOf, choose, finishMission, leaveCamp, missionOf, newRun, newsOf, repair, splice, stopOf, takeRelic } from "./run/run";
-import { loadJournal, loadRun, readFlag, saveJournal, saveRun, writeFlag } from "./run/storage";
+import { dailySeed, dayOf, settle } from "./run/record";
+import { dropJournal, loadJournal, loadRecord, loadRun, readFlag, saveJournal, saveRecord, saveRun, writeFlag } from "./run/storage";
 import { Game, STEP } from "./sim/game";
 import { genesOf, towerFactor } from "./sim/mutation";
 import type { Command, Drill, Point, Tower } from "./sim/types";
@@ -43,6 +44,8 @@ const query = new URLSearchParams(location.search);
 const single = ACTS.flatMap((a) => a.missions).find((m) => m.id === query.get("mission"));
 const sound = new Sound();
 let run = loadRun();
+let record = loadRecord();
+const today = () => dayOf(new Date());
 let journal: Journal | undefined;
 let level: QualityLevel = loadQuality();
 let game: Game;
@@ -60,11 +63,13 @@ let waited = 0;
 const AUTO_DELAY = 5;
 
 const screens = new Screens(app, {
-  start: () => {
+  start: (difficulty) => {
+    writeFlag("difficulty", String(difficulty));
     // The seed is the one place where chance enters; everything after follows from it.
-    run = newRun(crypto.getRandomValues(new Uint32Array(1))[0], !readFlag("trained") && !run?.log.length);
-    go(choose(run, 0));
+    begin(newRun(crypto.getRandomValues(new Uint32Array(1))[0], { first: !readFlag("trained") && !run?.log.length, difficulty }));
   },
+  daily: () => begin(newRun(dailySeed(today()), { daily: today() })),
+  copy: (text) => Promise.resolve(navigator.clipboard?.writeText(`${text}\n${location.origin}${location.pathname}`)).then(() => !!navigator.clipboard, () => false),
   resume: () => enter(),
   choose: (lane) => go(choose(run!, lane)),
   relic: (relic) => go(takeRelic(run!, relic)),
@@ -72,10 +77,24 @@ const screens = new Screens(app, {
   repair: () => go(repair(run!)),
   leave: () => go(leaveCamp(run!)),
   title: () => title(),
-}, (kind, genes) => modelIcons(TOWER_KINDS.map((k) => [k, genes]))(kind, genes));
+}, (kind, genes) => modelIcons(TOWER_KINDS.map((k) => [k, genes]))(kind, genes), () => ({ record, today: today(), difficulty: Number(readFlag("difficulty")) || 0 }));
+
+/** A daily run may be played again with the same seed, so nothing of the last mission may be left. */
+function begin(next: Run) {
+  journal = undefined;
+  dropJournal();
+  go(choose(next, 0));
+}
+
+/** Enters a run that has ended into the record. */
+function count(ended: Run) {
+  const settled = settle(record, ended, today());
+  if (settled.record !== record) saveRecord((record = settled.record));
+  return settled.run;
+}
 
 function go(next: Run) {
-  run = next;
+  run = count(next);
   saveRun(run);
   enter();
 }
@@ -197,6 +216,7 @@ function show() {
     learns: run.act < ACTS.length || run.column < actOf(run.seed, run.act).length - 1,
     news: newsOf(run, stopOf(run)),
     relics: run.relics,
+    difficulty: run.difficulty,
   } : {});
   hud.hide(hidden);
   fit();
@@ -375,6 +395,8 @@ function depositLabels() {
 }
 
 explainOnTap(app);
+// A run that ended before there was a record counts too.
+if (run) saveRun((run = count(run)));
 load(new Game(single ?? ACTS[(run?.act ?? 1) - 1].missions[0]));
 new ResizeObserver(fit).observe(board);
 // Safari zooms the page with two fingers unless every such gesture is refused.
@@ -387,7 +409,7 @@ board.querySelector("canvas")!.addEventListener("webglcontextrestored", () => {
 const act = Number(query.get("act"));
 if (act > 1 && ACTS[act - 1]) {
   // Testing: a run as this act usually finds it. Kept out of the way of the player's own run until a choice is made.
-  run = wayInto(act, Number(query.get("seed") ?? 1));
+  run = { ...wayInto(act, Number(query.get("seed") ?? 1)), counted: {} };
   screens.show("run", run);
   hud.hide(true);
 } else if (!single) title();
