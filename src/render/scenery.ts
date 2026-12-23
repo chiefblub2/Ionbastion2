@@ -1,4 +1,4 @@
-import { BoxGeometry, BufferGeometry, Color, Float32BufferAttribute, Group, InstancedMesh, type Material, Matrix4, Mesh, PointLight, Quaternion, Vector3 } from "three";
+import { BoxGeometry, ConeGeometry, BufferGeometry, Color, Float32BufferAttribute, Group, InstancedMesh, type Material, Matrix4, Mesh, Quaternion, Vector3 } from "three";
 import type { GameMap } from "../sim/types";
 import { lookOf } from "./biome";
 import { fbm, hash01 } from "./noise";
@@ -61,12 +61,13 @@ function lump(seed: number, detail = 5) {
   return g;
 }
 
-const rocks = (seed: number) =>
+/** `fine`: 5 close by, less far from the board. */
+const rocks = (seed: number, fine = 5) =>
   new Parts()
-    .add(lump(seed), ROCK, { at: [0, 0.16, 0], scale: [0.44, 0.42, 0.38] })
-    .add(lump(seed + 3, 3), { ...ROCK, color: 0x4d565c }, { at: [0.26, 0.06, 0.2], scale: [0.22, 0.2, 0.2], rot: [0.3, 1, 0] })
-    .add(lump(seed + 5, 3), { ...ROCK, color: 0x67706f }, { at: [-0.28, 0.04, 0.18], scale: [0.16, 0.15, 0.14] })
-    .add(lump(seed + 8, 3), { color: 0x2b4a34, rough: 0.95, skin: "moss" }, { at: [-0.05, 0.33, -0.02], scale: [0.31, 0.16, 0.28] })
+    .add(lump(seed, fine), ROCK, { at: [0, 0.16, 0], scale: [0.44, 0.42, 0.38] })
+    .add(lump(seed + 3, fine - 2), { ...ROCK, color: 0x4d565c }, { at: [0.26, 0.06, 0.2], scale: [0.22, 0.2, 0.2], rot: [0.3, 1, 0] })
+    .add(lump(seed + 5, fine - 2), { ...ROCK, color: 0x67706f }, { at: [-0.28, 0.04, 0.18], scale: [0.16, 0.15, 0.14] })
+    .add(lump(seed + 8, fine - 2), { color: 0x2b4a34, rough: 0.95, skin: "moss" }, { at: [-0.05, 0.33, -0.02], scale: [0.31, 0.16, 0.28] })
     .build();
 
 /** A leaning tooth of rock in broken layers, for the edge of the land. */
@@ -104,18 +105,16 @@ function columns(seed: number) {
     const h = (i ? 0.25 + hash01(i, seed, 70) * 0.5 : 0.85) * (1.1 - r);
     p.add(cyl(0.115, 0.125, h, 6).toNonIndexed(), { color: [0x35343a, 0x2a2a30, 0x403c3e][i % 3], rough: 0.75, skin: "crust" }, { at: [Math.cos(a) * r, h / 2 - 0.04, Math.sin(a) * r], rot: [0, hash01(i, seed, 71), 0] });
   }
-  const g = p.build();
-  g.computeVertexNormals();
-  return g;
+  return p.build(true);
 }
 
 /** A boulder that is still molten inside. */
-const cinders = (seed: number) =>
+const cinders = (seed: number, fine = 5) =>
   new Parts()
-    .add(lump(seed), { color: 0x2b272a, rough: 0.8 }, { at: [0, 0.17, 0], scale: [0.45, 0.42, 0.4] })
-    .add(lump(seed + 3, 3), { color: 0x3b3435, rough: 0.9 }, { at: [0.28, 0.06, 0.2], scale: [0.22, 0.2, 0.2], rot: [0.3, 1, 0] })
+    .add(lump(seed, fine), { color: 0x2b272a, rough: 0.8 }, { at: [0, 0.17, 0], scale: [0.45, 0.42, 0.4] })
+    .add(lump(seed + 3, fine - 2), { color: 0x3b3435, rough: 0.9 }, { at: [0.28, 0.06, 0.2], scale: [0.22, 0.2, 0.2], rot: [0.3, 1, 0] })
     .add(ball(0.4, 18), { color: 0xff4a10, glow: 1.4 }, { at: [0.01, 0.09, 0], scale: [0.98, 0.42, 0.88] })
-    .add(lump(seed + 6, 3), { color: 0x1c1a1e, rough: 0.35 }, { at: [-0.3, 0.05, 0.16], scale: [0.17, 0.16, 0.14] })
+    .add(lump(seed + 6, fine - 2), { color: 0x1c1a1e, rough: 0.35 }, { at: [-0.3, 0.05, 0.16], scale: [0.17, 0.16, 0.14] })
     .build();
 
 /** What is left of a tree: a black trunk with glowing tips. */
@@ -202,7 +201,8 @@ const tuft = (colors: number[]) => {
     const a = i * 2.4;
     const r = 0.03 + (i % 3) * 0.018;
     const h = 0.11 + (i % 4) * 0.028;
-    parts.add(cyl(0.001, 0.009, h, 3), { color: colors[i % 3], rough: 0.8 }, { at: [Math.cos(a) * r, h / 2, Math.sin(a) * r], rot: [Math.sin(a) * 0.4, 0, -Math.cos(a) * 0.4] });
+    // Three faces and no caps: thousands of these stand around.
+    parts.add(new ConeGeometry(0.009, h, 3, 1, true), { color: colors[i % 3], rough: 0.8 }, { at: [Math.cos(a) * r, h / 2, Math.sin(a) * r], rot: [Math.sin(a) * 0.4, 0, -Math.cos(a) * 0.4] });
   }
   return parts.build();
 };
@@ -274,11 +274,12 @@ export function createScenery(map: GameMap, pathDistance: (x: number, z: number)
     groups[(tree ? 2 : 0) + (hash01(i, 10) < 0.5 ? 1 : 0)].push({ x, y: wildHeight(map, x, z) - 0.05, z, turn: hash01(i, 11) * 6.28, scale, tint: 0.7 + hash01(i, 12) * 0.5 });
   }
   const models = map.biome === "ember" ? [cinders(1), columns(2), charredTree(1), charredTree(4), ruin(false), crates()] : [rocks(1), rocks(12), capTree(1), capTree(4), ruin(true), crates()];
+  const far = map.biome === "ember" ? [cinders(1, 3)] : [rocks(1, 3), rocks(12, 3)];
   models.forEach((g, i) => {
     const material = i === 2 || i === 3 ? PLANT : SOLID;
     // Only pieces whose shadow can reach the picture's centre pay for one.
     const near = (p: Spot) => outside(map, p.x, p.z) < 4.5;
-    group.add(scatter(g, material, groups[i].filter(near)), scatter(g, material, groups[i].filter((p) => !near(p)), false));
+    group.add(scatter(g, material, groups[i].filter(near)), scatter(far[i] ?? g, material, groups[i].filter((p) => !near(p)), false));
   });
 
   // Broken floor round the board, teeth of rock towards the horizon.
@@ -425,10 +426,9 @@ export function createNest(map: GameMap) {
   const group = new Group();
   group.position.set(at.x, 0, at.z);
   group.rotation.y = turn;
-  const light = new PointLight(tone.glow, 9, 6, 1.8);
-  light.position.set(0, 0.55, 0);
-  group.add(mesh, light);
-  return { group, update: (time: number) => void (light.intensity = 8 + Math.sin(time * 1.7) * 3) };
+  group.add(mesh);
+  /** The throat breathes light. */
+  return { group, light: (time: number) => ({ at: group.position, color: tone.glow, power: 0.9 + Math.sin(time * 1.7) * 0.35, radius: 2.6 }) };
 }
 
 /** The reactor to defend. */
@@ -463,9 +463,9 @@ export function createCore(map: GameMap) {
     return mesh;
   });
   body.castShadow = body.receiveShadow = true;
-  const light = new PointLight(0x4fd9ff, 5, 6, 1.7);
-  light.position.set(0, 1.2, 0);
-  group.add(body, plasma, ...rings, light);
+  group.add(body, plasma, ...rings);
+  const calm = new Color(0x4fd9ff);
+  const glow = new Color();
   let alarm = 0;
   return {
     group,
@@ -475,11 +475,11 @@ export function createCore(map: GameMap) {
       rings[0].rotation.set(Math.sin(time * 0.7) * 0.5, time * 0.9, 0);
       rings[1].rotation.set(Math.PI / 2 + Math.sin(time) * 0.4, 0, time * 1.4);
       plasma.scale.set(1 + Math.sin(time * 3) * 0.05, 1, 1 + Math.sin(time * 3) * 0.05);
-      light.color.set(0x4fd9ff).lerp(new Color(0xff3020), alarm);
-      light.intensity = 5 + Math.sin(time * 3) + alarm * 30;
     },
+    light: (time: number) => ({ at: group.position, color: glow.copy(calm).lerp(DANGER, alarm).getHex(), power: 0.8 + Math.sin(time * 3) * 0.15 + alarm * 4, radius: 2.4 + alarm * 1.5 }),
   };
 }
+const DANGER = new Color(0xff3020);
 const COPPER_RING = { color: 0xd08a55, metal: 0.95, rough: 0.28 };
 
 /** Crystals on every deposit. They shrink as the drill empties it. */
@@ -515,9 +515,7 @@ function shards(color: number, seed: number) {
       rot: [Math.sin(a) * tilt, 0, -Math.cos(a) * tilt],
     });
   }
-  const g = p.build();
   // Facets, not smooth bodies.
-  g.computeVertexNormals();
-  return g;
+  return p.build(true);
 }
 

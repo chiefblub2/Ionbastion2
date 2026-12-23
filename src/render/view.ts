@@ -13,7 +13,7 @@ import { Effects } from "./fx";
 import { type Model, createModel } from "./models";
 import { hash01 } from "./noise";
 import { Bars, RangeView } from "./overlay";
-import { FX } from "./palette";
+import { FX, GLEAM } from "./palette";
 import type { Quality } from "./quality";
 import { createCore, createDeposits, createNest, createScenery } from "./scenery";
 import { PATH_DEPTH, cellHeight, smoothAt, worldX, worldZ } from "./space";
@@ -69,7 +69,7 @@ export class BoardView {
     this.core = createCore(this.map);
     this.deposits = createDeposits(this.map);
     this.swarm = new Swarm(Object.keys(ALIENS) as AlienKind[], game.mission.swarm);
-    this.fx = new Effects(quality.flashLights);
+    this.fx = new Effects(this.look);
     this.range = new RangeView(this.map);
     this.stage.scene.add(
       this.terrain.group,
@@ -93,6 +93,7 @@ export class BoardView {
 
   dispose() {
     this.ghostMaterial.dispose();
+    this.fx.dispose();
     this.stage.dispose();
   }
 
@@ -330,6 +331,12 @@ export class BoardView {
     return p && new Vector3(p.x, p.y + (ALIENS[p.kind].layer === "air" ? 0 : ALIENS[p.kind].size * 0.75), p.z);
   }
 
+  /** How much the way turns ahead. */
+  private lean(d: number, heading: number) {
+    const [a, b] = [smoothAt(this.map, d + 0.4), smoothAt(this.map, d + 0.64)];
+    return turnTo(heading, Math.atan2(b.y - a.y, b.x - a.x)) - heading;
+  }
+
   private pose(alien: Alien, alpha: number, dt: number): Pose & { kind: AlienKind } {
     const def = ALIENS[alien.kind];
     const d = alien.distance - def.speed * alien.pace * STEP * (1 - alpha);
@@ -351,6 +358,13 @@ export class BoardView {
     this.bites.set(alien.id, bite);
     // Out of the nest they rise from below.
     const rise = Math.min(1, Math.max(0, d / 0.7));
+    const stride = (air ? this.time : d) * STRIDE[alien.kind] + alien.id;
+    // Heavy bodies roll from foot to foot and shake the dust out of the ground.
+    const heavy = air ? 0 : Math.max(0, def.size - 0.3);
+    if (heavy && !sunk && dt && Math.floor(stride / Math.PI) !== Math.floor((stride - def.speed * alien.pace * dt * STRIDE[alien.kind]) / Math.PI)) {
+      const side = Math.cos(stride) > 0 ? 1 : -1;
+      this.fx.step(new Vector3(worldX(this.map, p.x) - Math.sin(heading) * (lane + side * def.size * 0.8), 0.04 - PATH_DEPTH, worldZ(this.map, p.y) + Math.cos(heading) * (lane + side * def.size * 0.8)), def.size);
+    }
     return {
       kind: alien.kind,
       x: worldX(this.map, p.x) - Math.sin(heading) * lane,
@@ -358,7 +372,10 @@ export class BoardView {
       z: worldZ(this.map, p.y) + Math.cos(heading) * lane,
       heading: -heading,
       scale: 0.92 + hash01(alien.id, 4) * 0.2,
-      stride: (air ? this.time : d) * STRIDE[alien.kind] + alien.id,
+      stride,
+      // Flyers lean into their curves.
+      roll: air ? Math.max(-0.5, Math.min(0.5, turnTo(0, this.lean(d, heading)) * 1.3)) : Math.sin(stride) * Math.min(0.09, 0.02 + heavy * 0.13),
+      pitch: air ? 0 : Math.sin(stride * 2 + 0.6) * Math.min(0.045, 0.015 + heavy * 0.05),
       strength: 1,
       bite,
       death: 0,
@@ -471,9 +488,11 @@ export class BoardView {
       const v = this.vents[Math.floor(hash01(beat, 12) * this.vents.length)];
       this.fx.steam(this.toWorld(v, 0.12));
     }
-    this.nest.update(this.wall);
     this.core.update(this.wall, real);
+    for (const { at, color, power, radius } of [this.nest.light(this.wall), this.core.light(this.wall)]) this.fx.lamp(at, color, power, radius);
+    for (const t of s.towers) if (!t.stunned) this.fx.lamp(this.units.get(t.id)!.model.root.position, GLEAM[t.kind], 0.16 + t.level * 0.05, 0.85 + t.level * 0.08);
     this.fx.update(after);
+    this.fx.paint(this.stage.renderer);
     this.camera.update(real, this.wall);
     this.stage.render(real);
   }

@@ -147,6 +147,7 @@ export function createTerrain(map: GameMap, renderer: WebGLRenderer, quality: Qu
   WORLD.uSpan.value.set(pictures.glowHalf.x, pictures.glowHalf.y, 1, look.canopy);
   WORLD.uHalf.value.set(map.width / 2, map.height / 2);
   WORLD.uMist.value.set(look.mist.color);
+  WORLD.uIchor.value.set(look.ichor.glow);
   WORLD.uVeil.value.set(look.mist.thick * quality.mist, look.mist.high, look.mist.board, 0);
 
   const build = { value: 0 };

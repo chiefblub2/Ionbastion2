@@ -143,7 +143,7 @@ export function mutate(body: BufferGeometry, size: number, swarm: Swarm) {
   /** Height of the back at a point: the highest vertex close by. */
   const top = (x: number, z: number) => {
     let y = min.y;
-    for (let i = 0; i < pos.count; i += 2) {
+    for (let i = 0; i < pos.count; i++) {
       v.fromBufferAttribute(pos, i);
       if (Math.abs(v.x - x) < size * 0.16 && Math.abs(v.z - z) < size * 0.16) y = Math.max(y, v.y);
     }

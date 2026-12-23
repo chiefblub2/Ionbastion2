@@ -30,6 +30,8 @@ export interface BiomeLook {
   /** Mist: colour, thickness, height, and how much of it lies on the board. */
   mist: { color: number; thick: number; high: number; board: number };
   nest: { flesh: number; ridge: number; shell: number; glow: number };
+  /** What aliens leave behind: glow, blood and haze. */
+  ichor: { glow: number; blood: number; haze: number };
   /** Plants per square, against the colony's jungle. */
   growth: number;
   /** What drifts over the board: its colour, how fast it rises, how often. */
@@ -54,6 +56,7 @@ export const BIOMES: Record<Biome, BiomeLook> = {
     canopy: 0.75,
     mist: { color: 0x2b4d57, thick: 0.95, high: 1.1, board: 0.3 },
     nest: { flesh: 0x5b2f56, ridge: 0x43254a, shell: 0x2c2346, glow: 0xff3fa8 },
+    ichor: { glow: 0xff4fb0, blood: 0x3d0b33, haze: 0x5a1f4c },
     growth: 1,
     air: { color: 0x58ffd2, rise: 0.12, size: 0.035, rate: 0.12, ash: 0 },
   },
@@ -74,6 +77,7 @@ export const BIOMES: Record<Biome, BiomeLook> = {
     canopy: 0.35,
     mist: { color: 0x2a1c1c, thick: 0.9, high: 1, board: 0.28 },
     nest: { flesh: 0x3a2322, ridge: 0x2c1c1d, shell: 0x19161a, glow: 0xff3a24 },
+    ichor: { glow: 0xff6a24, blood: 0x1c0d0a, haze: 0x33211c },
     growth: 0.3,
     air: { color: 0xff8a3a, rise: 0.45, size: 0.03, rate: 0.4, ash: 0.25 },
   },

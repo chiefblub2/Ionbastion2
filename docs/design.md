@@ -77,5 +77,7 @@ Measured on the author's computer: 120 FPS on every quality level. The laptop ra
 - Hybrids ignore part of the swarm's resistances.
 - The second act draws its randomness from streams of its own, so runs and open missions from before it go on unchanged.
 - Balance of the second act: of the bot runs that reach it, a mixed defense wins about half and a single damage type almost never.
+- The look is dark and cinematic, and still all code: surfaces and ground are painted once by the graphics card, so the picture costs about as much as before the overhaul.
+- Shots light up the ground and every body near them through one small picture of all lights. Real point lights cost every pixel on the screen, lit or not.
 - One renderer serves the whole session. A new one per mission or quality change stayed in memory, held by the shared materials.
 - Sounds are computed from layers in the code, like the models. The first version, one tone plus noise per effect, sounded cheap.

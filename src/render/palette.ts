@@ -22,3 +22,5 @@ export const BONE: Finish = { color: 0xcdbba6, metal: 0, rough: 0.5, skin: "chit
 export const BIO: Finish = { color: 0xff3fa8, rough: 0.4, glow: 2.4 };
 
 export const FX = { kinetic: 0x7fe6ff, thermal: 0xff8a3a, shock: 0xb79bff, acid: 0xb6ff4a, ichor: 0xff4fb0, ore: 0x59f0c8, frost: 0xa8ecff, heal: 0x7dff8a, burst: 0xffd27a, xenite: 0xd07bff };
+/** The light a tower throws on the ground around it. */
+export const GLEAM = { railgun: 0x3fd8ff, mortar: 0xff7a26, arc: 0xa488ff, acid: 0x9dff2e, flak: 0xffb050, cryo: 0x7fdcff };

@@ -17,7 +17,7 @@ npx vite-node scripts/golden.ts                  # fingerprint of the first act:
 npx vite-node scripts/screens.ts -- map camp     # run screens, hybrids and mutants into shots/, checks overflow
 npx vite-node scripts/shots.ts -- high board     # screenshots into shots/, names in SHOTS; about 20 s each
 npx vite-node scripts/bench.ts -- high           # script time, draw calls and triangles at 200 aliens and 40 towers
-npx vite-node scripts/bench.ts -- leak           # twelve switches of quality and mission; fails if GPU objects pile up. Run after renderer changes
+npx vite-node scripts/bench.ts -- leak           # twelve switches of quality and mission; fails if GPU objects pile up; about 95 s. Run after renderer changes
 npx vite-node scripts/sound-check.ts             # a battle through the real mixer at 44.1, 48 and 96 kHz, then the output of the running game with mouse and touch; `GAME=<url>` for a built page
 # /sounds.html plays every sound and that battle (development only)
 ```
@@ -62,6 +62,10 @@ Run `npm test` and `npm run build` before every push. Every push to `main` deplo
 - `render/bake.ts` paints tiling surfaces (`SKINS`: concrete, soil, flesh, metal …) on the graphics card once per session; `Finish.skin` picks one, `Parts` lays it on and finds the worn edges. They belong to the one renderer, so icons are drawn by it too.
 - `render/ground.ts` paints the whole ground of a mission once (colour, slopes, own light) and gathers its light into a small picture that every material reads (`WORLD.uGlow`, `atmosphere` in `surface.ts`, which also adds mist). `render/terrain.ts` holds the heights and shows the pictures.
 - The nest is a wound in the ground: `nestOf` in `terrain.ts` says where, the terrain digs its throat, `ground.ts` spreads its flesh and `createNest` builds the maw.
+- There are no point lights. `render/fx.ts` paints every short light (shots, blasts, deaths) and the lamps of towers, nest and core into a small picture seen from above (`Glare`, `WORLD.uFlash`), and every material reads it. A new light is `flash` or `lamp`.
+- Effects are pools of instances, one draw call each: `light` (sparks, streaks, fire), `smoke` (also splinters), stains, shock rings, beams. Blood, haze and the glow in which bodies dissolve come from `ichor` in `biome.ts`.
+- Alien legs go through `jointed` (hip, knee, foot) in `aliens.ts`. The view rolls heavy kinds from foot to foot and calls `fx.step` for every footfall. Glowing skin of aliens is an organ: the shader gives it veins, depth and a slow beat.
+- `Parts.build` welds equal corners into an indexed mesh; `build(true)` makes hard faces. Do not compute normals on a finished model.
 - `render/view.ts` maps state and events to all of it. Interpolation steps back from the current tick by `speed * pace`, so no snapshots are kept.
 - `render/pace.ts` limits the frame rate: 60 while playing, 30 at rest (`resting` in `main.ts`). The frame meter therefore never shows more than 60.
 - Effects (`render/fx.ts`) and dissolving bodies run on a clock that stops with the pause but not with the end of a wave (`after` in `view.ts`); the result waits for them (`END_DELAY` in `hud.ts`); particles move in the vertex shader.

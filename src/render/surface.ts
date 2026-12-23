@@ -58,6 +58,32 @@ export interface Placement {
   limb?: (p: Vector3) => [number, number, number, number];
 }
 
+/** Triangles share equal corners, so the graphics card works each one out once. */
+function weld(g: BufferGeometry) {
+  const from = Object.values(g.attributes) as BufferAttribute[];
+  const bits = from.map((a) => new Uint32Array(a.array.buffer));
+  const count = from[0].count;
+  const slots = new Int32Array(2 ** Math.ceil(Math.log2(count * 2 + 2))).fill(-1);
+  const index = new Uint32Array(count);
+  const kept: number[] = [];
+  const same = (a: number, b: number) => bits.every((d, k) => { const n = from[k].itemSize; for (let o = 0; o < n; o++) if (d[a * n + o] !== d[b * n + o]) return false; return true; });
+  for (let i = 0; i < count; i++) {
+    let h = 2166136261;
+    for (let k = 0; k < bits.length; k++) for (let n = from[k].itemSize, o = 0; o < n; o++) h = Math.imul(h ^ bits[k][i * n + o], 16777619);
+    let slot = (h ^ (h >>> 15)) & (slots.length - 1);
+    while (slots[slot] >= 0 && !same(kept[slots[slot]], i)) slot = (slot + 1) & (slots.length - 1);
+    if (slots[slot] < 0) slots[slot] = kept.push(i) - 1;
+    index[i] = slots[slot];
+  }
+  for (const [name, a] of Object.entries(g.attributes) as [string, BufferAttribute][]) {
+    const n = a.itemSize;
+    const out = new Float32Array(kept.length * n);
+    kept.forEach((i, to) => out.set((a.array as Float32Array).subarray(i * n, i * n + n), to * n));
+    g.setAttribute(name, new BufferAttribute(out, n));
+  }
+  g.setIndex(new BufferAttribute(kept.length < 65536 ? new Uint16Array(index) : index, 1));
+}
+
 /** Collects shapes with their finish into one geometry, so a whole model is a single draw call. */
 export class Parts {
   private position: number[] = [];
@@ -137,7 +163,8 @@ export class Parts {
     return this;
   }
 
-  build() {
+  /** `faceted`: hard faces instead of the normals of the shapes. */
+  build(faceted = false) {
     const g = new BufferGeometry();
     g.setAttribute("position", new BufferAttribute(new Float32Array(this.position), 3));
     g.setAttribute("normal", new BufferAttribute(new Float32Array(this.normal), 3));
@@ -145,6 +172,8 @@ export class Parts {
     g.setAttribute("surf", new BufferAttribute(new Float32Array(this.surf), 3));
     g.setAttribute("skin", new BufferAttribute(new Float32Array(this.skin), 4));
     if (this.limb.some((v) => v)) g.setAttribute("limb", new BufferAttribute(new Float32Array(this.limb), 4));
+    if (faceted) g.computeVertexNormals();
+    weld(g);
     g.computeBoundingSphere();
     return g;
   }
@@ -214,12 +243,16 @@ export const WORLD = {
   uNoise: { value: undefined as Texture | undefined },
   /** Light that comes from the ground: veins, molten rock, deposits. Seen from above. */
   uGlow: { value: black as Texture },
+  /** The same for lights that flare and flicker, painted anew for every picture. */
+  uFlash: { value: black as Texture },
   /** Half the size of that picture, its strength, and the strength of light patches under the canopy. */
   uSpan: { value: new Vector4(1, 1, 0, 0) },
   uMist: { value: new Color() },
   /** Mist: how thick, up to which height, and how much of it lies on the board. */
   uVeil: { value: new Vector4(0, 1, 0, 0) },
   uHalf: { value: new Vector2(1, 1) },
+  /** The glow in which aliens dissolve. */
+  uIchor: { value: new Color() },
 };
 
 /** Gives every material its surfaces. Paints them the first time. */
@@ -232,10 +265,10 @@ export function useSkins(renderer: WebGLRenderer, size: number) {
 
 /** Declares what `glowAt` and `haze` need. Call it for every material in the scene. */
 const AIR = /* glsl */ `
-uniform float uTime; uniform sampler2D uNoise; uniform sampler2D uGlow; uniform vec4 uSpan; uniform vec3 uMist; uniform vec4 uVeil; uniform vec2 uHalf;
+uniform float uTime; uniform sampler2D uNoise; uniform sampler2D uGlow; uniform sampler2D uFlash; uniform vec4 uSpan; uniform vec3 uMist; uniform vec4 uVeil; uniform vec2 uHalf;
 varying vec3 vPlace;
-vec3 glowAt(vec2 w){ return texture2D(uGlow, w / uSpan.xy * .5 + .5).rgb * uSpan.z; }
-float canopy(vec2 w){ vec4 n = texture2D(uNoise, w * .021 + vec2(uTime * .004, uTime * .0025)); return mix(1., smoothstep(.38, .6, n.r * .6 + n.g * .4) * 1.1 + .1, uSpan.w); }`;
+vec3 glowAt(vec2 w){ vec2 p = w / uSpan.xy * .5 + .5; return (texture2D(uGlow, p).rgb + texture2D(uFlash, p).rgb) * uSpan.z; }
+float canopy(vec2 w){ vec4 n = textureLod(uNoise, w * .021 + vec2(uTime * .004, uTime * .0025), 0.); return mix(1., smoothstep(.38, .6, n.r * .6 + n.g * .4) * 1.1 + .1, uSpan.w); }`;
 
 /** Light patches, light from the ground, and mist. `ground`: the material is the ground itself. */
 export function atmosphere(shader: { uniforms: Record<string, IUniform>; vertexShader: string; fragmentShader: string }, ground = false) {
@@ -342,7 +375,7 @@ function patch(material: Material, motion: Motion, shaded: boolean) {
     shader.fragmentShader = shader.fragmentShader
       .replace(
         "#include <common>",
-        `#include <common>\nvarying vec3 vSurf; varying vec3 vObj; varying vec4 vSkin; uniform sampler2DArray uTone; uniform sampler2DArray uRelief;\n${limbs ? "varying vec3 vFlash; varying float vDeath;" : ""}`,
+        `#include <common>\nvarying vec3 vSurf; varying vec3 vObj; varying vec4 vSkin; uniform sampler2DArray uTone; uniform sampler2DArray uRelief;\n${limbs ? "uniform vec3 uIchor; varying vec3 vFlash; varying float vDeath;" : ""}`,
       )
       .replace(
         "#include <color_fragment>",
@@ -357,6 +390,8 @@ function patch(material: Material, motion: Motion, shaded: boolean) {
           limbs
             ? `// Ridges of a shell are rubbed pale.
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.9 + .035, plain * vSkin.w * smoothstep(.35, .7, stain));
+        // Bare skin between the plates is wet.
+        if (layer == ${layerOf("flesh").toFixed(1)}) rough *= .45;
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.55, .8, .95) * (.5 + stain), vFlash.y * .42);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.35, .55, .05), vFlash.z * smoothstep(.42, .66, stain) * .6);
         float gone = vDeath * 1.15 - stain; if (vDeath > .0 && gone > 0.) discard;`
@@ -392,8 +427,14 @@ function patch(material: Material, motion: Motion, shaded: boolean) {
       .replace(
         "#include <emissivemap_fragment>",
         /* glsl */ `#include <emissivemap_fragment>
-        totalEmissiveRadiance += vColor.rgb * vSurf.z${motion === "pulse" ? " * (.75 + .35 * sin(uTime * 2.6 + vObj.y * 9.))" : ""};
-        ${limbs ? "totalEmissiveRadiance += vec3(1., .75, .6) * vFlash.x * .3 + vec3(.05, .14, .2) * vFlash.y + vec3(.12, .26, .01) * vFlash.z * smoothstep(.5, .7, stain); if (vDeath > 0.) totalEmissiveRadiance += vec3(1., .3, .75) * smoothstep(-.14, 0., gone) * 3.;" : ""}`,
+        ${
+          limbs
+            ? `// Organs glow from within: deep in the middle, dark along their veins and rim, in a slow beat.
+        float inward = abs(dot(normal, normalize(vViewPosition)));
+        totalEmissiveRadiance += vColor.rgb * vSurf.z * (.3 + .95 * inward * inward) * (1. - .62 * smoothstep(.5, .72, stain)) * (.88 + .2 * sin(uTime * 2.3 + vObj.x * 7.));`
+            : `totalEmissiveRadiance += vColor.rgb * vSurf.z${motion === "pulse" ? " * (.75 + .35 * sin(uTime * 2.6 + vObj.y * 9.))" : ""};`
+        }
+        ${limbs ? "totalEmissiveRadiance += vec3(1., .75, .6) * vFlash.x * .3 + vec3(.05, .14, .2) * vFlash.y + vec3(.12, .26, .01) * vFlash.z * smoothstep(.5, .7, stain); if (vDeath > 0.) totalEmissiveRadiance += uIchor * smoothstep(-.09, 0., gone) * 3.;" : ""}`,
       );
     atmosphere(shader);
   };

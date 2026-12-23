@@ -1,25 +1,320 @@
 import {
   AdditiveBlending,
-  BufferAttribute,
-  BufferGeometry,
   Color,
   DoubleSide,
-  Group,
+  HalfFloatType,
   InstancedBufferAttribute,
   InstancedBufferGeometry,
   Mesh,
-  MeshBasicMaterial,
   NormalBlending,
+  OrthographicCamera,
   PlaneGeometry,
-  PointLight,
-  RingGeometry,
+  Group,
+  Scene,
   ShaderMaterial,
   Vector3,
+  type WebGLRenderer,
+  WebGLRenderTarget,
 } from "three";
-import { hash01 } from "./noise";
+import type { BiomeLook } from "./biome";
+import { hash01, noiseTexture } from "./noise";
+import { WORLD } from "./surface";
 
+const DARKNESS = WORLD.uFlash.value;
 /** Render-only seconds; stops with the pause. */
 const CLOCK = { value: 0 };
+/** Height at which sparks and splinters land. */
+const FLOOR = ".03";
+
+interface Look {
+  additive: boolean;
+  order: number;
+  /** Lies on the ground, over what is painted there. */
+  flat?: boolean;
+  vertex: string;
+  fragment: string;
+}
+
+/** A ring buffer of quads that live in their shader: writing one is all the script ever does, and all of them are one draw call. */
+class Pool {
+  readonly mesh: Mesh<InstancedBufferGeometry, ShaderMaterial>;
+  private next = 0;
+  private attrs: InstancedBufferAttribute[];
+
+  /** `layout`: name and size of each attribute. The first is `life`, whose first number is the time of birth. */
+  constructor(private capacity: number, private layout: [string, number][], { additive, order, flat, vertex, fragment }: Look) {
+    const g = new InstancedBufferGeometry();
+    const quad = new PlaneGeometry(1, 1);
+    g.index = quad.index;
+    g.setAttribute("position", quad.attributes.position);
+    this.attrs = layout.map(([name, size], i) => {
+      const a = new InstancedBufferAttribute(new Float32Array(capacity * size), size);
+      if (!i) a.array.fill(-1000);
+      g.setAttribute(name, a);
+      return a;
+    });
+    g.instanceCount = capacity;
+    const inputs = layout.map(([name, size]) => `attribute vec${size} ${name};`).join(" ");
+    const material = new ShaderMaterial({
+      uniforms: { uClock: CLOCK, uNoise: WORLD.uNoise, uGlow: WORLD.uGlow, uFlash: WORLD.uFlash, uSpan: WORLD.uSpan },
+      transparent: true,
+      depthWrite: false,
+      blending: additive ? AdditiveBlending : NormalBlending,
+      ...(flat ? { side: DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 } : {}),
+      vertexShader: `${inputs}\nuniform float uClock; uniform sampler2D uGlow; uniform sampler2D uFlash; uniform vec4 uSpan; varying vec2 vQ; varying float vAge; varying vec4 vTint; varying vec4 vMore;\n${vertex}`,
+      fragmentShader: `uniform sampler2D uNoise; varying vec2 vQ; varying float vAge; varying vec4 vTint; varying vec4 vMore;\n${fragment}`,
+    });
+    this.mesh = new Mesh(g, material);
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = order;
+  }
+
+  /** Shows only what was put since the last cut, and starts over. */
+  cut() {
+    this.mesh.geometry.instanceCount = this.next;
+    this.next = 0;
+  }
+
+  /** The numbers of one quad, in the order of the layout. */
+  put(...values: number[]) {
+    const i = this.next;
+    this.next = (this.next + 1) % this.capacity;
+    let from = 0;
+    this.layout.forEach(([, size], k) => {
+      const a = this.attrs[k];
+      for (let j = 0; j < size; j++) a.array[i * size + j] = values[from + j];
+      from += size;
+      a.addUpdateRange(i * size, size);
+      a.needsUpdate = true;
+    });
+  }
+}
+
+/** Leaves the vertex shader for quads that are not alive. */
+const ALIVE = /* glsl */ `float t = uClock - life.x; float age = t / life.y; vAge = age; vQ = position.xy * 2.; vMore = vec4(0.);
+  if (age < 0. || age >= 1.) { gl_Position = vec4(2., 2., 2., 1.); return; }`;
+
+/** Flight of a puff; `after` may change its tint. */
+const fly = (after = "") => /* glsl */ `void main(){
+  ${ALIVE}
+  float drag = (1. - exp(-t * 2.2)) / 2.2, g = vel.w;
+  vec3 p = at + vel.xyz * drag, dir = vel.xyz * exp(-t * 2.2);
+  if (g > 0.) {
+    // Thrown things fall in an arc and bounce once.
+    float h = max(0., at.y - (${FLOOR})), speed = sqrt(vel.y * vel.y + 2. * g * h), hit = (vel.y + speed) / g;
+    if (t < hit) { p.y = at.y + vel.y * t - .5 * g * t * t; dir.y = vel.y - g * t; }
+    else { float up = speed * .38, s = min(t - hit, 2. * up / g); p.y = ${FLOOR} + up * s - .5 * g * s * s; dir.y = up - g * s; if (t - hit > 2. * up / g) dir = vec3(0.); }
+  } else p.y = max(${FLOOR}, at.y + vel.y * drag - .5 * g * t * t);
+  float size = life.z * mix(1., life.w, 1. - (1. - age) * (1. - age));
+  vec4 v = viewMatrix * vec4(p, 1.);
+  float kind = look.x;
+  vec2 way = (viewMatrix * vec4(dir, 0.)).xy; float fast = length(way);
+  if (kind > .5 && kind < 1.5 && fast > .05) {
+    // Sparks are drawn out along their flight.
+    way /= fast; v.xy += way * position.x * (size + fast * .075) + vec2(-way.y, way.x) * position.y * size * .8;
+  } else {
+    float turn = look.y * 6.28 + (look.y - .5) * t * (kind > 2.5 ? 14. : 1.1); float c = cos(turn), s = sin(turn);
+    vec2 q = kind < .5 ? position.xy : mat2(c, s, -s, c) * position.xy;
+    if (kind > 2.5) q.y *= .35 + .65 * abs(sin(t * 9. + look.y * 20.));
+    v.xy += q * size;
+  }
+  // Towards the camera, so the ground does not cut soft clouds in half.
+  if (kind < 2.5) v.z += size * .65;
+  vTint = tint; vMore = vec4(look.y, kind, 0., 0.);
+  gl_Position = projectionMatrix * v;
+  ${after}
+}`;
+
+/** What kind of quad: a soft dot, a streak, a tongue of fire, a solid splinter. */
+const DOT = 0;
+const STREAK = 1;
+const FIRE = 2;
+const CHIP = 3;
+
+/** `life`: birth, length, size, size at the end as a multiple. `look`: kind and a random number. */
+const PUFF: [string, number][] = [["life", 4], ["at", 3], ["vel", 4], ["tint", 4], ["look", 2]];
+
+const LIGHT: Look = {
+  additive: true,
+  order: 3,
+  vertex: fly(),
+  fragment: /* glsl */ `void main(){
+    float r = dot(vQ, vQ); if (r > 1.) discard;
+    float fade = 1. - vAge; vec3 c = vTint.rgb; float a;
+    if (vMore.y > 1.5) {
+      // Fire: noise eats it from the rim, the middle stays white hot for a moment.
+      vec2 n = texture2D(uNoise, vQ * .11 + vMore.x * 7. + vec2(0., vAge * .06)).ra;
+      float body = (1. - r) * .75 + (n.x - .5) * 1.5 + (n.y - .5) * .7 - vAge * .75;
+      a = smoothstep(.02, .3, body);
+      float heat = clamp(body * 1.5 - vAge * .9, 0., 1.);
+      c = mix(c * vec3(.75, .32, .2), c, smoothstep(0., .45, heat)) + vec3(1., .72, .38) * smoothstep(.45, 1., heat) * 1.6;
+      a *= smoothstep(0., .3, fade);
+    } else a = pow(1. - r, 2.) * fade;
+    gl_FragColor = vec4(c, vTint.a * a);
+  }`,
+};
+
+const SMOKE: Look = {
+  additive: false,
+  order: 2,
+  // Smoke catches the light of the ground and of blasts below it.
+  vertex: fly("vec2 w = p.xz / uSpan.xy * .5 + .5; vTint.rgb += (texture2D(uGlow, w).rgb * .06 + texture2D(uFlash, w).rgb * .3) * exp(-max(0., p.y) * 1.2);"),
+  fragment: /* glsl */ `void main(){
+    if (vMore.y > 2.5) {
+      // A splinter: an uneven shard, lit from above.
+      float a = atan(vQ.y, vQ.x) + vMore.x * 9.; if (length(vQ) > .55 + .3 * sin(a * 3.) * sin(a * 2. + 1.)) discard;
+      gl_FragColor = vec4(vTint.rgb * (.6 + .9 * step(0., vQ.x * .6 + vQ.y)), vTint.a * smoothstep(1., .85, vAge));
+      return;
+    }
+    float r = dot(vQ, vQ); if (r > 1.) discard;
+    vec2 n = texture2D(uNoise, vQ * .1 + vMore.x * 5. + vec2(vAge * .03, -vAge * .05)).ga;
+    float body = (1. - r) + (n.x - .5) * 1.7 + (n.y - .5) * .8;
+    float a = smoothstep(vAge * .6, vAge * .6 + .6, body) * smoothstep(1., .7, r);
+    // Billows: thick parts are lighter on top.
+    float shade = .62 + .5 * n.x + .28 * vQ.y * (1. - vAge) + (n.y - .5) * .5;
+    gl_FragColor = vec4(vTint.rgb * shade, vTint.a * a * min(1., (1. - vAge) * 1.7) * smoothstep(0., .08, vAge));
+  }`,
+};
+
+/** Marks on the ground. `life`: birth, length, size, heat. */
+const LIE = /* glsl */ `void main(){
+  ${ALIVE}
+  float c = cos(at.w), s = sin(at.w);
+  vec2 q = mat2(c, s, -s, c) * position.xy * life.z;
+  vTint = tint; vMore = vec4(at.w, life.w, t, 0.);
+  vec4 v = viewMatrix * vec4(at.x + q.x, at.y, at.z + q.y, 1.);
+  gl_Position = projectionMatrix * v;
+  // A little closer in depth only: marks run over the step from the way up to the cells.
+  vec4 near = projectionMatrix * (v + vec4(0., 0., .24, 0.)); gl_Position.z = near.z / near.w * gl_Position.w;
+}`;
+const FLATS: [string, number][] = [["life", 4], ["at", 4], ["tint", 4]];
+
+const STAIN: Look = {
+  additive: false,
+  order: 1,
+  flat: true,
+  vertex: LIE,
+  fragment: /* glsl */ `void main(){
+    float r = length(vQ); if (r > 1.) discard;
+    vec4 n = texture2D(uNoise, vQ * .09 + vMore.x * 3.), fine = texture2D(uNoise, vQ * .31 + vMore.x);
+    // Splashes run out in rays.
+    float ray = texture2D(uNoise, vec2(atan(vQ.y, vQ.x) * .3979, vMore.x)).a;
+    float edge = r + (n.r - .5) * .7 + (ray - .5) * .75 * r + (fine.a - .5) * .25;
+    float body = smoothstep(.72, .42, edge) * smoothstep(1., .86, r);
+    float hot = vMore.y * exp(-vMore.z * .9);
+    // The rim and the cracks glow on and cool down.
+    float ember = smoothstep(.17, .02, abs(edge - .52)) * smoothstep(.4, .62, fine.r) + smoothstep(.3, .75, fine.b) * smoothstep(.5, .15, edge) * .7;
+    vec3 c = vTint.rgb * (.55 + .9 * fine.g) + mix(vec3(1.5, .16, .02), vec3(3., 1.1, .25), min(1., hot)) * ember * hot;
+    gl_FragColor = vec4(c, max(vTint.a * body * (.75 + .4 * n.g), ember * min(1., hot * 1.5) * step(r, .9)) * min(1., (1. - vAge) * 3.));
+  }`,
+};
+
+const RING: Look = {
+  additive: true,
+  order: 3,
+  flat: true,
+  vertex: LIE,
+  fragment: /* glsl */ `void main(){
+    float r = length(vQ); if (r > 1.) discard;
+    float at = (1. - pow(1. - vAge, 3.)) * .93;
+    vec2 n = texture2D(uNoise, vQ * .16 + vMore.x).ra;
+    float d = r - at + (n.y - .5) * .05;
+    // A thin bright front, torn haze behind it.
+    float front = exp(-d * d * 1400.), haze = smoothstep(-.42, 0., d) * step(d, 0.) * smoothstep(.38, .68, n.x);
+    gl_FragColor = vec4(vTint.rgb, (front * .9 + haze * .38) * (1. - vAge) * (1. - vAge) * vTint.a);
+  }`,
+};
+
+/** A ribbon between two points that always faces the camera. `life`: birth, length, width, coil. */
+const BEAM: Look = {
+  additive: true,
+  order: 3,
+  vertex: /* glsl */ `void main(){
+    ${ALIVE}
+    vec3 a = (viewMatrix * vec4(at, 1.)).xyz, b = (viewMatrix * vec4(to, 1.)).xyz, along = b - a;
+    vec3 p = mix(a, b, position.x + .5), side = normalize(cross(along, p) + vec3(1e-5));
+    vTint = vec4(tint, 1.); vMore = vec4((position.x + .5) * length(along), life.w, t, 0.);
+    gl_Position = projectionMatrix * vec4(p + side * position.y * life.z, 1.);
+  }`,
+  fragment: /* glsl */ `void main(){
+    float d = abs(vQ.y), left = 1. - vAge;
+    float core = smoothstep(.26 * left + .02, 0., d), halo = pow(1. - d, 3.);
+    // Around a rail shot the air coils up.
+    float coil = vMore.y * smoothstep(.16, 0., abs(vQ.y - sin(vMore.x * 9. - vMore.z * 14.) * (.35 + .5 * vAge))) * (.55 + .45 * cos(vMore.x * 9. - vMore.z * 14.));
+    gl_FragColor = vec4(vTint.rgb * (halo * 1.2 * (1. - vMore.y * .5) + coil * 1.8) + vec3(1.) * core * 2.2 * mix(1., left * left, vMore.y), left * left);
+  }`,
+};
+const LINES: [string, number][] = [["life", 4], ["at", 3], ["to", 3], ["tint", 3]];
+
+/** Pools of light seen from above; `life`: birth, length, radius. */
+const SPLAT = /* glsl */ `void main(){
+  ${ALIVE}
+  vTint = vec4(tint, 1.);
+  gl_Position = vec4((at.xz + position.xy * 2. * life.z) / uSpan.xy, 0., 1.);
+}`;
+const SPOTS: [string, number][] = [["life", 3], ["at", 3], ["tint", 3]];
+const GLARE: Look = {
+  additive: true,
+  order: 0,
+  vertex: SPLAT,
+  fragment: /* glsl */ `void main(){ float r = max(0., 1. - dot(vQ, vQ)); gl_FragColor = vec4(vTint.rgb * r * r * min(1., (1. - vAge) * 1.6), 1.); }`,
+};
+
+/**
+ * Every light that flares or flickers, painted from above into a small picture that all materials read with their ground light.
+ * Forty of them cost less than one real light, which every pixel would have to pay for.
+ */
+class Glare {
+  private target = new WebGLRenderTarget(160, 104, { type: HalfFloatType, depthBuffer: false });
+  private scene = new Scene();
+  private camera = new OrthographicCamera();
+  private flares = new Pool(96, SPOTS, GLARE);
+  private lamps = new Pool(96, SPOTS, GLARE);
+  private colour = new Color();
+  private clear = new Color();
+
+  constructor() {
+    this.scene.add(this.flares.mesh, this.lamps.mesh);
+    WORLD.uFlash.value = this.target.texture;
+  }
+
+  /** Flares up and dies away. */
+  flare(at: Vector3, color: number, power: number, radius: number, life: number) {
+    this.put(this.flares, at, color, power, radius, life);
+  }
+
+  /** Burns for this one picture. */
+  lamp(at: Vector3, color: number, power: number, radius: number) {
+    this.put(this.lamps, at, color, power, radius, 1e6);
+  }
+
+  private put(pool: Pool, at: Vector3, color: number, power: number, radius: number, life: number) {
+    const c = this.colour.set(color).multiplyScalar(power);
+    pool.put(CLOCK.value, life, radius, at.x, 0, at.z, c.r, c.g, c.b);
+  }
+
+  paint(renderer: WebGLRenderer) {
+    this.lamps.cut();
+    const alpha = renderer.getClearAlpha();
+    renderer.getClearColor(this.clear);
+    const before = renderer.getRenderTarget();
+    renderer.setRenderTarget(this.target);
+    renderer.setClearColor(0x000000, 1);
+    renderer.clear();
+    renderer.render(this.scene, this.camera);
+    renderer.setRenderTarget(before);
+    renderer.setClearColor(this.clear, alpha);
+  }
+
+  dispose() {
+    for (const { mesh } of [this.flares, this.lamps]) {
+      mesh.geometry.dispose();
+      mesh.material.dispose();
+    }
+    WORLD.uFlash.value = DARKNESS;
+    this.target.dispose();
+  }
+}
 
 interface Puff {
   at: Vector3;
@@ -31,296 +326,242 @@ interface Puff {
   grow?: number;
   gravity?: number;
   alpha?: number;
+  kind?: number;
 }
-
-/** A ring buffer of quads that move in the vertex shader: spawning is the only CPU cost. */
-class Particles {
-  readonly mesh: Mesh;
-  private next = 0;
-  private dirty: [number, number] | undefined;
-  private attrs: Record<string, InstancedBufferAttribute> = {};
-
-  constructor(private capacity: number, additive: boolean) {
-    const g = new InstancedBufferGeometry();
-    const quad = new PlaneGeometry(1, 1);
-    g.index = quad.index;
-    g.setAttribute("position", quad.attributes.position);
-    g.setAttribute("uv", quad.attributes.uv);
-    for (const [name, size] of [["at", 3], ["vel", 4], ["tint", 4], ["life", 4]] as const) {
-      const a = new InstancedBufferAttribute(new Float32Array(capacity * size), size);
-      if (name === "life") a.array.fill(-100);
-      this.attrs[name] = a;
-      g.setAttribute(name, a);
-    }
-    g.instanceCount = capacity;
-    const material = new ShaderMaterial({
-      uniforms: { uClock: CLOCK },
-      transparent: true,
-      depthWrite: false,
-      blending: additive ? AdditiveBlending : NormalBlending,
-      vertexShader: /* glsl */ `
-        attribute vec3 at; attribute vec4 vel; attribute vec4 tint; attribute vec4 life;
-        uniform float uClock; varying vec4 vTint; varying vec2 vUv2; varying float vAge;
-        void main(){
-          float t = uClock - life.x; float age = t / life.y; vAge = age;
-          if (age < 0. || age >= 1.) { gl_Position = vec4(2., 2., 2., 1.); return; }
-          float drag = (1. - exp(-t * 2.2)) / 2.2;
-          vec3 p = at + vel.xyz * drag; p.y -= .5 * vel.w * t * t; p.y = max(p.y, -.12);
-          float size = life.z * mix(1., life.w, 1. - (1. - age) * (1. - age));
-          vec4 v = viewMatrix * vec4(p, 1.);
-          v.xy += position.xy * size;
-          vTint = tint; vUv2 = uv * 2. - 1.;
-          gl_Position = projectionMatrix * v;
-        }`,
-      fragmentShader: /* glsl */ `
-        varying vec4 vTint; varying vec2 vUv2; varying float vAge;
-        void main(){
-          float r = dot(vUv2, vUv2); if (r > 1.) discard;
-          float soft = ${additive ? "pow(1. - r, 2.)" : "(1. - r) * .8"};
-          gl_FragColor = vec4(vTint.rgb, vTint.a * soft * (1. - vAge) * ${additive ? "1." : "smoothstep(0., .12, vAge)"});
-        }`,
-    });
-    this.mesh = new Mesh(g, material);
-    this.mesh.frustumCulled = false;
-    this.mesh.renderOrder = additive ? 3 : 2;
-  }
-
-  spawn(p: Puff) {
-    const i = this.next;
-    this.next = (this.next + 1) % this.capacity;
-    this.attrs.at.setXYZ(i, p.at.x, p.at.y, p.at.z);
-    this.attrs.vel.setXYZW(i, p.velocity.x, p.velocity.y, p.velocity.z, p.gravity ?? 0);
-    this.attrs.tint.setXYZW(i, p.color.r, p.color.g, p.color.b, p.alpha ?? 1);
-    this.attrs.life.setXYZW(i, CLOCK.value, p.life, p.size, p.grow ?? 1);
-    this.dirty = this.dirty ? [Math.min(this.dirty[0], i), Math.max(this.dirty[1], i)] : [i, i];
-  }
-
-  flush() {
-    if (!this.dirty) return;
-    const [from, to] = this.dirty;
-    for (const a of Object.values(this.attrs)) {
-      a.clearUpdateRanges();
-      a.addUpdateRange(from * a.itemSize, (to - from + 1) * a.itemSize);
-      a.needsUpdate = true;
-    }
-    this.dirty = undefined;
-  }
-}
-
-interface Timed {
-  mesh: Mesh<BufferGeometry, MeshBasicMaterial | ShaderMaterial>;
-  born: number;
-  life: number;
-  update: (age: number) => void;
-}
-
-const DECALS = 96;
 
 /** Shots, blasts, sparks, stains and flashes. Reads events only, never the simulation's future. */
 export class Effects {
   readonly group = new Group();
-  private light = new Particles(4000, true);
-  private smoke = new Particles(1200, false);
-  private timed: Timed[] = [];
-  private flashes: { light: PointLight; left: number; power: number }[] = [];
-  private decals: { mesh: Mesh<PlaneGeometry, ShaderMaterial>; born: number }[] = [];
-  private nextDecal = 0;
+  private light = new Pool(4000, PUFF, LIGHT);
+  private smoke = new Pool(1600, PUFF, SMOKE);
+  private stains = new Pool(120, FLATS, STAIN);
+  private rings = new Pool(80, FLATS, RING);
+  private lines = new Pool(500, LINES, BEAM);
+  private glare = new Glare();
   private roll = 0;
 
-  constructor(flashLights: number) {
-    this.group.add(this.light.mesh, this.smoke.mesh);
-    for (let i = 0; i < flashLights; i++) {
-      const light = new PointLight(0xffffff, 0, 5, 1.6);
-      this.flashes.push({ light, left: 0, power: 0 });
-      this.group.add(light);
-    }
+  constructor(private look: BiomeLook) {
+    WORLD.uNoise.value ??= noiseTexture();
+    this.group.add(this.stains.mesh, this.smoke.mesh, this.light.mesh, this.rings.mesh, this.lines.mesh);
   }
 
   private random() {
     return hash01(++this.roll, 77);
   }
 
+  private puff(pool: Pool, p: Puff) {
+    pool.put(
+      CLOCK.value, p.life, p.size, p.grow ?? 1,
+      p.at.x, p.at.y, p.at.z,
+      p.velocity.x, p.velocity.y, p.velocity.z, p.gravity ?? 0,
+      p.color.r, p.color.g, p.color.b, p.alpha ?? 1,
+      p.kind ?? DOT, this.random(),
+    );
+  }
+
   private burst(n: number, at: Vector3, color: number, speed: number, over: Partial<Puff> & { smoke?: boolean; up?: number } = {}) {
     const c = new Color(color);
+    const { smoke, up: lift = 1, life = 0.5, ...rest } = over;
     for (let i = 0; i < n; i++) {
       const a = this.random() * Math.PI * 2;
       const up = this.random();
       const v = speed * (0.35 + this.random() * 0.65);
       const flat = Math.sqrt(1 - up * up);
-      const { smoke, up: lift, ...rest } = over;
-      (smoke ? this.smoke : this.light).spawn({
-        at: at.clone(),
-        velocity: new Vector3(Math.cos(a) * flat * v, up * v * (lift ?? 1), Math.sin(a) * flat * v),
+      this.puff(smoke ? this.smoke : this.light, {
+        at,
+        velocity: new Vector3(Math.cos(a) * flat * v, up * v * lift, Math.sin(a) * flat * v),
         color: c,
-        life: 0.5,
         size: 0.06,
+        // What flies in an arc and shines is a spark.
+        kind: smoke ? DOT : rest.gravity && rest.gravity > 0 ? STREAK : DOT,
         ...rest,
-        ...(rest.life ? { life: rest.life * (0.6 + this.random() * 0.6) } : {}),
+        life: life * (0.6 + this.random() * 0.6),
       });
     }
   }
 
-  flash(at: Vector3, color: number, power: number, time = 0.14) {
-    const f = this.flashes.reduce<(typeof this.flashes)[number] | undefined>((a, b) => (!a || b.left < a.left ? b : a), undefined);
-    if (!f) return;
-    f.light.position.copy(at);
-    f.light.color.set(color);
-    f.left = time;
-    f.power = power;
+  /** Splinters that fall and stay for a moment. */
+  private chips(n: number, at: Vector3, color: number, speed: number, size: number) {
+    this.burst(n, at, color, speed, { smoke: true, kind: CHIP, size, life: 1.3, gravity: 9, up: 1.3 });
   }
 
-  private add(mesh: Timed["mesh"], life: number, update: (age: number) => void) {
-    this.group.add(mesh);
-    this.timed.push({ mesh, born: CLOCK.value, life, update });
-    update(0);
-  }
-
-  beam(from: Vector3, to: Vector3, color: number, width: number) {
-    const length = from.distanceTo(to);
+  /** Dust thrown outwards along the ground. */
+  private dust(n: number, at: Vector3, radius: number, color: number, alpha = 0.4) {
     const c = new Color(color);
-    const material = new ShaderMaterial({
-      transparent: true,
-      depthWrite: false,
-      blending: AdditiveBlending,
-      side: DoubleSide,
-      uniforms: { uColor: { value: c }, uAge: { value: 0 } },
-      vertexShader: "varying vec2 vUv2; void main(){ vUv2 = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",
-      fragmentShader: /* glsl */ `uniform vec3 uColor; uniform float uAge; varying vec2 vUv2;
-        void main(){ float d = abs(vUv2.y * 2. - 1.); float core = smoothstep(.28 * (1. - uAge), .0, d); float halo = pow(1. - d, 3.);
-          gl_FragColor = vec4(uColor * (halo * 1.3) + vec3(1.) * core * 2.4, (1. - uAge) * (1. - uAge)); }`,
-    });
-    // Two crossed ribbons read as a beam from every side.
-    const g = new BufferGeometry();
-    const w = width / 2;
-    g.setAttribute("position", new BufferAttribute(new Float32Array([0, -w, 0, length, -w, 0, length, w, 0, 0, w, 0, 0, 0, -w, length, 0, -w, length, 0, w, 0, 0, w]), 3));
-    g.setAttribute("uv", new BufferAttribute(new Float32Array([0, 0, 1, 0, 1, 1, 0, 1, 0, 0, 1, 0, 1, 1, 0, 1]), 2));
-    g.setIndex([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7]);
-    const mesh = new Mesh(g, material);
-    mesh.position.copy(from);
-    mesh.quaternion.setFromUnitVectors(new Vector3(1, 0, 0), to.clone().sub(from).normalize());
-    mesh.renderOrder = 3;
-    this.add(mesh, 0.2, (age) => void (material.uniforms.uAge.value = age));
-  }
-
-  rail(from: Vector3, to: Vector3, color: number) {
-    this.beam(from, to, color, 0.15);
-    this.flash(from, color, 7);
-    const dir = to.clone().sub(from).normalize();
-    this.light.spawn({ at: from.clone(), velocity: dir.clone(), color: new Color(color).multiplyScalar(1.6), life: 0.1, size: 0.42, grow: 0.4 });
-    this.burst(7, to, color, 2.6, { size: 0.05, life: 0.35, gravity: 5 });
-    for (let i = 0; i < 6; i++) {
-      this.light.spawn({ at: from.clone().lerp(to, this.random()), velocity: new Vector3(this.random() - 0.5, this.random() * 0.6, this.random() - 0.5), color: new Color(color), life: 0.5, size: 0.035 });
+    for (let i = 0; i < n; i++) {
+      const a = ((i + this.random()) / n) * Math.PI * 2;
+      const v = radius * (1.6 + this.random() * 0.9);
+      this.puff(this.smoke, {
+        at: at.clone().add(new Vector3(Math.cos(a) * radius * 0.25, 0.08, Math.sin(a) * radius * 0.25)),
+        velocity: new Vector3(Math.cos(a) * v, 0.12, Math.sin(a) * v),
+        color: c,
+        life: 0.8 + this.random() * 0.5,
+        size: radius * 0.34,
+        grow: 2.3,
+        alpha,
+      });
     }
   }
 
-  /** Lightning through all points. */
+  /** Light on everything around. */
+  private flash(at: Vector3, color: number, power: number, radius: number, time = 0.16) {
+    this.glare.flare(at, color, power, radius, time);
+  }
+
+  /** Light for one picture: call it again for every frame. */
+  lamp(at: Vector3, color: number, power: number, radius: number) {
+    this.glare.lamp(at, color, power, radius);
+  }
+
+  beam(from: Vector3, to: Vector3, color: number, width: number, life = 0.2, coil = 0) {
+    const c = new Color(color);
+    this.lines.put(CLOCK.value, life, width * 1.25, coil, from.x, from.y, from.z, to.x, to.y, to.z, c.r, c.g, c.b);
+  }
+
+  rail(from: Vector3, to: Vector3, color: number) {
+    this.beam(from, to, color, 0.26, 0.34, 1);
+    this.flash(from, color, 1.6, 1.4);
+    this.flash(to, color, 1.8, 1.3);
+    const dir = to.clone().sub(from).normalize();
+    this.puff(this.light, { at: from, velocity: dir.clone(), color: new Color(color).multiplyScalar(1.6), life: 0.1, size: 0.42, grow: 0.4 });
+    this.burst(9, to, color, 3.4, { size: 0.04, life: 0.4, gravity: 7 });
+    this.chips(3, to, 0x3a3440, 2, 0.06);
+    for (let i = 0; i < 6; i++) {
+      this.puff(this.light, { at: from.clone().lerp(to, this.random()), velocity: new Vector3(this.random() - 0.5, this.random() * 0.6, this.random() - 0.5), color: new Color(color), life: 0.5, size: 0.035 });
+    }
+  }
+
+  /** Lightning through all points, with forks that lead nowhere. */
   arc(points: Vector3[], color: number) {
-    this.flash(points[0], color, 9);
+    this.flash(points[0], color, 1.6, 1.6);
+    const jolt = (scale: number) => new Vector3(this.random() - 0.5, this.random() - 0.5, this.random() - 0.5).multiplyScalar(scale);
     for (let i = 1; i < points.length; i++) {
       let from = points[i - 1];
       const to = points[i];
-      const steps = 5;
+      const steps = 6;
+      const width = 0.16 / Math.sqrt(i);
       for (let k = 1; k <= steps; k++) {
-        const next = from === to ? to : points[i - 1].clone().lerp(to, k / steps);
-        if (k < steps) next.add(new Vector3(this.random() - 0.5, this.random() - 0.5, this.random() - 0.5).multiplyScalar(0.26));
-        this.beam(from, next, color, 0.16 / Math.sqrt(i));
+        const next = points[i - 1].clone().lerp(to, k / steps);
+        if (k < steps) next.add(jolt(0.3));
+        this.beam(from, next, color, width, 0.24);
+        if (this.random() < 0.4) this.beam(next, next.clone().add(jolt(0.8)), color, width * 0.45, 0.16);
         from = next;
       }
-      this.burst(4, to, color, 2, { size: 0.05, life: 0.3 });
+      this.flash(to, color, 1.7, 1.2, 0.22);
+      this.burst(6, to, color, 2.6, { size: 0.035, life: 0.35, gravity: 5 });
     }
   }
 
   spray(from: Vector3, to: Vector3, radius: number, color: number) {
-    const c = new Color(color).multiplyScalar(0.8);
-    for (let i = 0; i < 14; i++) {
+    const c = new Color(color).multiplyScalar(0.7);
+    for (let i = 0; i < 18; i++) {
       const goal = to.clone().add(new Vector3((this.random() - 0.5) * radius, 0, (this.random() - 0.5) * radius));
       const t = 0.32 + this.random() * 0.12;
-      // The shader's drag shortens the way: divide by it, then add what gravity takes.
-      const v = goal.sub(from).divideScalar((1 - Math.exp(-t * 2.2)) / 2.2);
-      v.y += (4 * t * t) / 2 / ((1 - Math.exp(-t * 2.2)) / 2.2);
-      this.light.spawn({ at: from.clone(), velocity: v, color: c, life: t, size: 0.11 + this.random() * 0.08, grow: 1.5, gravity: 4 });
+      const v = goal.sub(from);
+      // The shader slows the way over the ground; the fall is free.
+      const drag = (1 - Math.exp(-t * 2.2)) / 2.2;
+      v.set(v.x / drag, v.y / t + 2 * t, v.z / drag);
+      this.puff(this.light, { at: from, velocity: v, color: c, life: t * 1.15, size: 0.07 + this.random() * 0.06, grow: 1.4, gravity: 4, kind: STREAK });
     }
-    this.burst(6, to, 0x5d7a22, 0.7, { smoke: true, size: 0.16, grow: 2.2, life: 0.9, alpha: 0.3 });
-    this.stain(to, radius * 2, 0x4c6a08, 0.5);
+    this.flash(to, color, 0.9, radius * 1.6, 0.5);
+    this.burst(7, to, 0x6c8a26, 0.7, { smoke: true, size: 0.24, grow: 2.4, life: 1, alpha: 0.42 });
+    this.stain(to, radius * 2, 0x4c6a08, 0.6);
   }
 
   flak(from: Vector3, to: Vector3, radius: number, color: number) {
-    this.flash(from, color, 5);
-    this.beam(from, to, color, 0.06);
-    this.light.spawn({ at: to.clone(), velocity: new Vector3(), color: new Color(color).multiplyScalar(1.4), life: 0.12, size: radius * 1.1, grow: 1.3 });
-    this.burst(9, to, color, 3.2 * radius, { size: 0.05, life: 0.35, gravity: 3 });
-    this.burst(4, to, 0x4a4643, 0.5, { smoke: true, size: 0.28, grow: 2, life: 0.9, alpha: 0.4 });
+    this.flash(from, color, 1.8, 1.1);
+    this.flash(to, color, 1.6, radius * 1.8);
+    this.beam(from, to, color, 0.06, 0.14);
+    this.puff(this.light, { at: to, velocity: new Vector3(), color: new Color(color).multiplyScalar(1.4), life: 0.12, size: radius * 1.1, grow: 1.3 });
+    this.burst(4, to, 0xff8a30, 0.8, { size: radius * 0.6, grow: 1.5, life: 0.3, kind: FIRE });
+    this.burst(11, to, color, 4.4 * radius, { size: 0.035, life: 0.4, gravity: 5 });
+    this.burst(5, to, 0x3c3936, 0.6, { smoke: true, size: 0.36, grow: 2, life: 1.1, alpha: 0.55 });
   }
 
   frost(at: Vector3, radius: number, color: number) {
-    this.shock(at, radius, color);
+    this.shock(at, radius, color, 0.55);
+    this.flash(at, color, 1.1, radius * 1.2, 0.4);
+    this.dust(9, at, radius * 0.55, 0x9fc4d6, 0.2);
     for (let i = 0; i < 16; i++) {
       const a = this.random() * 6.283;
       const r = Math.sqrt(this.random()) * radius;
-      this.light.spawn({ at: at.clone().add(new Vector3(Math.cos(a) * r, 0.1 + this.random() * 0.3, Math.sin(a) * r)), velocity: new Vector3(0, 0.25, 0), color: new Color(color), life: 0.9, size: 0.035, alpha: 0.8 });
+      this.puff(this.light, { at: at.clone().add(new Vector3(Math.cos(a) * r, 0.1 + this.random() * 0.3, Math.sin(a) * r)), velocity: new Vector3(0, 0.25, 0), color: new Color(color), life: 0.9, size: 0.035, alpha: 0.8 });
     }
   }
 
   heal(from: Vector3, to: Vector3, color: number) {
     this.beam(from, to, color, 0.05);
+    this.flash(to, color, 0.7, 0.8, 0.4);
     this.burst(4, to, color, 0.7, { size: 0.06, life: 0.7, up: 1.6 });
   }
 
   screech(at: Vector3, radius: number) {
     for (const k of [1, 0.7, 0.4]) this.shock(at, radius * k, 0xff4fb0);
+    this.flash(at, 0xff4fb0, 3.5, radius * 1.4, 0.5);
+    this.dust(14, at, radius * 0.6, 0x4a3344);
     this.burst(30, at, 0xff4fb0, radius * 2, { size: 0.08, life: 0.7 });
   }
 
   /** The Tyrant's heat wave rolls over the ground. */
   heat(at: Vector3, radius: number) {
-    for (const k of [1, 0.8, 0.55]) this.shock(at, radius * k, 0xff5a1c);
-    this.flash(at.clone().setY(1), 0xff6a2a, 16, 0.35);
-    this.burst(40, at, 0xff7a2a, radius * 2.4, { size: 0.1, life: 0.8, up: 0.5 });
-    this.burst(14, at, 0x2a2220, radius, { smoke: true, size: 0.4, grow: 2.2, life: 1.3, alpha: 0.45 });
+    for (const k of [1, 0.8, 0.55]) this.shock(at, radius * k, 0xff5a1c, 0.6);
+    this.flash(at, 0xff6a2a, 6, radius * 1.5, 0.7);
+    this.burst(16, at, 0xff6a20, radius * 1.7, { size: 0.55, grow: 1.7, life: 0.6, up: 0.25, kind: FIRE });
+    this.burst(34, at, 0xff9a3a, radius * 2.6, { size: 0.05, life: 0.9, gravity: 5 });
+    this.dust(18, at, radius * 0.65, 0x2a2220, 0.55);
+    this.stain(at, radius * 1.7, 0x080605, 0.7, 1);
   }
 
   flare(at: Vector3, radius: number) {
     this.shock(at, radius, 0xffa03a);
-    this.flash(at.clone().setY(0.5), 0xff8a3a, 7, 0.2);
-    this.burst(12, at, 0xffb04a, radius * 2.2, { size: 0.06, life: 0.5, gravity: 2 });
+    this.flash(at, 0xff8a3a, 3, radius * 1.5, 0.35);
+    this.burst(6, at, 0xff7a2a, radius * 1.2, { size: 0.34, grow: 1.6, life: 0.4, kind: FIRE });
+    this.burst(14, at, 0xffb04a, radius * 2.6, { size: 0.04, life: 0.6, gravity: 5 });
   }
 
   /** Chain Reaction: an alien bursts in the player's favour, so in the colours of human technology. */
   pop(at: Vector3, radius: number) {
     this.shock(at, radius, 0x7fe6ff);
-    this.burst(6, at, 0x9fecff, radius * 2.4, { size: 0.05, life: 0.35 });
+    this.flash(at, 0x7fe6ff, 1.6, radius * 1.4);
+    this.burst(8, at, 0x9fecff, radius * 3, { size: 0.035, life: 0.4, gravity: 4 });
   }
 
   /** Chips fly off a crust; many more when it breaks. */
   crust(at: Vector3, broken: boolean) {
-    this.burst(broken ? 16 : 3, at, broken ? 0xff7a2a : 0xc9a88a, broken ? 3 : 1.8, { size: broken ? 0.09 : 0.045, life: 0.45, gravity: 6 });
-    if (broken) this.burst(5, at, 0x3a302c, 0.9, { smoke: true, size: 0.24, grow: 2, life: 0.8, alpha: 0.5 });
+    this.burst(broken ? 14 : 3, at, broken ? 0xff7a2a : 0xffc08a, broken ? 3.4 : 2, { size: broken ? 0.05 : 0.03, life: 0.45, gravity: 7 });
+    this.chips(broken ? 14 : 2, at, 0x3a2f2a, broken ? 3 : 1.6, broken ? 0.13 : 0.06);
+    if (!broken) return;
+    this.flash(at, 0xff7a2a, 2.4, 1.3, 0.3);
+    this.burst(5, at, 0x3a302c, 0.9, { smoke: true, size: 0.3, grow: 2, life: 0.9, alpha: 0.6 });
   }
 
   /** Ash drifting at the edge of a weaver's shield. */
   veil(at: Vector3, radius: number) {
     for (let i = 0; i < 2; i++) {
       const a = this.random() * 6.283;
-      this.light.spawn({ at: at.clone().add(new Vector3(Math.cos(a) * radius, 0.05, Math.sin(a) * radius)), velocity: new Vector3(-Math.sin(a) * 0.4, 0.35, Math.cos(a) * 0.4), color: new Color(0xffa050), life: 1, size: 0.045, alpha: 0.8 });
+      this.puff(this.light, { at: at.clone().add(new Vector3(Math.cos(a) * radius, 0.05, Math.sin(a) * radius)), velocity: new Vector3(-Math.sin(a) * 0.4, 0.35, Math.cos(a) * 0.4), color: new Color(0xffa050), life: 1, size: 0.045, alpha: 0.8 });
     }
   }
 
   furnace(at: Vector3) {
-    this.burst(2, at, 0xff8a3a, 0.9, { size: 0.06, life: 0.7, up: 2 });
-    this.burst(1, at, 0x2a2220, 0.6, { smoke: true, size: 0.22, grow: 2.2, life: 1.1, alpha: 0.4, up: 2 });
+    this.burst(1, at, 0xff6a20, 0.5, { size: 0.26, grow: 1.5, life: 0.5, up: 2, kind: FIRE, alpha: 0.7 });
+    this.burst(2, at, 0xff8a3a, 0.9, { size: 0.04, life: 0.8, up: 2 });
+    this.burst(1, at, 0x2a2220, 0.6, { smoke: true, size: 0.3, grow: 2.4, life: 1.4, alpha: 0.5, up: 2 });
   }
 
   /** Last Light: the core throws everything back. */
   spared(at: Vector3) {
-    for (const k of [6, 4, 2]) this.shock(at, k, 0x9fecff);
-    this.flash(at.clone().setY(1.2), 0xbff4ff, 24, 0.6);
-    this.burst(50, at, 0xbff4ff, 8, { size: 0.09, life: 0.9 });
+    for (const k of [6, 4, 2]) this.shock(at, k, 0x9fecff, 0.7);
+    this.flash(at, 0xbff4ff, 7, 6, 0.9);
+    this.dust(20, at, 2.4, 0x7f8c90, 0.35);
+    this.burst(50, at, 0xbff4ff, 8, { size: 0.06, life: 0.9, gravity: 4 });
   }
 
   spores(at: Vector3, radius: number) {
     this.shock(at, radius, 0x9dff6a);
-    this.burst(16, at, 0x9dff6a, radius * 2.4, { size: 0.07, life: 0.7, gravity: 1.5 });
-    this.burst(5, at, 0x3c5a28, 0.8, { smoke: true, size: 0.3, grow: 2, life: 1, alpha: 0.4 });
+    this.flash(at, 0x9dff6a, 1.2, radius * 1.3, 0.4);
+    this.burst(16, at, 0x9dff6a, radius * 2.4, { size: 0.06, life: 0.7, gravity: 1.5, kind: DOT });
+    this.burst(7, at, 0x4c7030, 0.8, { smoke: true, size: 0.4, grow: 2.2, life: 1.2, alpha: 0.5 });
   }
 
   /** Shows a hybrid's mark on an alien. */
@@ -330,136 +571,109 @@ export class Effects {
 
   /** A silenced tower sparks. */
   spark(at: Vector3) {
-    this.burst(2, at, 0xff6fc0, 1.4, { size: 0.045, life: 0.3, gravity: 4 });
+    this.burst(3, at, 0xff6fc0, 1.8, { size: 0.035, life: 0.35, gravity: 5 });
+    this.flash(at, 0xff6fc0, 0.8, 0.8, 0.1);
   }
 
   dirt(at: Vector3) {
-    this.burst(2, at, 0x4a3038, 0.9, { smoke: true, size: 0.15, grow: 1.9, life: 0.6, alpha: 0.6 });
+    this.burst(2, at, 0x4a3038, 0.9, { smoke: true, size: 0.2, grow: 2, life: 0.7, alpha: 0.65 });
+    this.chips(1, at, 0x3a2c30, 1.5, 0.07);
+  }
+
+  /** The foot of something heavy comes down. */
+  step(at: Vector3, weight: number) {
+    this.burst(2, at, 0x6b5f5c, 0.4 + weight * 0.4, { smoke: true, size: 0.1 + weight * 0.16, grow: 2.2, life: 0.7, alpha: 0.32, up: 0.4 });
   }
 
   launch(at: Vector3) {
-    this.flash(at, 0xff9a4a, 9);
-    this.light.spawn({ at: at.clone(), velocity: new Vector3(0, 0.5, 0), color: new Color(0xffb066).multiplyScalar(1.5), life: 0.13, size: 0.6, grow: 0.5 });
-    this.burst(9, at, 0x8f8a86, 1.1, { smoke: true, life: 0.9, size: 0.16, grow: 2.6, alpha: 0.35 });
+    this.flash(at, 0xff9a4a, 2, 1.5);
+    this.puff(this.light, { at, velocity: new Vector3(0, 0.5, 0), color: new Color(0xffb066).multiplyScalar(1.5), life: 0.13, size: 0.6, grow: 0.5 });
+    this.burst(4, at, 0xff7a26, 1.6, { size: 0.26, grow: 1.6, life: 0.25, kind: FIRE });
+    this.burst(9, at, 0x8f8a86, 1.1, { smoke: true, life: 1.1, size: 0.22, grow: 2.8, alpha: 0.42 });
   }
 
   trail(at: Vector3) {
-    this.smoke.spawn({ at: at.clone(), velocity: new Vector3(0, 0.12, 0), color: new Color(0x9a928c), life: 0.7, size: 0.09, grow: 2.6, alpha: 0.32 });
-    this.light.spawn({ at: at.clone(), velocity: new Vector3(), color: new Color(0xff7a2a), life: 0.22, size: 0.13, grow: 0.3 });
+    this.puff(this.smoke, { at, velocity: new Vector3(0, 0.12, 0), color: new Color(0x9a928c), life: 0.8, size: 0.12, grow: 2.6, alpha: 0.4 });
+    this.puff(this.light, { at, velocity: new Vector3(), color: new Color(0xff7a2a), life: 0.22, size: 0.16, grow: 0.3 });
+    this.lamp(at, 0xff7a2a, 0.5, 0.9);
   }
 
   blast(at: Vector3, radius: number) {
-    this.flash(at.clone().setY(0.6), 0xff8a3a, 26, 0.28);
-    this.light.spawn({ at: at.clone().setY(at.y + 0.15), velocity: new Vector3(), color: new Color(0xffd9a0).multiplyScalar(2), life: 0.16, size: radius * 1.7, grow: 1.25 });
-    this.burst(22, at, 0xff7326, 2.6 * radius, { size: 0.34, grow: 0.15, life: 0.42, up: 0.7 });
-    this.burst(20, at, 0xffc27a, 4.6 * radius, { size: 0.045, life: 0.8, gravity: 7 });
-    this.burst(13, at, 0x3b3532, 1.3 * radius, { smoke: true, size: 0.3, grow: 2.6, life: 1.5, alpha: 0.42 });
+    const high = at.clone().setY(at.y + 0.15);
+    this.flash(at, 0xff8a3a, 3.2, radius * 2.2, 0.42);
+    this.puff(this.light, { at: high, velocity: new Vector3(), color: new Color(0xffd9a0).multiplyScalar(0.9), life: 0.13, size: radius * 1.15, grow: 1.25 });
+    this.burst(15, high, 0xff6a20, 2.1 * radius, { size: 0.42 * radius, grow: 1.9, life: 0.55, up: 0.9, kind: FIRE });
+    this.burst(22, high, 0xffb060, 5.4 * radius, { size: 0.042, life: 0.95, gravity: 8 });
+    this.chips(12, high, 0x7a716a, 3.6 * radius, 0.12);
+    this.burst(12, high, 0x4b4440, 1.2 * radius, { smoke: true, size: 0.46 * radius, grow: 2.3, life: 2.1, alpha: 0.6, up: 1.5 });
+    this.dust(12, at, radius * 0.75, 0x5c5450, 0.42);
     this.shock(at, radius, 0xffa25a);
-    this.stain(at, radius * 1.5, 0x060505, 0.75);
+    this.stain(at, radius * 1.6, 0x0a0807, 0.62, 1);
   }
 
-  shock(at: Vector3, radius: number, color: number) {
-    const material = new MeshBasicMaterial({ color, transparent: true, blending: AdditiveBlending, depthWrite: false, side: DoubleSide });
-    const mesh = new Mesh(new RingGeometry(0.86, 1, 48), material);
-    mesh.rotation.x = -Math.PI / 2;
-    mesh.position.copy(at).setY(at.y + 0.06);
-    this.add(mesh, 0.36, (age) => {
-      mesh.scale.setScalar(Math.max(0.01, radius * 1.15 * (1 - (1 - age) ** 3)));
-      material.opacity = (1 - age) ** 2 * 0.7;
-    });
+  shock(at: Vector3, radius: number, color: number, life = 0.42) {
+    const c = new Color(color);
+    this.rings.put(CLOCK.value, life, radius * 2.35, 0, at.x, at.y + 0.06, at.z, this.random() * 6.28, c.r, c.g, c.b, 1);
   }
 
+  /** What an alien leaves behind takes the colours of its landscape. */
   death(at: Vector3, size: number) {
-    this.burst(16, at, 0xff4fb0, 2.4, { size: 0.09, grow: 0.3, life: 0.6, gravity: 7 });
-    this.burst(7, at, 0x5a1f4c, 0.9, { smoke: true, size: 0.2, grow: 2.2, life: 0.9, alpha: 0.4 });
-    this.stain(at, size * 3.4, 0x3d0b33, 0.75);
+    const { glow, blood, haze } = this.look.ichor;
+    this.flash(at, glow, 1.4, 0.5 + size * 2, 0.35);
+    this.burst(12, at, glow, 2.6, { size: 0.05 + size * 0.05, life: 0.65, gravity: 7 });
+    this.chips(4 + Math.round(size * 14), at, new Color(blood).lerp(new Color(glow), 0.12).getHex(), 2 + size * 1.5, 0.06 + size * 0.17);
+    this.burst(5, at, haze, 0.8, { smoke: true, size: 0.16 + size * 0.4, grow: 2.2, life: 1, alpha: 0.5 });
+    this.stain(at, size * 3.6, blood, 0.7);
   }
 
   bite(at: Vector3) {
-    this.burst(6, at, 0xffb45e, 2.2, { size: 0.045, life: 0.4, gravity: 6 });
+    this.burst(8, at, 0xffb45e, 2.6, { size: 0.035, life: 0.45, gravity: 7 });
+    this.flash(at, 0xffb45e, 0.9, 0.9);
   }
 
   dig(at: Vector3, color: number) {
-    this.burst(2, at, color, 1.7, { size: 0.04, life: 0.45, gravity: 6 });
-    if (this.random() < 0.3) this.burst(1, at, 0x6b6660, 0.5, { smoke: true, size: 0.12, grow: 2.4, life: 0.9, alpha: 0.22 });
+    this.burst(2, at, color, 2, { size: 0.03, life: 0.5, gravity: 7 });
+    if (this.random() < 0.3) this.burst(1, at, 0x6b6660, 0.5, { smoke: true, size: 0.17, grow: 2.4, life: 1, alpha: 0.3 });
   }
 
   build(at: Vector3) {
     this.shock(at, 0.75, 0x59d9ff);
-    this.burst(14, at, 0x59d9ff, 1.7, { size: 0.05, life: 0.6, gravity: 3 });
-    this.burst(8, at, 0x8d9490, 1, { smoke: true, size: 0.18, grow: 2.2, life: 0.8, alpha: 0.28 });
+    this.flash(at, 0x59d9ff, 1.6, 1.3, 0.4);
+    this.burst(14, at, 0x59d9ff, 2, { size: 0.035, life: 0.6, gravity: 4 });
+    this.dust(8, at, 0.5, 0x8d9490, 0.34);
   }
 
   /** Drifting spores or embers over the board. */
   drift(at: Vector3, { color, rise, size }: { color: number; rise: number; size: number }) {
-    this.light.spawn({ at, velocity: new Vector3((this.random() - 0.3) * 0.5, rise + this.random() * rise * 1.6, (this.random() - 0.5) * 0.4), color: new Color(color), life: 5 + this.random() * 4, size: size * (0.7 + this.random() * 0.6), alpha: 0.55 });
+    this.puff(this.light, { at, velocity: new Vector3((this.random() - 0.3) * 0.5, rise + this.random() * rise * 1.6, (this.random() - 0.5) * 0.4), color: new Color(color), life: 5 + this.random() * 4, size: size * (0.7 + this.random() * 0.6), alpha: 0.55 });
   }
 
   /** Flakes that sink from the smoke above. */
   ash(at: Vector3) {
-    this.smoke.spawn({ at, velocity: new Vector3(0.5 + this.random() * 0.8, -0.25, (this.random() - 0.5) * 0.6), color: new Color(0x8a807c), life: 7 + this.random() * 4, size: 0.035 + this.random() * 0.03, gravity: 0.1, alpha: 0.6 });
+    this.puff(this.smoke, { at, velocity: new Vector3(1.4 + this.random() * 1.6, -1.1, (this.random() - 0.5) * 1.4), color: new Color(0x8a807c), life: 7 + this.random() * 4, size: 0.035 + this.random() * 0.03, gravity: 0.02, alpha: 0.6, kind: CHIP });
   }
 
   /** Hot air out of a vent. */
   steam(at: Vector3) {
-    this.burst(1, at, 0x6a5a55, 0.25, { smoke: true, size: 0.16, grow: 3.4, life: 1.8, alpha: 0.2, gravity: -0.5 });
+    this.burst(1, at, 0x6a5a55, 0.25, { smoke: true, size: 0.24, grow: 3.4, life: 2, alpha: 0.32, gravity: -0.5 });
     if (this.random() < 0.6) this.burst(1, at, 0xff8a3a, 0.5, { size: 0.03, life: 1.2, gravity: -0.6 });
   }
 
-  private stain(at: Vector3, size: number, color: number, alpha: number) {
-    let d = this.decals[this.nextDecal];
-    if (!d) {
-      const material = new ShaderMaterial({
-        transparent: true,
-        depthWrite: false,
-        polygonOffset: true,
-        polygonOffsetFactor: -4,
-        polygonOffsetUnits: -4,
-        uniforms: { uColor: { value: new Color() }, uAlpha: { value: 0 }, uSeed: { value: 0 } },
-        vertexShader: "varying vec2 vUv2; void main(){ vUv2 = uv * 2. - 1.; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",
-        fragmentShader: /* glsl */ `uniform vec3 uColor; uniform float uAlpha; uniform float uSeed; varying vec2 vUv2;
-          void main(){ float a = atan(vUv2.y, vUv2.x); float r = length(vUv2);
-            float edge = .62 + .13 * sin(a * 5. + uSeed) + .1 * sin(a * 11. + uSeed * 2.3) + .06 * sin(a * 23. + uSeed);
-            gl_FragColor = vec4(uColor, smoothstep(edge, edge * .3, r) * uAlpha); }`,
-      });
-      d = { mesh: new Mesh(new PlaneGeometry(1, 1).rotateX(-Math.PI / 2), material), born: 0 };
-      d.mesh.renderOrder = 1;
-      this.decals[this.nextDecal] = d;
-      this.group.add(d.mesh);
-    }
-    this.nextDecal = (this.nextDecal + 1) % DECALS;
-    d.born = CLOCK.value;
-    d.mesh.position.set(at.x, at.y + 0.02 + this.random() * 0.012, at.z);
-    d.mesh.scale.setScalar(size);
-    d.mesh.userData.alpha = alpha;
-    d.mesh.material.uniforms.uColor.value.set(color);
-    d.mesh.material.uniforms.uSeed.value = this.random() * 20;
+  private stain(at: Vector3, size: number, color: number, alpha: number, heat = 0) {
+    const c = new Color(color);
+    this.stains.put(CLOCK.value, 22, size * 1.25, heat, at.x, at.y + 0.02 + this.random() * 0.012, at.z, this.random() * 6.28, c.r, c.g, c.b, alpha);
   }
 
   update(dt: number) {
     CLOCK.value += dt;
-    const now = CLOCK.value;
-    this.timed = this.timed.filter((t) => {
-      const age = (now - t.born) / t.life;
-      if (age < 1) {
-        t.update(age);
-        return true;
-      }
-      this.group.remove(t.mesh);
-      t.mesh.geometry.dispose();
-      t.mesh.material.dispose();
-      return false;
-    });
-    for (const f of this.flashes) {
-      f.left = Math.max(0, f.left - dt);
-      f.light.intensity = f.left > 0 ? f.power * Math.min(1, f.left / 0.12) : 0;
-    }
-    for (const d of this.decals) {
-      const age = (now - d.born) / 22;
-      d.mesh.visible = age < 1;
-      d.mesh.material.uniforms.uAlpha.value = d.mesh.userData.alpha * Math.min(1, (1 - age) * 3);
-    }
-    this.light.flush();
-    this.smoke.flush();
+  }
+
+  /** Before every picture: the lights of this moment. */
+  paint(renderer: WebGLRenderer) {
+    this.glare.paint(renderer);
+  }
+
+  dispose() {
+    this.glare.dispose();
   }
 }
