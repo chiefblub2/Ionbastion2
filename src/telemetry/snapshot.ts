@@ -1,5 +1,6 @@
 import { PARTS } from "../content/parts";
 import { TOWER_KINDS } from "../content/towers";
+import { towersOf } from "../content/builders";
 import { isOver } from "../run/record";
 import { type Run, type Stop, actOf, partPrice, splicePrice, stepOf, stopOf } from "../run/run";
 import { type Game, sellValue } from "../sim/game";
@@ -25,11 +26,11 @@ export function towerSums(towers: Tower[]): TowerSum[] {
 }
 
 const stopInfo = (s: Stop): StopInfo => (s.kind === "camp" ? { stop: "camp" } : { stop: "mission", map: s.map.id, elite: s.elite, ...(s.wild && { wild: s.wild.kind }) });
-const isBoss = (run: Run) => run.column === actOf(run.seed, run.act).length - 1;
+const isBoss = (run: Run) => run.column === actOf(run).length - 1;
 
 export function runContext(run: Run): NonNullable<Context["run"]> {
   const mutations: Partial<Record<TowerKind, string>> = {};
-  for (const t of TOWER_KINDS) {
+  for (const t of towersOf(run)) {
     const { genome, second, twin } = genesOf(run, t);
     if (genome) mutations[t] = `${genome}-${second ? 2 : 1}${twin ? `+${twin}` : ""}`;
   }
@@ -59,11 +60,11 @@ export function runEvents(was: Run, is: Run): Tracked[] {
   const { act, column } = was;
   const left = is.genomes;
   if (was.phase === "map" && is.lane !== undefined) {
-    const offered = actOf(was.seed, act)[column].map(stopInfo);
+    const offered = actOf(was)[column].map(stopInfo);
     out.push(["mission.choose", { ...offered[is.lane], act, column, offered }]);
   }
   for (const relic of is.relics) if (!was.relics.includes(relic)) out.push(["relic.choose", { relic, offered: was.offers, strong: was.phase === "act", act, column }]);
-  for (const tower of TOWER_KINDS) {
+  for (const tower of towersOf(is)) {
     const bought = is.owned?.[tower]?.filter((p) => !was.owned?.[tower]?.includes(p)) ?? [];
     for (const part of bought) out.push(["part.buy", { tower, part, slot: PARTS[part].slot, price: partPrice(was, tower), left }]);
     const [before, after] = [was.parts?.[tower] ?? [], is.parts?.[tower] ?? []];

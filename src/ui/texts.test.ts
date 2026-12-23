@@ -1,7 +1,9 @@
+import { HOMES, RACES } from "../content/races";
+import { ACTS } from "../content/act";
+import { SPECIALS } from "../content/race";
 import { expect, test } from "vitest";
 import { MAX_DIFFICULTY, rulesTo } from "../content/difficulty";
 import { GENOMES, HYBRIDS, second } from "../content/genomes";
-import { ACTS, SPECIALS } from "../content/missions";
 import { MAX_MUTATION, MUTATIONS, MUTATION_KINDS } from "../content/mutations";
 import { RELICS } from "../content/relics";
 import { ALIENS } from "../content/aliens";
@@ -22,7 +24,8 @@ const sentences = [
   ...PART_IDS.map(partText),
   ...rulesTo(MAX_DIFFICULTY),
   ...Object.values(ALIENS).flatMap(alienTraits),
-  ...ACTS.flatMap((a, i) => [bossText(i + 1), ...a.news]),
+  ...ACTS.flatMap((a, i) => [bossText({ act: i + 1, races: HOMES }), ...a.news]),
+  ...Object.values(RACES).flatMap((r) => r.news),
   ...MUTATION_KINDS.flatMap((k) => Array.from({ length: MAX_MUTATION }, (_, i) => mutationText(k, i + 1))),
   ...TOWER_KINDS.map((k) => verdictOf({ swarm }, k)?.text ?? ""),
 ];

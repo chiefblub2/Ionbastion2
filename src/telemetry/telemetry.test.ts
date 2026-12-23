@@ -1,7 +1,7 @@
+import { stagesOf } from "../content/races";
 import { readFileSync } from "node:fs";
 import { afterEach, expect, test, vi } from "vitest";
 import { GENOME_KINDS } from "../content/genomes";
-import { ACTS } from "../content/missions";
 import { type Run, buyPart, choose, finishMission, fitPart, gather, leaveCamp, newRun, splice, takeRelic } from "../run/run";
 import { onPaper } from "../run/sample";
 import { Game } from "../sim/game";
@@ -73,7 +73,7 @@ function play(game: Game, battle: Battle, commands: Command[]) {
 }
 
 test("commands tell what was built, for how much, and what was refused", () => {
-  const mission = ACTS[0].missions[0];
+  const mission = stagesOf(1)[0];
   const game = new Game(mission);
   game.state.ore = 5000;
   const free = game.mission.map.cells.map((_, i) => ({ x: i % mission.map.width, y: Math.floor(i / mission.map.width) })).filter((p) => !game.blocked(p.x, p.y));
@@ -98,7 +98,7 @@ test("commands tell what was built, for how much, and what was refused", () => {
 });
 
 test("every wave ends once, and the waves add up to the mission", () => {
-  const game = new Game(ACTS[0].missions[0]);
+  const game = new Game(stagesOf(1)[0]);
   game.state.ore = 1e5;
   game.state.core = 1000;
   const { map } = game.mission;
@@ -129,7 +129,7 @@ test("every wave ends once, and the waves add up to the mission", () => {
 });
 
 test("a mission rebuilt after a reload repeats nothing", () => {
-  const game = new Game(ACTS[0].missions[0]);
+  const game = new Game(stagesOf(1)[0]);
   game.command({ type: "wave" });
   for (let i = 0; i < 30; i++) game.tick();
   game.drain();

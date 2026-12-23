@@ -1,12 +1,12 @@
+import { ACTS } from "../content/act";
 import { GENOMES, GENOME_KINDS, HYBRIDS, second } from "../content/genomes";
-import { ACTS } from "../content/missions";
 import { PARTS, SLOTS, partsFor, slotName } from "../content/parts";
 import { modsOf } from "../content/relics";
-import { TOWERS, TOWER_KINDS } from "../content/towers";
+import { towersOf } from "../content/builders";
+import { TOWERS } from "../content/towers";
 import { type Run, type Step, billOf, buyPart, canSplice, fitPart, owns, partPrice, splice, spliceBill, splicePrice, stepOf } from "../run/run";
 import { buildPrice, towerStats } from "../sim/combat";
 import { fitOf } from "../sim/fit";
-import { LEVELS } from "../content/economy";
 import { type Genes, genesOf, graftsOf, pierceOf } from "../sim/mutation";
 import type { Genome, PartId, Slot, TowerKind } from "../sim/types";
 import { change, graftText, partEffects, partText, resistText, roman, shopRows, targetText } from "./facts";
@@ -36,7 +36,7 @@ export function tryOn(run: Run, { tower, pick }: Bench): Run {
 
 /** Whether there is a part or mutation the player could pay for now. */
 export const canSpend = (run: Run) =>
-  TOWER_KINDS.some((t) => GENOME_KINDS.some((g) => canSplice(run, t, g) && stepOf(run, t, g) !== "replace" && stepOf(run, t, g) !== "swap") || (!!billOf(run, t) && SLOTS.some((s) => partsFor(t, s).some((p) => !owns(run, t, p)))));
+  towersOf(run).some((t) => GENOME_KINDS.some((g) => canSplice(run, t, g) && stepOf(run, t, g) !== "replace" && stepOf(run, t, g) !== "swap") || (!!billOf(run, t) && SLOTS.some((s) => partsFor(t, s).some((p) => !owns(run, t, p)))));
 
 /** Whether the player could pay for what is tried on, or has it already. */
 export const affordable = (run: Run, { tower, pick }: Bench) => !!pick && (isGenome(pick) ? canSplice(run, tower, pick) : owns(run, tower, pick) || !!billOf(run, tower));
@@ -50,7 +50,7 @@ export function exhibitOf(run: Run, bench: Bench): { kind: TowerKind; level: num
   return { kind: tower, level, genes, ...(fresh && { fresh }) };
 }
 
-const topOf = (run: Run) => ACTS[run.act - 1].missions[0].maxLevel ?? LEVELS;
+const topOf = (run: Run) => ACTS[run.act - 1].maxLevel;
 
 /** Values and effects of a tower type as the run would bring it into the next mission. */
 function valuesOf(run: Run, tower: TowerKind, level: number) {
@@ -145,7 +145,7 @@ export function workshopHtml(run: Run, bench: Bench, icon: (kind: TowerKind) => 
   const name = graftsOf(run, tower)[0]?.name ?? def.name;
   return `<div class="panel strip"><b class="game">Workshop</b><span class="genomes">${genomes}</span><button data-a="close-shop">Back</button></div>
   <div class="shop">
-    <nav class="panel racks" aria-label="Towers">${TOWER_KINDS.map((t) => `<button data-rack="${t}" class="${t === tower ? "on" : ""}" aria-pressed="${t === tower}" title="${TOWERS[t].name}"><img src="${icon(t)}" alt=""><span>${TOWERS[t].name}</span><i>${PLACES.map((p) => `<u class="${inside(run, t, p) ? "on" : ""}"></u>`).join("")}</i></button>`).join("")}</nav>
+    <nav class="panel racks" aria-label="Towers">${towersOf(run).map((t) => `<button data-rack="${t}" class="${t === tower ? "on" : ""}" aria-pressed="${t === tower}" title="${TOWERS[t].name}"><img src="${icon(t)}" alt=""><span>${TOWERS[t].name}</span><i>${PLACES.map((p) => `<u class="${inside(run, t, p) ? "on" : ""}"></u>`).join("")}</i></button>`).join("")}</nav>
     <section class="stand"><div class="turntable" data-turn></div>
       <header><h1>${name}</h1><p>${def.type ? `<span class="type ${def.type}">${def.type} damage</span> · ` : ""}${targetText(def)}</p></header>
       <div class="seg3 grades" role="group" aria-label="Level">${Array.from({ length: topOf(run) }, (_, i) => `<button data-grade="${i + 1}" class="${level === i + 1 ? "on" : ""}" aria-pressed="${level === i + 1}">${i ? "" : "<span>Level</span> "}${roman(i + 1)}</button>`).join("")}</div>

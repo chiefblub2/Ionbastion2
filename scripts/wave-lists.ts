@@ -1,4 +1,4 @@
-import { ACTS } from "../src/content/missions";
+import { stagesOf } from "../src/content/races";
 import { actOf, choose, finishMission, missionOf, newRun, takeRelic, type Run } from "../src/run/run";
 import { wayInto } from "../src/run/sample";
 import type { TowerKind } from "../src/sim/types";
@@ -21,13 +21,13 @@ for (let seed = first; seed <= last; seed++) {
   let main: TowerKind[] = [];
   if (run.phase === "act") run = takeRelic(run, run.offers[seed % 3]);
   while (run.act === act && run.phase !== "won" && run.phase !== "act") {
-    if (run.phase === "map") run = choose(run, actOf(run.seed, run.act)[run.column].length > 1 ? seed % 2 : 0);
+    if (run.phase === "map") run = choose(run, actOf(run)[run.column].length > 1 ? seed % 2 : 0);
     else if (run.phase === "mission") {
       // A fresh core every time: only the mission itself is judged.
       run = { ...run, core: run.maxCore };
       const mission = missionOf(run);
       const stage = [0, 1, 1, 2, 2, 3][run.column];
-      const { waves, others } = ACTS[act - 1].missions[stage];
+      const { waves, others } = stagesOf(act)[stage];
       const { game, lives } = play(mission, { drills: [1, 2, 2, 3], towers: "smart" });
       const lost = game.state.status === "lost";
       const leak = run.core - Math.max(0, game.state.core);

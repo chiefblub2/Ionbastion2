@@ -1,5 +1,5 @@
+import { stagesOf } from "../content/races";
 import { describe, expect, it } from "vitest";
-import { MISSIONS } from "../content/missions";
 import { Game } from "../sim/game";
 import { cuesOf } from "./cues";
 import { Crowd } from "./mixer";
@@ -25,7 +25,7 @@ describe("recipes", () => {
 });
 
 describe("cues", () => {
-  const game = new Game({ ...MISSIONS[0], hybrids: { railgun: "spore" } });
+  const game = new Game({ ...stagesOf(1)[0], hybrids: { railgun: "spore" } });
   game.state.ore = 1e4;
   game.state.towers.push({ ...tower(1), kind: "railgun" }, { ...tower(2), kind: "mortar" });
   function tower(id: number) {

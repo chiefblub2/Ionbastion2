@@ -1,6 +1,8 @@
+import { PLACES } from "./content/races";
 import { describe, expect, it } from "vitest";
-import { LANDFALL } from "./content/maps";
 import { Touches, snap } from "./touch";
+
+const LANDFALL = PLACES.landfall.map;
 
 describe("touches", () => {
   it("taps when a finger lifts where it landed", () => {

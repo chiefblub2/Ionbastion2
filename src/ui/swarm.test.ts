@@ -1,5 +1,5 @@
+import { PLACES } from "../content/races";
 import { expect, test } from "vitest";
-import { REACH } from "../content/maps";
 import { modsOf } from "../content/relics";
 import { TOWERS, TOWER_KINDS } from "../content/towers";
 import { spawn } from "../sim/aliens";
@@ -8,6 +8,8 @@ import { Game, initialState } from "../sim/game";
 import type { Mission, State } from "../sim/types";
 import { type Seen, guideOf } from "./guide";
 import { verdictOf } from "./swarm";
+
+const REACH = PLACES["hollow-reach"].map;
 
 const mission = (over: Partial<Mission>): Mission => ({ id: "t", name: "T", map: REACH, ore: 9999, core: 20, hpGrowth: 0, waves: [[]], ...over });
 

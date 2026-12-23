@@ -1,5 +1,5 @@
+import { stagesOf } from "../src/content/races";
 import assert from "node:assert/strict";
-import { MISSIONS, RIFT_MISSIONS } from "../src/content/missions";
 import type { Showcase } from "../src/render/showcase";
 import type { BoardView } from "../src/render/view";
 import type { Run } from "../src/run/run";
@@ -13,8 +13,8 @@ const RUN: Run = { ...wayInto(2, 5), phase: "map", column: 1, genomes: { chitin:
 const LEVELS = 3;
 /** One map of each landscape, the second with everything a run can add. */
 const PLACES: Mission[] = [
-  { ...RIFT_MISSIONS[3], swarm: { carapace: 1, overbrood: 1 } },
-  { ...MISSIONS[3], swarm: { plating: 2, frenzy: 1 }, hybrids: { railgun: "chitin", mortar: "spore", arc: "synapse" } },
+  { ...stagesOf(2)[3], swarm: { carapace: 1, overbrood: 1 } },
+  { ...stagesOf(1)[3], swarm: { plating: 2, frenzy: 1 }, hybrids: { railgun: "chitin", mortar: "spore", arc: "synapse" } },
 ];
 
 /** Every view must leave the GPU as it found it: after one warm-up round over all levels and maps nothing may grow. */

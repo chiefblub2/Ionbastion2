@@ -1,4 +1,4 @@
-import { ACTS } from "../src/content/missions";
+import { ACTS } from "../src/content/act";
 import { TOWER_KINDS } from "../src/content/towers";
 import { actOf, choose, finishMission, missionOf, newRun, takeRelic, type Run } from "../src/run/run";
 import { wayInto } from "../src/run/sample";
@@ -47,7 +47,7 @@ for (const [name, plan] of Object.entries(PLANS)) {
     let main: TowerKind[] = [];
     let missions = 0;
     while (run.phase !== "won" && run.phase !== "lost") {
-      if (run.phase === "map") run = choose(plan.lab === false ? run : workshop(run, main), actOf(run.seed, run.act)[run.column].length > 1 ? seed % 2 : 0);
+      if (run.phase === "map") run = choose(plan.lab === false ? run : workshop(run, main), actOf(run)[run.column].length > 1 ? seed % 2 : 0);
       else if (run.phase === "mission") {
         const { game } = play(missionOf(run), plan);
         const spent = (k: TowerKind) => game.state.towers.filter((t) => t.kind === k).reduce((sum, t) => sum + t.spent, 0);

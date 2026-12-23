@@ -1,12 +1,13 @@
 import { MUTATIONS } from "../content/mutations";
-import { TOWERS, TOWER_KINDS } from "../content/towers";
+import { towersOf } from "../content/builders";
+import { TOWERS } from "../content/towers";
 import { towerFactor } from "../sim/mutation";
 import { DAMAGE_TYPES } from "../run/run";
 import type { Mission, Point, State, TowerKind } from "../sim/types";
 import { mutationName, signed } from "./facts";
 
 /** What decides how well a tower does against a swarm. */
-export type Front = Pick<Mission, "swarm" | "hybrids" | "mods"> & { map?: Mission["map"] };
+export type Front = Pick<Mission, "swarm" | "builder" | "hybrids" | "mods"> & { map?: Mission["map"] };
 
 export interface Verdict {
   factor: number;
@@ -28,7 +29,7 @@ export function verdictOf(front: Front, kind: TowerKind, at?: Point): Verdict | 
 
 /** Which towers the swarm makes weaker and which stronger, as pictures with their factor. */
 export function towersHtml(front: Front, icon: (kind: TowerKind) => string) {
-  const all = TOWER_KINDS.flatMap((kind) => {
+  const all = towersOf(front).flatMap((kind) => {
     const verdict = verdictOf(front, kind);
     return verdict ? [{ kind, ...verdict }] : [];
   });

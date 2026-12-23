@@ -1,8 +1,8 @@
+import { HOMES, stagesOf } from "../content/races";
 import { expect, test } from "vitest";
 import { ALIENS } from "../content/aliens";
 import { parseMap } from "../content/maps";
 import { DRILL } from "../content/economy";
-import { ACTS } from "../content/missions";
 import { modsOf } from "../content/relics";
 import { TOWERS, TOWER_KINDS } from "../content/towers";
 import { armorOf, isBelow, phaseOf, spawn } from "./aliens";
@@ -119,9 +119,9 @@ test("the Matriarch changes phase, lays brood and silences towers", () => {
 });
 
 test("every alien appears, and each act ends with its boss", () => {
-  const missions = ACTS.flatMap((a) => a.missions);
+  const missions = HOMES.flatMap((_, i) => stagesOf(i + 1));
   expect([...new Set(missions.flatMap((m) => m.waves.flat().map((g) => g.alien)))].sort()).toEqual(Object.keys(ALIENS).sort());
-  for (const { missions } of ACTS) {
+  for (const missions of HOMES.map((_, i) => stagesOf(i + 1))) {
     const bosses = missions.flatMap((m, i) => m.waves.flatMap((w, j) => w.filter((g) => ALIENS[g.alien].phases).map(() => [i, j])));
     expect(bosses).toEqual([[missions.length - 1, missions.at(-1)!.waves.length - 1]]);
   }

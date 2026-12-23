@@ -1,5 +1,5 @@
 import { MAX_DIFFICULTY } from "../content/difficulty";
-import { ACTS } from "../content/missions";
+import { ACTS } from "../content/act";
 import { streamOf } from "../sim/rng";
 import type { Run } from "./run";
 
@@ -28,7 +28,7 @@ export interface RunRecord {
 }
 
 export const KEPT_RUNS = 10;
-export const MISSION_COUNT = ACTS.reduce((sum, a) => sum + a.missions.length, 0);
+export const MISSION_COUNT = ACTS.reduce((sum, a) => sum + a.stages.length, 0);
 export const newRecord = (): RunRecord => ({ v: 1, wins: Array(MAX_DIFFICULTY + 1).fill(0), runs: [] });
 
 /** The highest difficulty that can be chosen: every win opens the level after it. */

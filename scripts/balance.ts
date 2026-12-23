@@ -1,4 +1,4 @@
-import { ACTS } from "../src/content/missions";
+import { HOMES, stagesOf } from "../src/content/races";
 import { type Plan, play } from "./bot";
 
 /** Plays every mission with different build orders: neither "never mine" nor "mine first" should be the best one. */
@@ -15,7 +15,7 @@ const PLANS: Record<string, Plan> = {
   "no towers": { drills: [2], towers: [] },
 };
 
-for (const mission of ACTS.flatMap((a) => a.missions)) {
+for (const mission of HOMES.flatMap((_, i) => stagesOf(i + 1))) {
   console.log(mission.name);
   for (const [name, plan] of Object.entries(PLANS)) {
     const { game, lives } = play(mission, plan);

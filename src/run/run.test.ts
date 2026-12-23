@@ -1,10 +1,10 @@
+import { HOMES, PLACES } from "../content/races";
+import { ACTS } from "../content/act";
 import { RUN } from "../content/act";
 import { expect, test } from "vitest";
 import { GENOME_KINDS, HYBRIDS } from "../content/genomes";
-import { REACH } from "../content/maps";
 import { ANSWER, HYBRID_PIERCE, MAX_MUTATION, MUTATIONS, MUTATION_KINDS, RESIST_CAP } from "../content/mutations";
 import { BASE_MODS, RELICS, RELIC_KINDS, modsOf, strongAfter } from "../content/relics";
-import { ACTS } from "../content/missions";
 import { TOWER_KINDS } from "../content/towers";
 import { vary } from "../content/vary";
 import { spawn } from "../sim/aliens";
@@ -17,6 +17,8 @@ import type { DamageType } from "../sim/types";
 import { newJournal, replay } from "./journal";
 import { type Outcome, type Run, actOf, canSplice, choose, finishMission, gather, leaveCamp, missionOf, newRun, newsOf, repair, splice, takeRelic } from "./run";
 import { parseRun } from "./storage";
+
+const REACH = PLACES["hollow-reach"].map;
 
 const outcome = (type: DamageType, over: Partial<Outcome> = {}): Outcome => ({ status: "won", core: 15, kills: 1, mined: 1, dealt: { kinetic: 0, thermal: 0, shock: 0, acid: 0, [type]: 9 }, ...over });
 /** Plays on paper up to the first camp. */
@@ -135,16 +137,15 @@ test("a run has three acts, and only the later ones bring new mutations", () => 
     expect(end).toMatchObject({ act: ACTS.length, phase: "won" });
     expect(end.log).toHaveLength(ACTS.length * 4);
     expect(new Set(end.relics).size).toBe(end.relics.length);
-    const wilds = (act: number) => actOf(seed, act).flat().flatMap((s) => (s.kind === "mission" && s.wild ? [s.wild.kind] : []));
+    const wilds = (act: number) => actOf({ seed, act, races: HOMES }).flat().flatMap((s) => (s.kind === "mission" && s.wild ? [s.wild.kind] : []));
     expect(wilds(1).some((k) => MUTATIONS[k].act)).toBe(false);
   }
 });
 
-test("runs from before the second act go on in the first", () => {
-  const { act: _, ...old } = atCamp();
-  expect(parseRun(JSON.stringify(old))).toEqual({ ...old, act: 1 });
-  expect(missionOf(choose(newRun(12), 0)).id).toBe("12-0-0");
-  expect(parseRun(JSON.stringify({ ...old, xenite: 12 }))).toEqual({ ...old, act: 1 });
+test("a stored run needs its builder and a race for every act; older formats are dropped", () => {
+  const run = atCamp();
+  expect(parseRun(JSON.stringify(run))).toEqual(run);
+  for (const change of [{ v: 1 }, { races: [] }, { races: ["nobody"] }, { builder: "nobody" }]) expect(parseRun(JSON.stringify({ ...run, ...change }))).toBeUndefined();
   const act = paper(newRun(4), (r) => r.phase === "act");
   expect(parseRun(JSON.stringify(act))).toEqual(act);
   expect(parseRun(JSON.stringify({ ...act, act: ACTS.length + 1 }))).toBeUndefined();
@@ -177,7 +178,7 @@ test("varied maps keep path, amounts and distances", () => {
   expect([...varied.cells].sort()).toEqual([...REACH.cells].sort());
   expect(varied.cells).not.toEqual(REACH.cells);
   for (const d of varied.deposits) expect(varied.cells[d.y * varied.width + d.x]).toBe("deposit");
-  expect(actOf(77, 2)).toEqual(actOf(77, 2));
+  expect(actOf({ seed: 77, act: 2, races: HOMES })).toEqual(actOf({ seed: 77, act: 2, races: HOMES }));
 });
 
 test("a mission saved while two waves overlap goes on in the same state", () => {
@@ -219,7 +220,7 @@ test("a journal rebuilds a mission exactly, and a foreign one is refused", () =>
 test("stored runs survive, damaged ones read as none", () => {
   const run = atCamp();
   expect(parseRun(JSON.stringify(run))).toEqual(run);
-  for (const bad of [null, "", "{}", "[]", JSON.stringify({ ...run, relics: ["nope"] }), JSON.stringify({ ...run, column: 99 }), JSON.stringify({ ...run, v: 2 })]) expect(parseRun(bad), String(bad)).toBeUndefined();
+  for (const bad of [null, "", "{}", "[]", JSON.stringify({ ...run, relics: ["nope"] }), JSON.stringify({ ...run, column: 99 }), JSON.stringify({ ...run, v: 3 })]) expect(parseRun(bad), String(bad)).toBeUndefined();
 });
 
 test("a hybrid's paralysis never locks an alien for good", () => {
@@ -234,10 +235,10 @@ test("a hybrid's paralysis never locks an alien for good", () => {
 
 test("the swarm tells where a mutation comes from, before and after deploying", () => {
   const map = takeRelic(finishMission(choose(newRun(5), 0), outcome("shock")), finishMission(choose(newRun(5), 0), outcome("shock")).offers[0]);
-  const [stop] = actOf(map.seed, 1)[map.column];
+  const [stop] = actOf(map)[map.column];
   const news = newsOf(map, stop);
   expect(news.learned && MUTATIONS[news.learned].resists).toBe("shock");
   expect(news.wild).toBeDefined();
   expect(newsOf(choose(map, 0), stop)).toEqual(news);
-  expect(newsOf(newRun(5), actOf(5, 1)[0][0])).toEqual({});
+  expect(newsOf(newRun(5), actOf(newRun(5))[0][0])).toEqual({});
 });

@@ -1,5 +1,5 @@
+import { stagesOf } from "../src/content/races";
 import { ALIENS } from "../src/content/aliens";
-import { ACTS } from "../src/content/missions";
 import { PARTS, PART_IDS } from "../src/content/parts";
 import { RELICS, modsOf } from "../src/content/relics";
 import { TOWER_KINDS } from "../src/content/towers";
@@ -50,7 +50,7 @@ function scale(missions: Mission[], towers: TowerKind[] | "smart") {
 }
 const percent = (log: number) => `${log < 0 ? "" : "+"}${((Math.exp(log) - 1) * 100).toFixed(0)}%`.padStart(5);
 
-const middle: Mission[] = [...ACTS[0].missions.slice(1), ...ACTS[1].missions.slice(0, 3)];
+const middle: Mission[] = [...stagesOf(1).slice(1), ...stagesOf(2).slice(0, 3)];
 /** Flak needs something to shoot at: every wave flies, with the same health. */
 const flying = (m: Mission): Mission => ({ ...m, waves: m.waves.map((w) => [{ alien: "drifter", interval: 0.8, delay: 0, count: Math.ceil(w.reduce((sum, g) => sum + g.count * ALIENS[g.alien].hp, 0) / ALIENS.drifter.hp / 1.5) }]) });
 for (const tower of TOWER_KINDS.filter((t) => words.includes(t))) {

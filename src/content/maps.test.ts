@@ -1,8 +1,8 @@
+import { HOMES, stagesOf } from "./races";
 import { expect, test } from "vitest";
 import { pathDistance } from "../sim/path";
 import { depositSize } from "./economy";
 import { parseMap } from "./maps";
-import { ACTS } from "./missions";
 
 test("reads the path from nest to core", () => {
   const map = parseMap("t", "T", "N=.\n.=C");
@@ -20,5 +20,5 @@ test.each([
 });
 
 test("every map has deposits of different worth", () => {
-  for (const { missions } of ACTS) for (const { map } of missions) expect(new Set(map.deposits.map((d) => depositSize(pathDistance(map, d)))).size, map.name).toBeGreaterThan(1);
+  for (const missions of HOMES.map((_, i) => stagesOf(i + 1))) for (const { map } of missions) expect(new Set(map.deposits.map((d) => depositSize(pathDistance(map, d)))).size, map.name).toBeGreaterThan(1);
 });

@@ -1,7 +1,7 @@
+import { stagesOf } from "./content/races";
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { dependencies } from "../package.json";
-import { ACTS } from "./content/missions";
 import { newJournal, replay } from "./run/journal";
 import { versionText } from "./ui/screens";
 
@@ -15,7 +15,7 @@ test("the title shows the version in short", () => {
 });
 
 test("a stored mission that breaks while it is rebuilt starts over", () => {
-  const [mission] = ACTS[0].missions;
+  const [mission] = stagesOf(1);
   const journal = newJournal(mission);
   expect(replay(mission, { ...journal, entries: [[0, null as never]] })).toBeUndefined();
 });

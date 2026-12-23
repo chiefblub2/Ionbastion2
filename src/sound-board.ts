@@ -1,10 +1,10 @@
+import { stagesOf } from "./content/races";
 import { type Cue, cuesOf } from "./audio/cues";
 import { JOBS, Mixer, renderJob } from "./audio/mixer";
 import { RECIPES, SOUND_IDS, type SoundId } from "./audio/recipes";
 import { compute } from "./audio/sound";
 import { RATE, type Wave } from "./audio/synth";
-import { MISSIONS } from "./content/missions";
-import { TOWER_KINDS } from "./content/towers";
+import { towersOf } from "./content/builders";
 import { Game, STEP } from "./sim/game";
 import type { GameEvent } from "./sim/types";
 import "./sound-board.css";
@@ -30,12 +30,12 @@ export interface Texts {
   old?: string;
 }
 const TEXTS: Texts = { title: "Sounds", intro: "Click plays the next version.", play: "Play", battle: "Battle, 40 towers" };
-const WIDTH = MISSIONS[3].map.width;
+const WIDTH = stagesOf(1)[3].map.width;
 const pan = (p: { x: number }) => ((p.x + 0.5) / WIDTH) * 2 - 1;
 
 /** Events of a crowded fight, with their time in seconds. */
 export function battle(seconds = 18, towers = 40): { at: number; events: GameEvent[]; cues: Cue[] }[] {
-  const game = new Game({ ...MISSIONS[3], hybrids: { railgun: "chitin", arc: "synapse" } });
+  const game = new Game({ ...stagesOf(1)[3], hybrids: { railgun: "chitin", arc: "synapse" } });
   const s = game.state;
   const { width, height, path } = game.mission.map;
   const near = Array.from({ length: width * height }, (_, i) => ({ x: i % width, y: Math.floor(i / width) }))
@@ -43,7 +43,7 @@ export function battle(seconds = 18, towers = 40): { at: number; events: GameEve
     .sort((a, b) => a.d - b.d || a.x - b.x);
   s.ore = 1e6;
   s.core = 1e6;
-  for (const p of near) if (s.towers.length < towers) game.command({ type: "build", tower: TOWER_KINDS[s.towers.length % TOWER_KINDS.length], x: p.x, y: p.y });
+  for (const p of near) if (s.towers.length < towers) game.command({ type: "build", tower: towersOf(game.mission)[s.towers.length % towersOf(game.mission).length], x: p.x, y: p.y });
   game.drain();
   s.wave = game.mission.waves.length - 2;
   game.command({ type: "wave" });

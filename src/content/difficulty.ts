@@ -1,5 +1,5 @@
+import { SPECIAL_COUNT } from "./race";
 import { RUN } from "./act";
-import { SPECIAL_COUNT } from "./missions";
 
 /** What the difficulty of a run changes. */
 export interface Rules {

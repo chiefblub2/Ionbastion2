@@ -1,3 +1,4 @@
+import { towersOf } from "../content/builders";
 import { DRILL, EARLY_BONUS, LEVELS, WAVE_BONUS } from "../content/economy";
 import { BASE_MODS } from "../content/relics";
 import { moveAliens, spawn } from "./aliens";
@@ -117,6 +118,7 @@ export class Game {
       case "build": {
         const reason = this.blocked(c.x, c.y);
         if (reason) return no(reason);
+        if (!towersOf(this.mission).includes(c.tower)) return no("not-yours");
         const cost = buildPrice(this.mission, c.tower);
         if (!this.pay(cost)) return no("no-ore");
         const id = s.nextId++;

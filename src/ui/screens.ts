@@ -1,13 +1,15 @@
+import { HOMES, RACES } from "../content/races";
+import { ACTS } from "../content/act";
 import { version } from "../../package.json";
 import { RUN } from "../content/act";
 import { ALIENS } from "../content/aliens";
 import { MAX_DIFFICULTY, difficultyName, ruleText, rulesTo } from "../content/difficulty";
 import { GENOMES, GENOME_KINDS } from "../content/genomes";
-import { ACTS } from "../content/missions";
 import { MAX_MUTATION, MUTATIONS, MUTATION_KINDS } from "../content/mutations";
 import { RELICS, modsOf } from "../content/relics";
-import { TOWERS, TOWER_KINDS } from "../content/towers";
-import { DAMAGE_TYPES, type Run, type Stop, actOf, canGather, canRepair, forecast, inWorkshop, newsOf, owns, repairOf, supplyOf } from "../run/run";
+import { towersOf } from "../content/builders";
+import { TOWERS } from "../content/towers";
+import { DAMAGE_TYPES, type Run, type Stop, actOf, canGather, canRepair, forecast, inWorkshop, newsOf, raceOf, owns, repairOf, supplyOf } from "../run/run";
 import { MISSION_COUNT, type Result, type RunRecord, isOver, openTo, resultOf } from "../run/record";
 import { wavesOf } from "../run/waves";
 import { PARTS } from "../content/parts";
@@ -84,7 +86,7 @@ function swarmList(swarm: Swarm, { learned, wild }: ReturnType<typeof newsOf> = 
 const chip = (g: Genome, n: number) => `<span class="genome" style="--g:${GENOMES[g].color}" title="${GENOMES[g].role}">${n} ${GENOMES[g].name}</span>`;
 
 function status(run: Run, icon: Icon) {
-  const changed = TOWER_KINDS.filter((t) => run.hybrids[t] || run.parts?.[t]?.length);
+  const changed = towersOf(run).filter((t) => run.hybrids[t] || run.parts?.[t]?.length);
   return `<div class="panel strip">
     <span class="core">Core <b>${run.core}/${run.maxCore}</b></span>
     <span class="genomes">${GENOME_KINDS.map((g) => chip(g, run.genomes[g])).join("")}</span>
@@ -118,14 +120,14 @@ export const shareText = (r: Result) => `Ion Bastion 2: Xeno, daily run ${r.day}
 /** "0.5.0-beta" reads "0.5 Beta". */
 export const versionText = (v: string) => v.replace(/\.0(?=-|$)/, "").replace(/-(\w)/, (_, c: string) => ` ${c.toUpperCase()}`);
 
-const bossOf = (act: number) => ALIENS[ACTS[act - 1].boss].name;
+const bossOf = (run: Pick<Run, "act" | "races">, act = run.act) => ALIENS[RACES[run.races[act - 1]].boss].name;
 /** What the card of the last stop says. */
-export const bossText = (act: number) => `Boss: ${bossOf(act)}. Win to ${act < ACTS.length ? `reach Act ${roman(act + 1)}` : "complete the run"}.`;
+export const bossText = (run: Pick<Run, "act" | "races">) => `Boss: ${bossOf(run)}. Win to ${run.act < ACTS.length ? `reach Act ${roman(run.act + 1)}` : "complete the run"}.`;
 const stopName = (stop: Stop) => (stop.kind === "camp" ? "Camp" : stop.map.name);
-const isBoss = (run: Run, stop: Stop) => stop.kind === "mission" && stop.stage === ACTS[run.act - 1].missions.length - 1;
+const isBoss = (run: Run, stop: Stop) => stop.kind === "mission" && stop.stage === raceOf(run).stages.length - 1;
 
 function track(run: Run) {
-  return `<h1 class="act-name"><small>Act ${roman(run.act)}</small> ${ACTS[run.act - 1].name}</h1><ol class="track">${actOf(run.seed, run.act)
+  return `<h1 class="act-name"><small>Act ${roman(run.act)}</small> ${raceOf(run).name}</h1><ol class="track">${actOf(run)
     .map((lanes, i) => {
       const state = i < run.column ? "done" : i === run.column ? "here" : "ahead";
       const lost = i < run.column;
@@ -139,7 +141,7 @@ function stopCard(run: Run, stop: Stop, lane: number, icon: Icon) {
   const { waves, specials } = wavesOf(run, stop.stage, lane);
   const kinds = [...new Set(waves.flat().map((g) => g.alien))] as AlienKind[];
   return `<article class="panel stop${stop.elite ? " elite" : ""}">
-    <header><div><h2>${stop.map.name}</h2><p>${stop.elite ? `Elite: aliens have +${Math.round((RUN.elite.toughness - 1) * 100)}% HP. Double genome reward.` : isBoss(run, stop) ? bossText(run.act) : `${waves.length} waves`}</p>${specials.map((s) => `<p class="special">${specialText(s)}</p>`).join("")}</div>${sketch(stop.map)}</header>
+    <header><div><h2>${stop.map.name}</h2><p>${stop.elite ? `Elite: aliens have +${Math.round((RUN.elite.toughness - 1) * 100)}% HP. Double genome reward.` : isBoss(run, stop) ? bossText(run) : `${waves.length} waves`}</p>${specials.map((s) => `<p class="special">${specialText(s)}</p>`).join("")}</div>${sketch(stop.map)}</header>
     <div class="stop-body"><section><h3>Alien mutations</h3>${towersHtml({ swarm: forecast(run, stop), hybrids: run.hybrids, mods: modsOf(run.relics) }, own(run, icon))}${swarmList(forecast(run, stop), newsOf(run, stop))}</section>
     <section><h3>Aliens</h3><p class="aliens">${kinds.map((k) => `<span class="alien ${k}" title="${alienTraits(ALIENS[k]).join(", ") || "no special abilities"}">${ALIENS[k].name}</span>`).join("")}</p></section></div>
     <button class="go" data-choose="${lane}">Start mission</button></article>`;
@@ -164,9 +166,9 @@ function rewardHtml(run: Run, at: number, icon: Icon) {
 const REWARD: Record<RewardStep, (run: Run, icon: Icon) => string> = {
   act: (run) => {
     const last = run.log.at(-1)!;
-    const next = ACTS[run.act];
-    return `<h1>${bossOf(run.act)} defeated</h1><p class="lead">${last.core < run.core ? `Core repaired: ${last.core} → ${run.core}/${run.maxCore}` : `Core: ${run.core}/${run.maxCore}`}</p>
-    <section class="panel note next-act"><h3>Act ${roman(run.act + 1)}: ${next.name}</h3><p>New maps and new aliens.</p>${next.news.map((n) => `<p>${n}</p>`).join("")}</section>`;
+    const next = RACES[HOMES[run.act]];
+    return `<h1>${bossOf(run)} defeated</h1><p class="lead">${last.core < run.core ? `Core repaired: ${last.core} → ${run.core}/${run.maxCore}` : `Core: ${run.core}/${run.maxCore}`}</p>
+    <section class="panel note next-act"><h3>Act ${roman(run.act + 1)}: ${next.name}</h3><p>New maps and new aliens.</p>${[...next.news, ...ACTS[run.act].news].map((n) => `<p>${n}</p>`).join("")}</section>`;
   },
   swarm: (run, icon) => {
     const kind = run.adapting!;
@@ -207,11 +209,10 @@ function campHtml(run: Run) {
 
 function resultHtml(run: Run) {
   const won = run.phase === "won";
-  const { missions } = ACTS[0];
-  /** Runs from before the later acts are shorter. */
-  const acts = ACTS.map((a, i) => ({ name: a.name, log: run.log.slice(i * missions.length, (i + 1) * missions.length) })).filter((a) => a.log.length);
+  const per = ACTS[0].stages.length;
+  const acts = run.races.map((r, i) => ({ name: RACES[r].name, log: run.log.slice(i * per, (i + 1) * per) })).filter((a) => a.log.length);
   const { best, opens } = run.counted ?? {};
-  return `<h1>${won ? "Victory" : "Defeat"}</h1><p class="lead">${won ? `You defeated the ${bossOf(Math.ceil(run.log.length / missions.length))} and completed the run.` : `Core destroyed in ${run.log.at(-1)?.name ?? "Landfall"}.`}</p>
+  return `<h1>${won ? "Victory" : "Defeat"}</h1><p class="lead">${won ? `You defeated the ${bossOf(run)} and completed the run.` : `Core destroyed in ${run.log.at(-1)?.name ?? "Landfall"}.`}</p>
     ${best || opens ? `<p class="gained">${[best && "New best result", opens && `${difficultyName(opens)} unlocked`].filter(Boolean).map((t) => `<b>${t}</b>`).join("")}</p>` : ""}
     <div class="ways"><button class="go" data-a="new">New run</button>${run.counted?.daily ? copyButton : ""}</div>${run.daily && !run.counted?.daily ? `<p class="dim">Only your first finished daily run of the day counts.</p>` : ""}
     <table class="panel log"><tr><th>Mission</th><th>Killed</th><th>Ore mined</th><th>Core</th></tr>${acts.map((a) => `${acts.length > 1 ? `<tr class="act-row"><th colspan="4">${a.name}</th></tr>` : ""}${a.log.map((l) => `<tr><td>${l.name}</td><td>${l.kills}</td><td>${l.mined}</td><td>${l.core}</td></tr>`).join("")}`).join("")}</table>
@@ -418,7 +419,7 @@ export class Screens {
     }
     const body =
       run.phase === "map"
-        ? `${track(run)}<div class="stops">${actOf(run.seed, run.act)[run.column].map((s, i) => stopCard(run, s, i, this.icon)).join("")}</div>`
+        ? `${track(run)}<div class="stops">${actOf(run)[run.column].map((s, i) => stopCard(run, s, i, this.icon)).join("")}</div>`
         : run.phase === "reward" || run.phase === "act"
           ? rewardHtml(run, this.step, this.icon)
           : run.phase === "camp"

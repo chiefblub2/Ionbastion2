@@ -1,5 +1,5 @@
 import { GENOME_KINDS } from "../content/genomes";
-import { TOWER_KINDS } from "../content/towers";
+import { towersOf } from "../content/builders";
 import type { DamageType, Genome } from "../sim/types";
 import { type RunRecord, newRecord, settle } from "./record";
 import { partsFor, SLOTS } from "../content/parts";
@@ -7,9 +7,9 @@ import { type Run, buyPart, canSplice, choose, finishMission, gather, leaveCamp,
 
 /** Spends genomes the way many players would: a mutation for every tower first, then level II, parts with what is left. */
 function outfit(run: Run): Run {
-  for (const t of TOWER_KINDS) for (const g of GENOME_KINDS) if (!run.hybrids[t] && canSplice(run, t, g)) run = splice(run, t, g);
-  for (const t of TOWER_KINDS) run = splice(run, t, run.hybrids[t] as Genome);
-  for (const slot of SLOTS) for (const t of TOWER_KINDS) if (!run.parts?.[t]?.some((p) => partsFor(t, slot).includes(p))) run = buyPart(run, t, partsFor(t, slot)[0]);
+  for (const t of towersOf(run)) for (const g of GENOME_KINDS) if (!run.hybrids[t] && canSplice(run, t, g)) run = splice(run, t, g);
+  for (const t of towersOf(run)) run = splice(run, t, run.hybrids[t] as Genome);
+  for (const slot of SLOTS) for (const t of towersOf(run)) if (!run.parts?.[t]?.some((p) => partsFor(t, slot).includes(p))) run = buyPart(run, t, partsFor(t, slot)[0]);
   return run;
 }
 

@@ -1,5 +1,5 @@
+import { SPECIALS } from "../content/race";
 import { MUTATIONS, RESIST, WEAKNESS } from "../content/mutations";
-import { SPECIALS } from "../content/missions";
 import { RAISED_RANGE, VENT_PACE } from "../content/economy";
 import { PARTS, PLAIN } from "../content/parts";
 import type { AlienDef, Attack, CellKind, DamageType, Fit, Graft, Mission, Mods, MutationKind, PartId, TowerDef, TowerKind, TowerLevel } from "../sim/types";

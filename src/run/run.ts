@@ -1,14 +1,13 @@
-import { RUN } from "../content/act";
+import { ACTS, RUN } from "../content/act";
 import { PARTS, SLOTS } from "../content/parts";
 import { rulesOf } from "../content/difficulty";
 import { GENOME_KINDS } from "../content/genomes";
-import { CORTEX, CRADLE, CRUCIBLE, GATE, GULLET, LANDFALL, MARROW, OSSUARY, REACH, SLAG, SPAN, YARD } from "../content/maps";
-import { ACTS } from "../content/missions";
+import { HOMES, RACES, stageOf } from "../content/races";
 import { ANSWER, MAX_MUTATION, MUTATIONS, MUTATION_KINDS, wildsOf } from "../content/mutations";
 import { RELICS, RELIC_KINDS, modsOf, strongAfter } from "../content/relics";
 import { vary } from "../content/vary";
 import { streamOf } from "../sim/rng";
-import type { DamageType, GameMap, Genome, Mission, MutationKind, PartId, RelicKind, State, Swarm, TowerKind } from "../sim/types";
+import type { BuilderId, DamageType, GameMap, Genome, Mission, MutationKind, PartId, RaceId, RelicKind, State, Swarm, TowerKind } from "../sim/types";
 import { wavesOf } from "./waves";
 
 export const DAMAGE_TYPES: DamageType[] = ["kinetic", "thermal", "shock", "acid"];
@@ -26,10 +25,13 @@ export interface MissionLog {
 }
 
 export interface Run {
-  v: 1;
+  v: 2;
   seed: number;
+  builder: BuilderId;
   /** From 1 on. */
   act: number;
+  /** The race of each act so far; the last one is that of the act under way. */
+  races: RaceId[];
   /** Position in the act; `lane` once a stop of the column is chosen. */
   column: number;
   lane?: number;
@@ -48,7 +50,7 @@ export interface Run {
   swarm: Swarm;
   /** The swarm's answer to the last mission; it takes hold in the next one. */
   adapting?: MutationKind;
-  /** Damage of the last mission by type, for the reward screen; absent in older runs. */
+  /** Damage of the last mission by type, for the reward screen. */
   dealt?: State["dealt"];
   relics: RelicKind[];
   offers: RelicKind[];
@@ -67,18 +69,15 @@ export interface Run {
   counted?: { best?: true; daily?: true; opens?: number };
 }
 
-const PLACES: { first: GameMap; middle: GameMap[]; last: GameMap }[] = [
-  { first: LANDFALL, middle: [REACH, YARD], last: CRADLE },
-  { first: GATE, middle: [SLAG, SPAN], last: CRUCIBLE },
-  { first: GULLET, middle: [MARROW, OSSUARY], last: CORTEX },
-];
-/** Randomness of the first act keeps its names, so runs from before the second act go on unchanged. */
-const purpose = (name: string, act: number) => (act === 1 ? name : `${name}-${act}`);
 
-/** An act follows from the seed alone: a run only stores where it stands. */
-export function actOf(seed: number, act: number): Stop[][] {
-  const random = streamOf(seed, purpose("act", act));
-  const { first, middle: [a, b], last } = PLACES[act - 1];
+/** The race of the act under way. */
+export const raceOf = ({ act, races }: Pick<Run, "act" | "races">) => RACES[races[act - 1]];
+
+/** An act follows from the seed and its race alone: a run only stores where it stands. */
+export function actOf(run: Pick<Run, "seed" | "act" | "races">): Stop[][] {
+  const { seed, act } = run;
+  const random = streamOf(seed, "act", act);
+  const [first, a, b, last] = raceOf(run).stages.map((s) => s.map);
   const maps = random() < 0.5 ? [a, b] : [b, a];
   const wilds = wildsOf(act);
   const wild = () => wilds.splice(Math.floor(random() * wilds.length), 1)[0];
@@ -100,10 +99,12 @@ function born(seed: number, difficulty: number): Swarm {
   return mutation ? { [kinds[Math.floor(streamOf(seed, "born")() * kinds.length)]]: mutation } : {};
 }
 
-export const newRun = (seed: number, { first, difficulty = 0, daily }: { first?: boolean; difficulty?: number; daily?: string } = {}): Run => ({
-  v: 1,
+export const newRun = (seed: number, { first, difficulty = 0, daily, builder = "gunner", races = [HOMES[0]] }: { first?: boolean; difficulty?: number; daily?: string; builder?: BuilderId; races?: RaceId[] } = {}): Run => ({
+  v: 2,
   seed: seed >>> 0,
+  builder,
   act: 1,
+  races,
   column: 0,
   phase: "map",
   core: RUN.core,
@@ -139,14 +140,14 @@ export function newsOf(run: Run, stop: Stop | undefined): { learned?: MutationKi
 }
 
 export function choose(run: Run, lane: number): Run {
-  const stop = actOf(run.seed, run.act)[run.column]?.[lane];
+  const stop = actOf(run)[run.column]?.[lane];
   if (run.phase !== "map" || !stop) return run;
   if (stop.kind === "camp") return { ...run, lane, phase: "camp", campUsed: undefined };
   return { ...run, lane, phase: "mission", swarm: forecast(run, stop), adapting: undefined };
 }
 
 export function stopOf(run: Run): Stop | undefined {
-  return run.lane === undefined ? undefined : actOf(run.seed, run.act)[run.column][run.lane];
+  return run.lane === undefined ? undefined : actOf(run)[run.column][run.lane];
 }
 
 /** The mission the run stands in, with everything the run brings along. */
@@ -155,16 +156,17 @@ export function missionOf(run: Run): Mission {
   if (stop?.kind !== "mission") throw new Error("the run is not in a mission");
   const mods = modsOf(run.relics);
   const rules = rulesOf(run.difficulty);
-  const { id: _, name: __, map: ___, others: ____, ...stage } = ACTS[run.act - 1].missions[stop.stage];
+  const { id: _, name: __, map: ___, others: ____, ...stage } = stageOf(run.act, raceOf(run).id, stop.stage);
   return {
     ...stage,
     ...wavesOf(run, stop.stage, run.lane!),
-    id: `${run.seed}${run.act === 1 ? "" : `-act${run.act}`}-${run.column}-${run.lane}`,
+    id: `${run.seed}-${run.act}-${run.column}-${run.lane}`,
     name: stop.map.name,
     map: stop.map,
     ore: stage.ore + mods.ore,
     core: run.maxCore,
     coreLeft: run.core,
+    builder: run.builder,
     swarm: run.swarm,
     hybrids: run.hybrids,
     ...(run.potent && { potent: run.potent }),
@@ -198,17 +200,17 @@ export function finishMission(run: Run, end: Outcome): Run {
   if (run.phase !== "mission" || stop?.kind !== "mission") return run;
   const next: Run = { ...run, core: end.core, log: [...run.log, { name: stop.map.name, core: end.core, kills: end.kills, mined: end.mined }] };
   if (end.status !== "won") return { ...next, phase: "lost" };
-  const boss = run.column === actOf(run.seed, run.act).length - 1;
+  const boss = run.column === actOf(run).length - 1;
   if (boss && run.act === ACTS.length) return { ...next, phase: "won" };
   const harvest = harvestOf(run.swarm, stop.elite);
-  const luck = streamOf(run.seed, purpose("spoils", run.act), run.column);
+  const luck = streamOf(run.seed, "spoils", run.act, run.column);
   for (let i = 0; i < RUN.spoils; i++) {
     const g = GENOME_KINDS[Math.floor(luck() * GENOME_KINDS.length)];
     harvest[g] = (harvest[g] ?? 0) + 1;
   }
   const genomes = { ...run.genomes };
   for (const g of Object.keys(harvest) as Genome[]) genomes[g] += harvest[g]!;
-  const random = streamOf(run.seed, purpose("relics", run.act), run.column);
+  const random = streamOf(run.seed, "relics", run.act, run.column);
   const left = (boss ? strongAfter(run.act) : RELIC_KINDS).filter((r) => !run.relics.includes(r));
   const offers = Array.from({ length: RUN.offers }, () => left.splice(Math.floor(random() * left.length), 1)[0]);
   const core = boss ? end.core + Math.round((run.maxCore - end.core) * RUN.actRepair) : end.core;
@@ -221,7 +223,7 @@ export function takeRelic(run: Run, relic: RelicKind): Run {
   if ((run.phase !== "reward" && run.phase !== "act") || !run.offers.includes(relic)) return run;
   const gain = RELICS[relic].core ?? 0;
   const next = advance({ ...run, relics: [...run.relics, relic], core: run.core + gain, maxCore: run.maxCore + gain });
-  return run.phase === "act" ? { ...next, act: run.act + 1, column: 0 } : next;
+  return run.phase === "act" ? { ...next, act: run.act + 1, column: 0, races: [...run.races, HOMES[run.act]] } : next;
 }
 
 /** With the Field Crew a camp does both jobs. */

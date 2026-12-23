@@ -1,7 +1,9 @@
+import { ACTS } from "../content/act";
+import { SPECIALS } from "../content/race";
+import { HOMES, RACES, stagesOf } from "../content/races";
 import { expect, test } from "vitest";
 import { RUN } from "../content/act";
 import { GENOME_KINDS, HYBRIDS, second } from "../content/genomes";
-import { ACTS, SPECIALS } from "../content/missions";
 import { TOWERS, TOWER_KINDS } from "../content/towers";
 import { spawn } from "../sim/aliens";
 import { attack, damage } from "../sim/combat";
@@ -11,13 +13,14 @@ import type { Graft } from "../sim/types";
 import { type Run, actOf, canSplice, choose, missionOf, newRun, splice, splicePrice } from "./run";
 import { wayInto } from "./sample";
 import { parseRun } from "./storage";
-import { waveHp, wavesOf } from "./waves";
+import { waveHp } from "../content/race";
+import { wavesOf } from "./waves";
 
 const total = (waves: Parameters<typeof waveHp>[0][]) => waves.reduce((sum, w) => sum + waveHp(w), 0);
-const at = (seed: number, act: number, column: number) => ({ seed, act, column });
+const at = (seed: number, act: number, column: number) => ({ seed, act, column, races: HOMES });
 
 test("every wave list of a mission is about equally strong, wave by wave", () => {
-  for (const { missions } of ACTS)
+  for (const missions of HOMES.map((_, i) => stagesOf(i + 1)))
     for (const { waves, others } of missions)
       for (const list of others) {
         expect(list).toHaveLength(waves.length);
@@ -39,7 +42,7 @@ test("a special wave comes in the second half, never last, and has the health of
   const kinds = new Set<string>();
   for (let seed = 1; seed < 40; seed++)
     for (const act of ACTS.map((_, i) => i + 1))
-      actOf(seed, act).forEach((stops, column) =>
+      actOf(at(seed, act, 0)).forEach((stops, column) =>
         stops.forEach((stop, lane) => {
           if (!("stage" in stop)) return;
           const { waves, specials } = wavesOf(at(seed, act, column), stop.stage, lane);
@@ -48,9 +51,9 @@ test("a special wave comes in the second half, never last, and has the health of
             kinds.add(kind);
             expect(wave).toBeGreaterThanOrEqual(waves.length / 2);
             expect(wave).toBeLessThan(waves.length - 1);
-            const allowed = SPECIALS[kind].aliens.flat();
+            const allowed = RACES[HOMES[act - 1]].specials[kind]!;
             expect(waves[wave].every((g) => allowed.includes(g.alien))).toBe(true);
-            const { waves: usual, others } = ACTS[act - 1].missions[stop.stage];
+            const { waves: usual, others } = stagesOf(act)[stop.stage];
             expect([usual, ...others].some((l) => Math.abs(waveHp(waves[wave]) / waveHp(l[wave]) - 1) < 0.12)).toBe(true);
           }
         }),
@@ -59,10 +62,10 @@ test("a special wave comes in the second half, never last, and has the health of
 });
 
 test("the very first mission keeps the waves its hints talk about", () => {
-  for (let seed = 1; seed < 9; seed++) expect(missionOf(choose(newRun(seed, { first: true }), 0)).waves).toEqual(ACTS[0].missions[0].waves);
+  for (let seed = 1; seed < 9; seed++) expect(missionOf(choose(newRun(seed, { first: true }), 0)).waves).toEqual(stagesOf(1)[0].waves);
 });
 
-const camp = (over: Partial<Run> = {}): Run => ({ ...wayInto(2, 5), phase: "camp", act: 2, campUsed: undefined, hybrids: { railgun: "chitin" }, potent: undefined, genomes: { chitin: 9, spore: 9, synapse: 9 }, ...over });
+const camp = (over: Partial<Run> = {}): Run => ({ ...wayInto(2, 5), phase: "camp", act: 2, races: HOMES.slice(0, 2), campUsed: undefined, hybrids: { railgun: "chitin" }, potent: undefined, genomes: { chitin: 9, spore: 9, synapse: 9 }, ...over });
 
 test("a second dose costs more, needs the second act and is lost with the genome", () => {
   const run = camp();
@@ -95,7 +98,7 @@ test("level II of every mutation is stronger, and the tower uses it", () => {
 
 test("aliens in a Cryo Field take more damage from every tower, more with every level", () => {
   const hit = (level: number) => {
-    const game = new Game({ ...ACTS[0].missions[0] });
+    const game = new Game({ ...stagesOf(1)[0] });
     const alien = spawn(game, "gnawer", 3);
     alien.hp = alien.maxHp = 1e6;
     if (level) game.state.towers.push({ id: 900, kind: "cryo", ...game.mission.map.path[3], level, cooldown: 0, spent: 0, priority: "first", damageDealt: 0, kills: 0 });

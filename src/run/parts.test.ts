@@ -1,7 +1,7 @@
+import { stagesOf } from "../content/races";
 import { expect, test } from "vitest";
 import { RUN } from "../content/act";
 import { GENOME_KINDS } from "../content/genomes";
-import { MISSIONS } from "../content/missions";
 import { PARTS, PART_IDS, SLOTS, partsFor } from "../content/parts";
 import { TOWERS, TOWER_KINDS } from "../content/towers";
 import { shopRows } from "../ui/facts";
@@ -79,7 +79,7 @@ test("fitted parts reach the mission and survive a reload", () => {
 
 test("Piercing Rounds ignore a share of the armor", () => {
   const lost = (parts?: Mission["parts"]) => {
-    const game = new Game({ ...MISSIONS[0], ...(parts && { parts }) });
+    const game = new Game({ ...stagesOf(1)[0], ...(parts && { parts }) });
     game.state.towers.push({ id: 900, kind: "railgun", x: 0, y: 0, level: 1, cooldown: 0, spent: 0, priority: "first", damageDealt: 0, kills: 0 });
     const alien = spawn(game, "bulwark", 5);
     damage(game, alien, { amount: 20, type: "kinetic", source: 900 });
@@ -89,7 +89,7 @@ test("Piercing Rounds ignore a share of the armor", () => {
 });
 
 test("a mission with parts replays to the same state", () => {
-  const mission: Mission = { ...MISSIONS[0], parts: { railgun: ["twin-rail", "darts", "frame"], mortar: ["heavy-shells"] } };
+  const mission: Mission = { ...stagesOf(1)[0], parts: { railgun: ["twin-rail", "darts", "frame"], mortar: ["heavy-shells"] } };
   const game = new Game(mission);
   const journal = newJournal(mission);
   const { map } = mission;

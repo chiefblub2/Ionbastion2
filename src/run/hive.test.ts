@@ -1,9 +1,9 @@
+import { PLACES } from "../content/races";
+import { stagesOf } from "../content/races";
 import { expect, test } from "vitest";
 import { RUN } from "../content/act";
 import { ALIENS } from "../content/aliens";
 import { HYBRIDS } from "../content/genomes";
-import { CORTEX, GULLET } from "../content/maps";
-import { ACTS } from "../content/missions";
 import { modsOf, strongAfter } from "../content/relics";
 import { moveAliens, spawn } from "../sim/aliens";
 import { attack, damage } from "../sim/combat";
@@ -14,6 +14,9 @@ import type { Mission, TowerKind } from "../sim/types";
 import { type Run, canSplice, choose, missionOf, splice, splicePrice, stepOf } from "./run";
 import { onPaper, wayInto } from "./sample";
 import { parseRun } from "./storage";
+
+const CORTEX = PLACES.cortex.map;
+const GULLET = PLACES.gullet.map;
 
 const mission = (over: Partial<Mission> = {}): Mission => ({ id: "t", name: "T", map: GULLET, ore: 9999, core: 20, hpGrowth: 0, waves: [[{ alien: "mite", count: 1, interval: 1, delay: 9999 }]], ...over });
 const tower = (kind: TowerKind, at: { x: number; y: number }, id = 900) => ({ id, kind, x: at.x, y: at.y, level: 1, cooldown: 0, spent: 0, priority: "first" as const, damageDealt: 0, kills: 0 });
@@ -201,7 +204,7 @@ test("the strong relics of the second boss do what they say", () => {
 });
 
 test("every new alien and mutation meets the player in the third act", () => {
-  const met = new Set(ACTS[2].missions.flatMap((m) => [m.waves, ...m.others].flat(2).map((g) => g.alien)));
+  const met = new Set(stagesOf(3).flatMap((m) => [m.waves, ...m.others].flat(2).map((g) => g.alien)));
   for (const kind of ["ravager", "shade", "carrier", "binder", "hivemind"] as const) expect(met).toContain(kind);
   const wild = new Set<string>();
   for (let seed = 1; seed < 30; seed++) for (const k of Object.keys(choose(onPaper(wayInto(3, seed), (r) => r.phase === "map" && r.act === 3 && r.column > 3), 0).swarm)) wild.add(k);

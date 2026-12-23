@@ -1,6 +1,6 @@
+import { RACES } from "../content/races";
 import { expect, test } from "vitest";
 import { MAX_DIFFICULTY, rulesOf } from "../content/difficulty";
-import { ACTS } from "../content/missions";
 import { spawn } from "../sim/aliens";
 import { Game } from "../sim/game";
 import { shareText } from "../ui/screens";
@@ -81,7 +81,7 @@ test("every difficulty keeps the rules before it and changes the run", () => {
     const last = missionOf(choose(onPaper(run, boss), 0));
     const game = new Game(last);
     const camp = onPaper(run, (r) => r.phase === "camp");
-    return { rules: rulesOf(difficulty), run, waves: last.specials!.length, alien: spawn(game, "gnawer").maxHp, boss: spawn(game, ACTS[0].boss).maxHp, camp: repair({ ...camp, core: 1 }).core - 1, supply: gather(camp, "spore").genomes.spore - camp.genomes.spore };
+    return { rules: rulesOf(difficulty), run, waves: last.specials!.length, alien: spawn(game, "gnawer").maxHp, boss: spawn(game, RACES.colony.boss).maxHp, camp: repair({ ...camp, core: 1 }).core - 1, supply: gather(camp, "spore").genomes.spore - camp.genomes.spore };
   };
   const levels = Array.from({ length: MAX_DIFFICULTY + 1 }, (_, d) => at(d));
   const [normal, hp, mutation, repairs, specials, bosses] = levels;

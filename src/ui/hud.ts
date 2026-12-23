@@ -2,7 +2,8 @@ import { ALIENS } from "../content/aliens";
 import { ANSWER, MAX_MUTATION, MUTATIONS, MUTATION_KINDS } from "../content/mutations";
 import { difficultyName, rulesTo } from "../content/difficulty";
 import { DRILL } from "../content/economy";
-import { TOWERS, TOWER_KINDS } from "../content/towers";
+import { towersOf } from "../content/builders";
+import { TOWERS } from "../content/towers";
 import { GENOMES, HYBRIDS } from "../content/genomes";
 import { RELICS } from "../content/relics";
 import { phaseOf } from "../sim/aliens";
@@ -10,7 +11,7 @@ import { buildPrice, towerStats } from "../sim/combat";
 import { type Game, canCallEarly, earlyBonus, sellValue, topLevel } from "../sim/game";
 import { waveOf } from "../sim/mutation";
 import { depositAt, drillMaxHp, drillPrice, drillRate, repairPrice, opens } from "../sim/mining";
-import type { AlienKind, Command, Drill, Genome, MutationKind, Point, Priority, Refusal, RelicKind, Tower, TowerKind } from "../sim/types";
+import type { Mission, AlienKind, Command, Drill, Genome, MutationKind, Point, Priority, Refusal, RelicKind, Tower, TowerKind } from "../sim/types";
 import { PARTS } from "../content/parts";
 import { genesOf, graftsOf } from "../sim/mutation";
 import { alienTraits, cellText, drillText, graftText, mutationName, mutationParts, mutationText, partText, perMinute, specialText, targetText, towerRows } from "./facts";
@@ -21,7 +22,7 @@ import { damageBar, sharesOf, towersHtml, verdictOf } from "./swarm";
 import { type newsOf, mostDealt } from "../run/run";
 
 export type Tool = TowerKind | "drill";
-export const TOOLS: Tool[] = [...TOWER_KINDS, "drill"];
+export const toolsOf = (mission: Pick<Mission, "builder">): Tool[] => [...towersOf(mission), "drill"];
 const PRIORITIES: Priority[] = ["first", "last", "strong", "close"];
 const PRIORITY_NAMES: Record<Priority, string> = { first: "First", last: "Last", strong: "Strongest", close: "Closest" };
 /** What opens over the board and closes with the next press anywhere. */
@@ -31,6 +32,7 @@ const REFUSALS: Record<Refusal, string> = {
   over: "The mission is over",
   "off-board": "Outside the map",
   blocked: "You can't build here",
+  "not-yours": "Not available",
   occupied: "This cell is occupied",
   "no-deposit": "Drills must be placed on ore crystals",
   exhausted: "This deposit is empty",
@@ -147,7 +149,7 @@ export class Hud {
       <div class="panel mods">${mods}</div>
       <div class="toast" role="status"></div>
       <footer class="bottom">
-        <div class="panel tools">${TOOLS.map((t, i) => {
+        <div class="panel tools">${toolsOf(game.mission).map((t, i) => {
           const genome = t === "drill" ? undefined : game.mission.hybrids?.[t];
           const name = t === "drill" ? "Drill" : genome ? HYBRIDS[t][genome].name : TOWERS[t].name;
           const role = t === "drill" ? "Mines ore during waves. Place it on an ore crystal" : TOWERS[t].role;
@@ -218,7 +220,7 @@ export class Hud {
       group("Special waves", specials.map((w) => `<li><b>${specialText(w)}</b></li>`));
     return (
       (aliens && `<div>${aliens}</div>`) +
-      group("Towers", TOWER_KINDS.filter((k) => hybrids[k] || parts[k]?.length).map((k) => {
+      group("Towers", towersOf(this.game.mission).filter((k) => hybrids[k] || parts[k]?.length).map((k) => {
         const grafts = graftsOf(this.game.mission, k);
         return `<li class="hybrid"><img src="${this.icon(k)}" alt=""><b>${grafts[0]?.name ?? TOWERS[k].name}${genesOf(this.game.mission, k).second ? " · mutation II" : ""}</b>${[...grafts.map(graftText), ...(parts[k] ?? []).map((p) => `${PARTS[p].name}: ${partText(p)}`)].map((t) => `<small>${t}</small>`).join("")}</li>`;
       })) +
@@ -274,7 +276,7 @@ export class Hud {
     );
     const coming = specials.filter((w) => w.wave > s.wave);
     this.html("coming", el(this.root, ".coming"), coming.map(specialText).join(" · "));
-    for (const t of TOOLS) {
+    for (const t of toolsOf(this.game.mission)) {
       const price = t === "drill" ? drillPrice(s) : buildPrice(this.game.mission, t);
       this.text(`price-${t}`, String(price));
       const b = el(this.root, `[data-tool="${t}"]`);

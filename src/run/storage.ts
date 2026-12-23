@@ -1,10 +1,11 @@
+import { ACTS } from "../content/act";
 import { HYBRIDS } from "../content/genomes";
-import { ACTS } from "../content/missions";
 import { MUTATIONS } from "../content/mutations";
 import { PARTS } from "../content/parts";
 import { MAX_DIFFICULTY } from "../content/difficulty";
 import { RELICS } from "../content/relics";
-import { TOWERS } from "../content/towers";
+import { BUILDERS, towersOf } from "../content/builders";
+import { RACES } from "../content/races";
 import type { TowerKind } from "../sim/types";
 import type { Journal } from "./journal";
 import { type RunRecord, parseRecord } from "./record";
@@ -14,19 +15,22 @@ export const RUN_KEY = "xeno:run";
 export const RECORD_KEY = "xeno:record";
 export const JOURNAL_KEY = "xeno:journal";
 
-/** Reads a stored run; anything unknown or damaged reads as no run. Runs from before the second act stand in the first; Xenite of older ones is dropped, and whoever had spliced in a camp has used it. */
+/** Reads a stored run; anything unknown or damaged reads as no run. */
 export function parseRun(text: string | null): Run | undefined {
   try {
-    const { xenite: _, ...stored } = JSON.parse(text ?? "");
-    if (stored.campUsed === "splice") stored.campUsed = "genomes";
+    const stored = JSON.parse(text ?? "");
     const run = { ...newRun(0), ...stored } as Run;
+    const mine = (t: string) => towersOf(run).includes(t as TowerKind);
     const known =
-      stored.v === 1 &&
+      stored.v === 2 &&
       Number.isInteger(run.seed) &&
       ["map", "mission", "reward", "camp", "act", "won", "lost"].includes(run.phase) &&
+      run.builder in BUILDERS &&
       !!ACTS[run.act - 1] &&
-      !!actOf(run.seed, run.act)[run.column] &&
-      (run.lane === undefined || !!actOf(run.seed, run.act)[run.column][run.lane]) &&
+      run.races.length === run.act &&
+      run.races.every((r) => r in RACES) &&
+      !!actOf(run)[run.column] &&
+      (run.lane === undefined || !!actOf(run)[run.column][run.lane]) &&
       (run.lane !== undefined || run.phase === "map") &&
       [run.core, run.maxCore, ...Object.values(run.genomes)].every(Number.isFinite) &&
       [...run.relics, ...run.offers].every((r) => r in RELICS) &&
@@ -38,8 +42,8 @@ export function parseRun(text: string | null): Run | undefined {
       (run.potent ?? []).every((t) => t in run.hybrids) &&
       Object.entries(run.twins ?? {}).every(([t, g]) => t in run.hybrids && g in HYBRIDS.railgun) &&
       Object.entries(run.parts ?? {}).every(([t, list]) => list.every((p) => run.owned?.[t as TowerKind]?.includes(p))) &&
-      Object.entries(run.owned ?? {}).every(([t, list]) => t in TOWERS && list.every((p) => p in PARTS && (PARTS[p].tower ?? t) === t)) &&
-      Object.entries(run.hybrids).every(([t, g]) => t in TOWERS && g in HYBRIDS.railgun);
+      Object.entries(run.owned ?? {}).every(([t, list]) => mine(t) && list.every((p) => p in PARTS && (PARTS[p].tower ?? t) === t)) &&
+      Object.entries(run.hybrids).every(([t, g]) => mine(t) && g in HYBRIDS.railgun);
     return known ? run : undefined;
   } catch {
     return undefined;

@@ -56,10 +56,12 @@ Run `npm test` and `npm run build` before every push. Every push to `main` deplo
 
 ## Run
 
-- `src/run/run.ts` is pure: every step takes a `Run` and returns the next one. The stops of an act (`actOf(seed, act)`) follow from the seed and are never stored. `content/act.ts` holds the tuning, `ACTS` in `content/missions.ts` the acts.
-- Runs from before the second act must go on: the first act keeps the names of its random streams (`purpose`) and its mission ids, draws only from `wildsOf(1)` and `RELIC_KINDS`, and new state fields stay absent until needed. `scripts/golden.ts` shows any drift.
+- `src/run/run.ts` is pure: every step takes a `Run` and returns the next one. The stops of an act (`actOf(seed, act)`) follow from the seed and are never stored. `content/act.ts` holds the tuning and the acts.
+- A run stores its builder (`Run.builder`, `content/builders.ts`) and the race of every act (`Run.races`). Runs of another format (`v`) are dropped, results are kept. Which towers exist here is `towersOf(run or mission)`, never `TOWER_KINDS`.
+- `content/races/<race>.ts` holds what a race brings: maps, wave lists, special waves, boss. `ACTS` in `content/act.ts` holds what the act decides: ore, growth, toughness, max level. `stageOf(act, race, stage)` puts both together and evens out how much health the lists carry.
+- `scripts/golden.ts` shows any drift of the first act.
 - `run/sample.ts` plays runs on paper for `?act=…` and the scripts.
-- `run/waves.ts` picks the wave list of a stop and puts the special wave in (`SPECIALS`). The lists of a mission (`others` in `content/missions.ts`) keep the same health wave by wave (`waves.test.ts`). `Run.first` marks the first run on a device: usual waves and hints in its first mission.
+- `run/waves.ts` picks the wave list of a stop and puts the special wave in (`SPECIALS`). The lists of a mission (`others` in `content/races/`) keep the same health wave by wave (`waves.test.ts`). `Run.first` marks the first run on a device: usual waves and hints in its first mission.
 - `Run.potent` / `Mission.potent` are the towers whose genome is at level II. Read a tower's genome through `graftOf`, never `HYBRIDS` directly.
 - A mission gets everything from the run through optional `Mission` fields (`swarm`, `hybrids`, `mods`, `coreLeft`, `toughness`); the simulation knows nothing about runs.
 - `sim/mutation.ts` turns mutations into factors and applies a hybrid's genome. `MUTATIONS`, `HYBRIDS` and `RELICS` are data.

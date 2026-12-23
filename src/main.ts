@@ -1,3 +1,5 @@
+import { ACTS } from "./content/act";
+import { HOMES, stagesOf } from "./content/races";
 import "@fontsource/chakra-petch/latin-400.css";
 import "@fontsource/chakra-petch/latin-600.css";
 import "@fontsource/chakra-petch/latin-700.css";
@@ -8,7 +10,6 @@ import "./ui/phone.css";
 import { bindBoard } from "./input";
 import { snap } from "./touch";
 import { Sound } from "./audio/sound";
-import { ACTS } from "./content/missions";
 import { modelIcons } from "./render/icons";
 import { IDLE_RATE, PLAY_RATE, Pace } from "./render/pace";
 import { QUALITY, type QualityLevel, loadQuality, saveQuality } from "./render/quality";
@@ -27,7 +28,7 @@ import type { Command, Drill, Point, Tower } from "./sim/types";
 import { CALM, UPRIGHT, explainOnTap, touching, watchNotch } from "./ui/device";
 import { wayInto } from "./run/sample";
 import { Telemetry, harmless } from "./telemetry/telemetry";
-import { Hud, TOOLS, type Tool } from "./ui/hud";
+import { Hud, type Tool, toolsOf } from "./ui/hud";
 import { Screens } from "./ui/screens";
 
 const app = document.querySelector<HTMLElement>("#app")!;
@@ -47,7 +48,7 @@ app.append(board);
 
 const query = new URLSearchParams(location.search);
 /** `?mission=<id>` opens one mission outside any run, for scripts and testing. */
-const single = ACTS.flatMap((a) => a.missions).find((m) => m.id === query.get("mission"));
+const single = HOMES.flatMap((_, i) => stagesOf(i + 1)).find((m) => m.id === query.get("mission"));
 const sound = new Sound();
 let run = loadRun();
 let record = loadRecord() ?? newRecord();
@@ -292,10 +293,10 @@ function show() {
     },
   }, (tool) => {
     const look = (t: Tool): Parameters<typeof modelIcons>[0][number] => (t === "drill" ? [t] : [t, genesOf(game.mission, t)]);
-    return modelIcons(TOOLS.map(look))(...look(tool));
+    return modelIcons(toolsOf(game.mission).map(look))(...look(tool));
   }, journal && run ? {
     guide: guided(),
-    learns: run.act < ACTS.length || run.column < actOf(run.seed, run.act).length - 1,
+    learns: run.act < ACTS.length || run.column < actOf(run).length - 1,
     news: newsOf(run, stopOf(run)),
     relics: run.relics,
     difficulty: run.difficulty,
@@ -386,7 +387,8 @@ addEventListener("keydown", (e) => {
   // With Caps Lock on the same keys send capitals.
   const key = e.key.toLowerCase();
   const digit = Number(key);
-  if (digit >= 1 && digit <= TOOLS.length) return pick(tool === TOOLS[digit - 1] ? undefined : TOOLS[digit - 1]);
+  const next = toolsOf(game.mission)[digit - 1];
+  if (next) return pick(tool === next ? undefined : next);
   if (e.code === "Space") {
     e.preventDefault();
     pause();
@@ -528,7 +530,7 @@ function depositLabels() {
 explainOnTap(app);
 // A run that ended before there was a record counts too.
 if (run) saveRun((run = count(run)));
-load(new Game(single ?? ACTS[(run?.act ?? 1) - 1].missions[0]));
+load(new Game(single ?? stagesOf(1)[0]));
 new ResizeObserver(fit).observe(board);
 watchNotch(fit);
 // Safari zooms the page with two fingers unless every such gesture is refused.

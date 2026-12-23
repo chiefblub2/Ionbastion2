@@ -7,7 +7,7 @@ for (let seed = 1; seed <= 6; seed++) {
   let run: Run = newRun(seed * 104729);
   const line: (string | number)[] = [];
   for (let missions = 0; missions < 4 && run.phase !== "lost"; ) {
-    if (run.phase === "map") run = choose(run, actOf(run.seed, run.act)[run.column].length > 1 ? seed % 2 : 0);
+    if (run.phase === "map") run = choose(run, actOf(run)[run.column].length > 1 ? seed % 2 : 0);
     else if (run.phase === "mission") {
       const { game } = play(missionOf(run), PLANS[seed % 2]);
       missions++;

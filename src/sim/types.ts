@@ -13,8 +13,11 @@ export interface Point {
 
 /** Raised cells give a tower range, vents make it fire faster, nerve cells let it ignore resistances. */
 export type CellKind = "build" | "raised" | "vent" | "nerve" | "path" | "rock" | "deposit";
-/** The landscape; it changes the picture only. */
-export type Biome = "colony" | "ember" | "hive";
+export type RaceId = "colony" | "ember" | "hive";
+/** The landscape is that of the race living there; it changes the picture only. */
+export type Biome = RaceId;
+/** Who builds the towers; each builder has its own set. */
+export type BuilderId = "gunner";
 
 export interface GameMap {
   id: string;
@@ -139,6 +142,8 @@ export interface Mission {
   /** Core points left at the start; the full core when absent. */
   coreLeft?: number;
   swarm?: Swarm;
+  /** Whose towers can be built; the first builder when absent. */
+  builder?: BuilderId;
   hybrids?: Partial<Record<TowerKind, Genome>>;
   /** Towers whose genome has reached level II. */
   potent?: TowerKind[];
@@ -417,6 +422,7 @@ export type Refusal =
   | "over"
   | "off-board"
   | "blocked"
+  | "not-yours"
   | "occupied"
   | "no-deposit"
   | "exhausted"
