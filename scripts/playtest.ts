@@ -3,6 +3,7 @@ import { PARTS } from "../src/content/parts";
 import type { Game } from "../src/sim/game";
 import type { BoardView } from "../src/render/view";
 import type { Run } from "../src/run/run";
+import type { EventName, Events } from "../src/telemetry/events";
 import { wayInto } from "../src/run/sample";
 import { launch } from "./browser";
 
@@ -31,7 +32,10 @@ async function open(run?: Run) {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
-  await page.goto("http://localhost:4180/?quality=low");
+  // The game keeps what it records to itself.
+  page.on("request", (r) => /^(data|blob):/.test(r.url()) || new URL(r.url()).hostname === "localhost" || errors.push(`asked ${r.url()}`));
+  // With the switch the events survive the reloads below.
+  await page.goto("http://localhost:4180/?quality=low&telemetry");
   await page.waitForFunction("window.__xeno");
   await page.waitForTimeout(500);
 
@@ -89,11 +93,23 @@ async function open(run?: Run) {
     }, status);
     await page.click('[data-a="next"]');
   };
+  /** Everything the data layer has recorded so far, also before a reload. */
+  const recorded = async () => {
+    await page.waitForTimeout(1200);
+    const all = (await page.evaluate(() => JSON.parse(localStorage.getItem("xeno:telemetry")!).events)) as { event: EventName; eventInfo: Record<string, unknown> }[];
+    const of = <K extends EventName>(name: K) => all.filter((e) => e.event === name).map((e) => e.eventInfo as unknown as Events[K] & { input?: string });
+    // Whatever a script changed behind the game's back: waves and missions still end once, and in order.
+    const ends = of("wave.end").length;
+    assert.ok(of("wave.start").length === ends || of("wave.start").length === ends + 1, `${of("wave.start").length} waves started, ${ends} ended`);
+    const seed = await page.evaluate(() => (adobeDataLayer!.getState!("run") as { seed: number }).seed);
+    assert.equal(seed, (await page.evaluate(() => JSON.parse(localStorage.getItem("xeno:run")!))).seed);
+    return of;
+  };
   await skipPictures();
-  return { page, errors, skipPictures, reload, settle, state, click, find, step, visible, hint, toRelics, end };
+  return { recorded, page, errors, skipPictures, reload, settle, state, click, find, step, visible, hint, toRelics, end };
 }
 
-async function colony({ page, errors, reload, settle, state, click, find, step, visible, hint, toRelics, end }: Awaited<ReturnType<typeof open>>) {
+async function colony({ recorded, page, errors, reload, settle, state, click, find, step, visible, hint, toRelics, end }: Awaited<ReturnType<typeof open>>) {
   await page.click('[data-a="new"]');
   await settle(400);
   await hint(/Railgun/);
@@ -282,10 +298,27 @@ async function colony({ page, errors, reload, settle, state, click, find, step, 
   step("camp, elite and boss: the way into the second act is open");
   await page.click(".relic >> nth=0");
   assert.match(await page.locator(".act-name").innerText(), /Act II/i);
+  const of = await recorded();
+  assert.deepEqual(of("tower.build").map((e) => [e.tower, e.x, e.y, e.input]), [["railgun", spot.x, spot.y, "mouse"]]);
+  assert.deepEqual(of("build.refused").map((e) => [e.what, e.reason]), [["mortar", "blocked"]]);
+  assert.deepEqual(["drill.build", "tower.upgrade", "tower.priority", "tower.sell", "run.start", "run.resume", "part.buy", "mutation.buy"].map((e) => of(e as EventName).length), Array(8).fill(1));
+  assert.deepEqual(of("session.start").map((e) => e.reload), [false, true]);
+  assert.deepEqual(of("game.pause").map((e) => e.paused), [true, false, true, true, false]);
+  assert.deepEqual(of("camp.use").map((e) => e.used), ["genomes", "repair"]);
+  assert.deepEqual(of("mission.choose").map((e) => e.stop), ["mission", "mission", "camp", "mission", "camp", "mission"]);
+  assert.deepEqual(of("mission.end").map((e) => e.won), [true, true, true, true]);
+  assert.equal(of("mission.start").length, 4);
+  assert.equal(of("relic.choose").length, 4);
+  assert.equal(of("wave.early").length, 1);
+  assert.deepEqual(of("wave.start").map((e) => [e.wave, e.early, e.auto]), [[1, false, false], [1, false, false], [2, true, false], [3, false, true]]);
+  assert.deepEqual([of("workshop.preview").length, of("workshop.close").map((e) => [e.previews, e.bought])], [2, [[2, 2]]]);
+  assert.deepEqual(of("hint.show").slice(0, 3).map((e) => e.hint), ["build", "start", "mining"]);
+  assert.ok(["title", "mission", "reward", "map", "camp", "workshop"].every((s) => of("screen.view").some((e) => e.screen === s)));
+  step("the data layer tells all of it once, also across the reload");
   assert.deepEqual(errors, []);
 }
 
-async function rifts({ page, errors, reload, settle, state, click, find, step, visible, toRelics, end }: Awaited<ReturnType<typeof open>>) {
+async function rifts({ recorded, page, errors, reload, settle, state, click, find, step, visible, toRelics, end }: Awaited<ReturnType<typeof open>>) {
   await page.click('[data-a="resume"]');
   await toRelics();
   await page.click(".relic >> nth=0");
@@ -344,10 +377,15 @@ async function rifts({ page, errors, reload, settle, state, click, find, step, v
   await page.click(".strong .relic >> nth=0");
   assert.match(await page.locator(".act-name").innerText(), /Act III/i);
   step("the second boss opens the third act");
+  const of = await recorded();
+  assert.deepEqual(of("tower.upgrade").map((e) => e.level).at(-1), 4);
+  assert.deepEqual(of("mutation.buy").map((e) => e.step), ["upgrade"]);
+  assert.deepEqual([of("mission.start").length, of("mission.end").length, of("relic.choose").filter((e) => e.strong).length, of("session.start").length], [4, 4, 2, 3]);
+  step("the data layer of the rifts is complete");
   assert.deepEqual(errors, []);
 }
 
-async function hive({ page, errors, reload, state, click, find, step, visible, toRelics, end }: Awaited<ReturnType<typeof open>>) {
+async function hive({ recorded, page, errors, reload, state, click, find, step, visible, toRelics, end }: Awaited<ReturnType<typeof open>>) {
   await page.click('[data-a="resume"]');
   await toRelics();
   await page.click(".relic >> nth=0");
@@ -449,5 +487,11 @@ async function hive({ page, errors, reload, state, click, find, step, visible, t
   await page.click('[data-a="history"]');
   assert.equal(await page.locator(".runs td:first-child").count(), 3);
   step("the daily run counts once and can be shared");
+  const of = await recorded();
+  assert.deepEqual(of("run.end").map((e) => [e.won, e.missions, e.difficulty, e.daily]), [[true, 12, 0, false], [false, 0, 1, false], [false, 0, 0, true]]);
+  assert.deepEqual(of("run.start").map((e) => [e.difficulty, e.daily]), [[1, false], [0, true], [0, true]]);
+  assert.deepEqual(of("mutation.buy").map((e) => [e.genome, e.step]), [["spore", "add"]]);
+  assert.equal(of("run.abandon").length, 0);
+  step("the data layer knows how every run ended");
   assert.deepEqual(errors, []);
 }

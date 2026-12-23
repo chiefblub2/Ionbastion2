@@ -57,6 +57,8 @@ export interface HudActions {
   place: () => void;
   /** Shows the whole board again. */
   whole: () => void;
+  /** Names the hint on the screen, with every picture. */
+  hinted: (id: string) => void;
 }
 
 export interface HudState {
@@ -99,7 +101,7 @@ export class Hud {
   private cache = new Map<string, string>();
   private toastTimer = 0;
 
-  constructor(host: HTMLElement, private game: Game, actions: HudActions, private icon: (tool: Tool) => string, private run: HudRun) {
+  constructor(host: HTMLElement, private game: Game, private actions: HudActions, private icon: (tool: Tool) => string, private run: HudRun) {
     this.root = document.createElement("div");
     const mods = this.modsHtml();
     this.root.className = "hud";
@@ -288,7 +290,10 @@ export class Hud {
     this.seen.tool = v.tool;
     const hint: Hint | undefined = this.run.guide ? guideOf(s, this.seen, touching()) : undefined;
     el(this.root, ".guide").hidden = !hint;
-    if (hint) this.html("guide", el(this.root, ".guide"), hint.text);
+    if (hint) {
+      this.html("guide", el(this.root, ".guide"), hint.text);
+      this.actions.hinted(hint.id);
+    }
     for (const t of ["railgun", "drill"] as const) el(this.root, `[data-tool="${t}"]`).classList.toggle("hinted", hint?.at === t && !v.tool);
     go.classList.toggle("hinted", hint?.at === "wave");
     // Whoever builds has read it; it must not cover the board then.

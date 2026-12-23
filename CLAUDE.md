@@ -25,7 +25,7 @@ npx vite-node scripts/sound-check.ts             # a battle through the real mix
 # /sounds.html plays every sound and that battle (development only)
 ```
 
-URL switches: `?mission=<id>` (one mission outside a run), `?act=2`, `?act=3` (a prepared run at the way into that act, `&seed=<n>`; it replaces the stored run with the first choice), `?quality=low|medium|high`, `?fps` or the `F` key (frame meter). The page exposes `window.__xeno` (`game`, `view`) for scripts.
+URL switches: `?mission=<id>` (one mission outside a run), `?act=2`, `?act=3` (a prepared run at the way into that act, `&seed=<n>`; it replaces the stored run with the first choice), `?quality=low|medium|high`, `?fps` or the `F` key (frame meter), `?telemetry` (shows and records the data layer). The page exposes `window.__xeno` (`game`, `view`) for scripts.
 
 Run `npm test` and `npm run build` before every push. Every push to `main` deploys to GitHub Pages (`.github/workflows/pages.yml`, base path from `VITE_BASE`). `three` stays below 0.188 until `postprocessing` supports it.
 
@@ -75,6 +75,14 @@ Run `npm test` and `npm run build` before every push. Every push to `main` deplo
 - `ui/guide.ts` gives the hints of the first mission, one thought at a time, and names the button each is about.
 - Runs stored before Xenite was removed still load; `parseRun` drops it.
 - Balance goal: a mixed defense wins far more runs than any single damage type, and neither drills first nor no drills is best. Of the runs that reach a later act the mixed one wins about half of that act. Every difficulty wins less than the one before, the highest still sometimes.
+
+## Data layer
+
+- `docs/data-layer.md` explains every event; `src/telemetry/events.ts` holds their types, and a test compares the two. Nothing leaves the device, and `playtest.ts` fails on any request to another host. Sending anything needs a consent question and a privacy page first.
+- `track` in `telemetry/layer.ts` is the only way into `window.adobeDataLayer`. Adobe's library loads after the start and merges state: lists are replaced, whatever is gone from an object must be `null` (`delta`).
+- `telemetry/snapshot.ts` is pure and turns differences into events: `runEvents` compares two runs, `commandEvent` a command with what was before it, `Battle` sums up the waves from the drained events. So a new choice of a run or a new command needs its event there, and nothing in the simulation.
+- `Telemetry` (`telemetry.ts`) is what `main.ts` calls. A mission rebuilt after a reload is `restored` and repeats nothing.
+- `?telemetry` shows and records the events (`panel.ts`); only then are they stored.
 
 ## Tabs and keyboard
 

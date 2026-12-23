@@ -15,7 +15,8 @@ import type { AlienKind, GameMap, Genome, MutationKind, PartId, RelicKind, Swarm
 import { alienTraits, graftText, mutationName, mutationText, partText, roman, specialText } from "./facts";
 import { byKeys } from "./keys";
 import { damageBar, sharesOf, towersHtml } from "./swarm";
-import { type Bench, type Place, canSpend, exhibitOf, openBench, workshopHtml } from "./workshop";
+import type { ScreenName } from "../telemetry/events";
+import { type Bench, type Place, affordable, canSpend, exhibitOf, openBench, workshopHtml } from "./workshop";
 
 export interface ScreenActions {
   start: (difficulty: number) => void;
@@ -30,6 +31,8 @@ export interface ScreenActions {
   /** Puts an owned part in or takes it out. */
   fit: (tower: TowerKind, part: PartId) => void;
   gather: (genome: Genome) => void;
+  /** An option is being tried on. */
+  preview: (tower: TowerKind, option: PartId | Genome, affordable: boolean) => void;
   /** Shows a tower in the workshop; without one the board comes back. */
   exhibit: (what?: ReturnType<typeof exhibitOf>) => void;
   /** Turns it, in radians. */
@@ -274,6 +277,7 @@ export class Screens {
         if (place) this.bench = { ...bench, place: place as Place, pick: undefined };
         if (pick) this.bench = { ...bench, pick: pick === bench.pick ? undefined : (pick as Bench["pick"]) };
         if (grade) this.bench = { ...bench, level: Number(grade) };
+        if (pick && this.bench.pick) actions.preview(this.bench.tower, this.bench.pick, affordable(this.run!, this.bench));
         if (rack || place || pick || grade) return this.draw();
         if (a === "install" && bench.pick) return this.install(bench.tower, bench.pick);
       }
@@ -346,6 +350,15 @@ export class Screens {
 
   get open() {
     return !this.root.hidden;
+  }
+
+  /** What the player sees, for the data layer. */
+  get name(): ScreenName {
+    if (this.page !== "title") return this.page;
+    const { run } = this;
+    if (this.screen === "title" || !run) return "title";
+    if (this.bench) return "workshop";
+    return isOver(run) ? "result" : run.phase === "act" ? "reward" : (run.phase as "map" | "reward" | "camp");
   }
 
   private turnTo(page: Page) {

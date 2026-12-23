@@ -38,6 +38,9 @@ export function tryOn(run: Run, { tower, pick }: Bench): Run {
 export const canSpend = (run: Run) =>
   TOWER_KINDS.some((t) => GENOME_KINDS.some((g) => canSplice(run, t, g) && stepOf(run, t, g) !== "replace" && stepOf(run, t, g) !== "swap") || (!!billOf(run, t) && SLOTS.some((s) => partsFor(t, s).some((p) => !owns(run, t, p)))));
 
+/** Whether the player could pay for what is tried on, or has it already. */
+export const affordable = (run: Run, { tower, pick }: Bench) => !!pick && (isGenome(pick) ? canSplice(run, tower, pick) : owns(run, tower, pick) || !!billOf(run, tower));
+
 /** What the large model shows: the tower with the option on it, and which piece of it is new. */
 export function exhibitOf(run: Run, bench: Bench): { kind: TowerKind; level: number; genes: Genes; fresh?: PartId | "genome" | "twin" } {
   const { tower, pick, level } = bench;
