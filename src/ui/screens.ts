@@ -12,6 +12,7 @@ import { wavesOf } from "../run/waves";
 import { type Genes, genesOf, graftsOf } from "../sim/mutation";
 import type { AlienKind, GameMap, Genome, MutationKind, RelicKind, Swarm, TowerKind } from "../sim/types";
 import { alienTraits, graftText, mutationName, mutationText, roman, specialText, upgradeText } from "./facts";
+import { byKeys } from "./keys";
 import { damageBar, sharesOf, towersHtml } from "./swarm";
 
 export interface ScreenActions {
@@ -261,8 +262,7 @@ export class Screens {
       }
       if (level) {
         this.difficulty = Number(level);
-        this.draw();
-        return this.root.querySelector<HTMLElement>(`[data-level="${level}"]`)!.focus();
+        return this.draw();
       }
       if (a === "new") {
         // With nothing to choose the run starts at once; an open one is only given up on a second press.
@@ -325,7 +325,17 @@ export class Screens {
     return Math.min(this.difficulty ?? difficulty, openTo(record));
   }
 
+  /** Draws the page anew. With the keyboard the focus stays on the same button, or goes to the way on when that is gone. */
   private draw() {
+    const old = document.activeElement;
+    const had = this.root.contains(old) ? [...old!.attributes].filter((x) => x.name.startsWith("data-")).map((x) => `[${x.name}="${x.value}"]`).join("") : "";
+    this.write();
+    if (!byKeys()) return;
+    const same = had ? this.root.querySelector<HTMLButtonElement>(`button${had}`) : null;
+    (same && !same.disabled ? same : this.root.querySelector<HTMLElement>(".page .relic, .go:not(:disabled)"))?.focus({ preventScroll: !same });
+  }
+
+  private write() {
     const { run } = this;
     const keep = this.keep();
     const open = this.unfinished;

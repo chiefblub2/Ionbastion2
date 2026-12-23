@@ -8,9 +8,9 @@ import type { Journal } from "./journal";
 import { type RunRecord, parseRecord } from "./record";
 import { type Run, actOf, newRun } from "./run";
 
-const RUN_KEY = "xeno:run";
-const RECORD_KEY = "xeno:record";
-const JOURNAL_KEY = "xeno:journal";
+export const RUN_KEY = "xeno:run";
+export const RECORD_KEY = "xeno:record";
+export const JOURNAL_KEY = "xeno:journal";
 
 /** Reads a stored run; anything unknown or damaged reads as no run. Runs from before the second act stand in the first; Xenite of older ones is dropped. */
 export function parseRun(text: string | null): Run | undefined {
@@ -52,7 +52,11 @@ const quietly = <T>(work: () => T): T | undefined => {
 
 export const loadRun = () => parseRun(quietly(() => localStorage.getItem(RUN_KEY)) ?? null);
 export const saveRun = (run: Run) => quietly(() => localStorage.setItem(RUN_KEY, JSON.stringify(run)));
-export const loadRecord = () => parseRecord(quietly(() => localStorage.getItem(RECORD_KEY)) ?? null);
+/** Nothing when none is stored, or when nothing can be stored here. */
+export function loadRecord(): RunRecord | undefined {
+  const text = quietly(() => localStorage.getItem(RECORD_KEY));
+  return text ? parseRecord(text) : undefined;
+}
 export const saveRecord = (record: RunRecord) => quietly(() => localStorage.setItem(RECORD_KEY, JSON.stringify(record)));
 /** A new run may have the seed of the last one, so nothing of that may be left. */
 export const dropJournal = () => quietly(() => localStorage.removeItem(JOURNAL_KEY));

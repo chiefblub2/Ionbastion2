@@ -18,8 +18,8 @@ import { drillPrice, drillRate } from "./sim/mining";
 import { adaptText, earlyText, incomeText } from "./ui/facts";
 import { type Journal, newJournal, replay } from "./run/journal";
 import { type Run, actOf, choose, finishMission, leaveCamp, missionOf, newRun, newsOf, repair, splice, stopOf, takeRelic } from "./run/run";
-import { dailySeed, dayOf, settle } from "./run/record";
-import { dropJournal, loadJournal, loadRecord, loadRun, readFlag, saveJournal, saveRecord, saveRun, writeFlag } from "./run/storage";
+import { dailySeed, dayOf, newRecord, settle } from "./run/record";
+import { JOURNAL_KEY, RECORD_KEY, RUN_KEY, dropJournal, loadJournal, loadRecord, loadRun, readFlag, saveJournal, saveRecord, saveRun, writeFlag } from "./run/storage";
 import { Game, STEP } from "./sim/game";
 import { genesOf, towerFactor } from "./sim/mutation";
 import type { Command, Drill, Point, Tower } from "./sim/types";
@@ -44,7 +44,7 @@ const query = new URLSearchParams(location.search);
 const single = ACTS.flatMap((a) => a.missions).find((m) => m.id === query.get("mission"));
 const sound = new Sound();
 let run = loadRun();
-let record = loadRecord();
+let record = loadRecord() ?? newRecord();
 const today = () => dayOf(new Date());
 let journal: Journal | undefined;
 let level: QualityLevel = loadQuality();
@@ -88,6 +88,8 @@ function begin(next: Run) {
 
 /** Enters a run that has ended into the record. */
 function count(ended: Run) {
+  // Another tab may have finished a run since.
+  record = loadRecord() ?? record;
   const settled = settle(record, ended, today());
   if (settled.record !== record) saveRecord((record = settled.record));
   return settled.run;
@@ -145,6 +147,16 @@ function keep() {
   journal.hash = game.hash();
   saveJournal(journal);
 }
+/** Whoever played last in another tab goes on there; this one lets go of the run, so the two never overwrite each other. */
+addEventListener("storage", (e) => {
+  if (single || e.newValue === e.oldValue) return;
+  if (e.key === RECORD_KEY) record = loadRecord() ?? record;
+  else if (e.key === RUN_KEY || e.key === null || (e.key === JOURNAL_KEY && journal && e.newValue)) {
+    journal = undefined;
+    run = loadRun();
+    title();
+  }
+});
 addEventListener("pagehide", keep);
 document.addEventListener("visibilitychange", () => document.hidden && keep());
 setInterval(() => game.state.status === "wave" && !paused && !screens.open && keep(), 4000);
@@ -287,7 +299,9 @@ addEventListener("keydown", (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   held.add(e.code);
   if (e.repeat) return;
-  const digit = Number(e.key);
+  // With Caps Lock on the same keys send capitals.
+  const key = e.key.toLowerCase();
+  const digit = Number(key);
   if (digit >= 1 && digit <= TOOLS.length) return pick(tool === TOOLS[digit - 1] ? undefined : TOOLS[digit - 1]);
   if (e.code === "Space") {
     e.preventDefault();
@@ -295,13 +309,13 @@ addEventListener("keydown", (e) => {
   } else if (e.key === "Escape") {
     hud.fold();
     pick(undefined);
-  } else if (e.key === "i") hud.modifiers();
-  else if (e.key === "n") command({ type: "wave" });
-  else if (e.key === "x") speed = speed === 3 ? 1 : speed + 1;
-  else if (e.key === "t" && !guided()) toggleAuto();
-  else if (e.key === "u" && selected) command({ type: "upgrade", id: selected });
-  else if (e.key === "r") view.camera.reset();
-  else if (e.key === "f") meter.hidden = !meter.hidden;
+  } else if (key === "i") hud.modifiers();
+  else if (key === "n") command({ type: "wave" });
+  else if (key === "x") speed = speed === 3 ? 1 : speed + 1;
+  else if (key === "t" && !guided()) toggleAuto();
+  else if (key === "u" && selected) command({ type: "upgrade", id: selected });
+  else if (key === "r") view.camera.reset();
+  else if (key === "f") meter.hidden = !meter.hidden;
 });
 addEventListener("keyup", (e) => held.delete(e.code));
 addEventListener("blur", () => held.clear());

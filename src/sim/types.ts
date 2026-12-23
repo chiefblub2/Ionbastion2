@@ -200,8 +200,8 @@ export interface Mods {
   light?: number;
   /** Extra damage to slowed aliens. */
   freeze?: number;
-  /** Level a new tower starts at. */
-  start?: number;
+  /** New towers start at a level, for this share of the price of all levels up to it. */
+  start?: { level: number; price: number };
   /** Raised cells work like nerve cells. */
   bypass?: boolean;
   /** Share of their health below which aliens die at once; bosses do not. */

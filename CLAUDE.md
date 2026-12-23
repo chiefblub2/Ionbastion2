@@ -72,6 +72,11 @@ Run `npm test` and `npm run build` before every push. Every push to `main` deplo
 - Runs stored before Xenite was removed still load; `parseRun` drops it.
 - Balance goal: a mixed defense wins far more runs than any single damage type, and neither drills first nor no drills is best. Of the runs that reach a later act the mixed one wins about half of that act. Every difficulty wins less than the one before, the highest still sometimes.
 
+## Tabs and keyboard
+
+- Whoever acts in one tab takes the run over: the `storage` listener in `main.ts` sends the other tab to the title, where it reads the run again. `count` reads the history before it adds a result.
+- `Screens.draw` keeps the keyboard focus (`byKeys` in `ui/keys.ts`) on the same button or moves it to the way on. Buttons therefore need a `data-` attribute that names them.
+
 ## Rendering
 
 - `render/xeno.ts`: `grow` lets a genome take over a tower (roots, organs, something that holds the barrel; the coat turns to hide), `mutate` dyes an alien's hide in bands and grows marks on its back. Both show more with every level.
@@ -106,7 +111,7 @@ Run `npm test` and `npm run build` before every push. Every push to `main` deplo
 
 ## Offline
 
-`public/sw.js` keeps what the built game loaded. The page comes from the network whenever there is one, files with a hash in their name from the store; a changed page empties the store. Development has no worker.
+`public/sw.js` keeps what the built game loaded. The page comes from the network whenever there is one, files with a hash in their name from the store; a changed page empties the store. After three seconds of waiting the stored page starts; a newer one that comes later is left for the next start, which waits longer for it, so files of two versions never mix. Development has no worker.
 
 ## Sound
 

@@ -6,7 +6,7 @@ import { armorOf, canHit, linkedTo, phaseOf, shieldOn, silence, spawn, veilOn } 
 import type { Game } from "./game";
 import { damageFactor, graftsOf, infect, pierceOf, swarmChill } from "./mutation";
 import { dist, pointAt } from "./path";
-import type { Alien, Attack, DamageType, Mission, Point, Tower, TowerLevel } from "./types";
+import type { Alien, Attack, DamageType, Mission, Point, Tower, TowerKind, TowerLevel } from "./types";
 
 /** A direct hit always does at least this share of its damage, however thick the armor. */
 const ARMOR_FLOOR = 0.25;
@@ -26,6 +26,12 @@ export function towerStats({ map, mods = BASE_MODS }: Pick<Mission, "map" | "mod
     interval: base.interval * (cell === "vent" ? 1 - (1 - VENT_PACE) * ground : 1),
     attack: base.attack.kind === "spray" ? { ...base.attack, dps: base.attack.dps * power } : base.attack,
   };
+}
+
+/** What a new tower costs; it may start above the first level. */
+export function buildPrice({ mods = BASE_MODS }: Pick<Mission, "mods">, kind: TowerKind) {
+  const { level, price } = mods.start ?? { level: 1, price: 1 };
+  return Math.round(TOWERS[kind].levels.slice(0, level).reduce((sum, l) => sum + l.cost, 0) * price * mods.price);
 }
 
 interface Hit {

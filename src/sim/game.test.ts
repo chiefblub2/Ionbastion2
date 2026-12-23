@@ -130,6 +130,19 @@ test("a sale returns part of the price", () => {
   expect(lost).toBeLessThan(paid);
 });
 
+test("a damaged drill sells for less", () => {
+  const refund = (share: number) => {
+    const game = new Game(mission());
+    const { id } = game.command({ type: "drill", x: 2, y: 0 }) as { ok: true; id: number };
+    game.state.drills[0].hp *= share;
+    const before = game.state.ore;
+    game.command({ type: "sell", id });
+    return game.state.ore - before;
+  };
+  expect(refund(0.5)).toBeLessThan(refund(1));
+  expect(refund(0.01)).toBe(0);
+});
+
 test("the next wave may be called early once the last one is on the board, and pays for it", () => {
   const group = { alien: "bulwark" as const, count: 2, interval: 2, delay: 0 };
   const game = new Game(mission("bulwark", 1, { waves: [[group], [group], [group]] }));

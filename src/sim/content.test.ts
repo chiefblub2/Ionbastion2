@@ -253,7 +253,10 @@ test("strong relics change the rules they name", () => {
   // Veteran Crews.
   const [plain, veteran] = [rules({}, "railgun"), rules(relic("veterans"), "railgun")];
   expect(veteran.tower.level).toBe(plain.tower.level + 1);
-  expect(veteran.tower.spent).toBe(plain.tower.spent);
+  // Dearer than one level, cheaper than both.
+  const [one, two] = TOWERS.railgun.levels;
+  expect(veteran.tower.spent).toBeGreaterThan(one.cost);
+  expect(veteran.tower.spent).toBeLessThan(one.cost + two.cost);
 });
 
 test("Deep Bore keeps empty ore deposits going", () => {

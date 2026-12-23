@@ -239,7 +239,7 @@ async function colony({ page, errors, reload, settle, state, click, find, step, 
   await page.click('[data-a="mods"]');
   assert.deepEqual(await page.locator(".mods h3").allInnerTexts(), ["Aliens", "Special waves", "Towers", "Relics"]);
   assert.match(await page.locator(".mods").innerText(), new RegExp(`kinetic resistance[^]*${mutant}`));
-  assert.equal(await page.locator(".mods section:last-child li").count(), 2);
+  assert.equal(await page.locator(".mods > section:last-child li").count(), 2);
   await page.screenshot({ path: "shots/modifiers.png" });
   await page.keyboard.press("Escape");
   assert.ok(!(await visible(".mods")));

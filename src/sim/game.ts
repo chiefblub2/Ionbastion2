@@ -1,11 +1,11 @@
 import { DRILL, EARLY_BONUS, LEVELS, WAVE_BONUS } from "../content/economy";
 import { BASE_MODS } from "../content/relics";
 import { moveAliens, spawn } from "./aliens";
-import { attack, moveShells, tickAcid, towerStats } from "./combat";
+import { attack, buildPrice, moveShells, tickAcid, towerStats } from "./combat";
 import { fnv, stable } from "./hash";
 import { waveOf } from "./mutation";
 import { deepen, depositAt, depositHolds, drillMaxHp, drillPrice, mine, repairPrice } from "./mining";
-import type { Command, GameEvent, Mission, Refusal, Result, SpawnGroup, State } from "./types";
+import type { Command, Drill, GameEvent, Mission, Refusal, Result, SpawnGroup, State, Tower } from "./types";
 
 export const STEP = 1 / 30;
 
@@ -16,7 +16,8 @@ export const earlyBonus = (wave: number) => EARLY_BONUS.base + EARLY_BONUS.perWa
 /** Whether the next wave may come while the last one is still alive: only once all of it is on the board. */
 export const canCallEarly = ({ waves }: Mission, s: State) => s.status === "wave" && !s.spawns.length && s.wave < waves.length;
 export const topLevel = (mission: Mission) => mission.maxLevel ?? LEVELS;
-export const sellValue = ({ mods = BASE_MODS }: Mission, spent: number) => Math.floor(spent * mods.sell);
+/** What a sale returns; a damaged drill is worth less by the share of HP it lost. */
+export const sellValue = (mission: Mission, unit: Tower | Drill) => Math.floor(unit.spent * (mission.mods ?? BASE_MODS).sell * ("hp" in unit ? Math.max(0, unit.hp) / drillMaxHp(mission, unit) : 1));
 
 export function initialState(mission: Mission): State {
   return {
@@ -116,10 +117,10 @@ export class Game {
       case "build": {
         const reason = this.blocked(c.x, c.y);
         if (reason) return no(reason);
-        const { cost } = towerStats(this.mission, { kind: c.tower, level: 1, x: c.x, y: c.y });
+        const cost = buildPrice(this.mission, c.tower);
         if (!this.pay(cost)) return no("no-ore");
         const id = s.nextId++;
-        s.towers.push({ id, kind: c.tower, x: c.x, y: c.y, level: this.mission.mods?.start ?? 1, cooldown: 0, spent: cost, priority: "first", damageDealt: 0, kills: 0 });
+        s.towers.push({ id, kind: c.tower, x: c.x, y: c.y, level: this.mission.mods?.start?.level ?? 1, cooldown: 0, spent: cost, priority: "first", damageDealt: 0, kills: 0 });
         this.emit({ type: "build", at: { x: c.x, y: c.y } });
         return { ok: true, id };
       }
@@ -153,7 +154,7 @@ export class Game {
       case "sell": {
         const unit = [...s.towers, ...s.drills].find((u) => u.id === c.id);
         if (!unit) return no("missing");
-        s.ore += sellValue(this.mission, unit.spent);
+        s.ore += sellValue(this.mission, unit);
         s.towers = s.towers.filter((t) => t !== unit);
         s.drills = s.drills.filter((d) => d !== unit);
         this.emit({ type: "sell", at: { x: unit.x, y: unit.y } });

@@ -6,7 +6,7 @@ import { TOWERS, TOWER_KINDS } from "../content/towers";
 import { GENOMES, HYBRIDS } from "../content/genomes";
 import { RELICS } from "../content/relics";
 import { phaseOf } from "../sim/aliens";
-import { towerStats } from "../sim/combat";
+import { buildPrice, towerStats } from "../sim/combat";
 import { type Game, canCallEarly, earlyBonus, sellValue, topLevel } from "../sim/game";
 import { waveOf } from "../sim/mutation";
 import { depositAt, drillMaxHp, drillPrice, drillRate, repairPrice, opens } from "../sim/mining";
@@ -14,6 +14,7 @@ import type { AlienKind, Command, Drill, Genome, MutationKind, Point, Priority, 
 import { genesOf, graftsOf } from "../sim/mutation";
 import { alienTraits, cellText, drillText, graftText, mutationName, mutationParts, mutationText, perMinute, specialText, targetText, towerRows } from "./facts";
 import { COMPACT, touching } from "./device";
+import { byKeys } from "./keys";
 import { type Hint, type Seen, guideOf } from "./guide";
 import { damageBar, sharesOf, towersHtml, verdictOf } from "./swarm";
 import { type newsOf, mostDealt } from "../run/run";
@@ -208,10 +209,12 @@ export class Hud {
     const { swarm = {}, hybrids = {}, specials = [] } = this.game.mission;
     const group = (title: string, items: string[], after = "") => (items.length ? `<section><h3>${title}</h3><ul>${items.join("")}</ul>${after}</section>` : "");
     const { difficulty = 0 } = this.run;
-    return (
+    const aliens =
       group(difficultyName(difficulty), rulesTo(difficulty).map((text) => `<li><b>${text}</b></li>`)) +
       group("Aliens", MUTATION_KINDS.filter((k) => swarm[k]).map((k) => `<li><b>${mutationText(k, swarm[k]!)}</b><small>${mutationName(k, swarm[k]!)}</small></li>`), towersHtml(this.game.mission, this.icon)) +
-      group("Special waves", specials.map((w) => `<li><b>${specialText(w)}</b></li>`)) +
+      group("Special waves", specials.map((w) => `<li><b>${specialText(w)}</b></li>`));
+    return (
+      (aliens && `<div>${aliens}</div>`) +
       group("Towers", TOWER_KINDS.filter((k) => hybrids[k]).map((k) => {
         const grafts = graftsOf(this.game.mission, k);
         return `<li class="hybrid"><img src="${this.icon(k)}" alt=""><b>${grafts[0].name}${genesOf(this.game.mission, k).second ? " · mutation II" : ""}</b>${grafts.map((g) => `<small>${graftText(g)}</small>`).join("")}</li>`;
@@ -263,7 +266,7 @@ export class Hud {
     const coming = specials.filter((w) => w.wave > s.wave);
     this.html("coming", el(this.root, ".coming"), coming.map(specialText).join(" · "));
     for (const t of TOOLS) {
-      const price = t === "drill" ? drillPrice(s) : towerStats(this.game.mission, { kind: t, level: 1, x: 0, y: 0 }).cost;
+      const price = t === "drill" ? drillPrice(s) : buildPrice(this.game.mission, t);
       this.text(`price-${t}`, String(price));
       const b = el(this.root, `[data-tool="${t}"]`);
       b.classList.toggle("active", v.tool === t);
@@ -318,10 +321,13 @@ export class Hud {
     if (!ended) this.endAt = Infinity;
     else if (this.endAt === Infinity) this.endAt = performance.now() + END_DELAY;
     const over = ended && performance.now() >= (this.endAt ?? 0);
-    el(this.root, ".end").hidden = !over;
+    const end = el(this.root, ".end");
+    const opens = over && end.hidden;
+    end.hidden = !over;
     if (over) {
       this.text("end-title", s.status === "won" ? "Mission complete" : "Core destroyed");
       this.text("end-text", `${s.kills} aliens killed · ${s.mined} ore mined`);
+      if (opens && byKeys()) el(end, ".go").focus();
     }
   }
 
@@ -411,7 +417,7 @@ export class Hud {
       `<div class="card-head"><h2>${title}</h2><span class="pips">${pips}</span><button data-a="close" aria-label="Close">✕</button></div>
        <p>${sub}</p><div class="values">${verdictNote}${cellNote}<ul>${rows}</ul>${graftNote}</div>${extra}
        <div class="acts">${cost === undefined ? `<span class="max">Max level</span>` : `<button class="act main${state.ore < cost ? " poor" : ""}" data-a="upgrade" data-id="${unit.id}">Upgrade <b>${cost}</b></button>`}
-       <button class="act" data-a="sell" data-id="${unit.id}">Sell <b>+${sellValue(mission, unit.spent)}</b></button></div>`,
+       <button class="act" data-a="sell" data-id="${unit.id}">Sell <b>+${sellValue(mission, unit)}</b></button></div>`,
     );
   }
 
