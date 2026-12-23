@@ -1,7 +1,6 @@
 export type DamageType = "kinetic" | "thermal" | "shock" | "acid";
 export type Layer = "ground" | "air";
 export type Priority = "first" | "last" | "strong" | "close";
-export type OreKind = "ore" | "xenite";
 export type TowerKind = "railgun" | "mortar" | "arc" | "acid" | "flak" | "cryo";
 export type AlienKind = "skitter" | "mite" | "gnawer" | "bulwark" | "drifter" | "broodsac" | "mender" | "burrower" | "matriarch"
   | "cinderling" | "slagback" | "emberwing" | "ashweaver" | "tyrant";
@@ -27,7 +26,7 @@ export interface GameMap {
   cells: CellKind[];
   /** Cell centres from the nest to the core. */
   path: Point[];
-  deposits: { x: number; y: number; kind: OreKind }[];
+  deposits: Point[];
 }
 
 /** How a tower hits. A new way to hit is a new member here plus a case in `combat.ts`. */
@@ -130,7 +129,6 @@ export interface Mission {
   /* What a run brings along; all absent in a mission of its own. */
   /** Core points left at the start; the full core when absent. */
   coreLeft?: number;
-  xenite?: number;
   swarm?: Swarm;
   hybrids?: Partial<Record<TowerKind, Genome>>;
   mods?: Mods;
@@ -222,7 +220,6 @@ export interface Drill {
 export interface Deposit {
   x: number;
   y: number;
-  kind: OreKind;
   left: number;
   total: number;
   /** Deepest drill level that worked here; absent at the first. */
@@ -281,10 +278,11 @@ export interface State {
   wave: number;
   waveTime: number;
   ore: number;
-  xenite: number;
   core: number;
   kills: number;
   mined: number;
+  /** Ore the current or last wave brought so far, by its source. */
+  income: { drills: number; kills: number };
   /** Damage dealt this mission by type; the swarm adapts to the highest. */
   dealt: Record<DamageType, number>;
   towers: Tower[];
@@ -317,16 +315,16 @@ export type GameEvent =
   | { type: "flare"; at: Point; radius: number }
   | { type: "pop"; at: Point; radius: number }
   | { type: "spared"; at: Point }
-  | { type: "hit"; alien: number; at: Point; amount: number; damage: DamageType }
+  | { type: "hit"; alien: number; at: Point; amount: number; damage: DamageType; /** What the swarm made of it: below 1 it resisted. */ factor: number }
   | { type: "death"; alien: number; kind: AlienKind; at: Point; damage: DamageType; bounty: number }
   | { type: "leak"; at: Point; amount: number }
-  | { type: "mine"; drill: number; at: Point; kind: OreKind; amount: number }
+  | { type: "mine"; drill: number; at: Point; amount: number }
   | { type: "exhausted"; at: Point }
   | { type: "bite"; alien: number; drill: number; from: Point; at: Point }
   | { type: "drill-lost"; at: Point }
   | { type: "build" | "upgrade" | "sell" | "repair"; at: Point }
   | { type: "wave"; wave: number }
-  | { type: "wave-clear"; wave: number }
+  | { type: "wave-clear"; wave: number; drills: number; kills: number; bonus: number }
   | { type: "end"; won: boolean };
 
 export type Command =

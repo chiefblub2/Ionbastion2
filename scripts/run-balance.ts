@@ -31,6 +31,7 @@ for (const [name, plan] of Object.entries(PLANS)) {
   let won = 0;
   const reached = Array(8).fill(0);
   let second = 0;
+  let hybrids = 0;
   const used: Record<Genome, number> = { chitin: 0, spore: 0, synapse: 0 };
   for (let seed = 1; seed <= seeds; seed++) {
     let run: Run = late ? secondAct(seed * 7919) : newRun(seed * 7919);
@@ -57,9 +58,10 @@ for (const [name, plan] of Object.entries(PLANS)) {
         run = leaveCamp(run);
       }
     }
+    hybrids += Object.keys(run.hybrids).length;
     if (run.phase !== "won") continue;
     won++;
     for (const g of new Set(Object.values(run.hybrids))) used[g]++;
   }
-  console.log(`${name.padEnd(20)} won ${String(won).padStart(3)} of ${String(second).padStart(3)} in act two, ${seeds} runs  missions won ${reached.join(" ")}  genomes in won runs ${JSON.stringify(used)}`);
+  console.log(`${name.padEnd(20)} won ${String(won).padStart(3)} of ${String(second).padStart(3)} in act two, ${seeds} runs  missions won ${reached.join(" ")}  hybrids per run ${(hybrids / seeds).toFixed(1)}  genomes in won runs ${JSON.stringify(used)}`);
 }

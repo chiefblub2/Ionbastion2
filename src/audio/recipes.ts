@@ -205,11 +205,6 @@ export const RECIPES = {
     versions: 4, level: -17, bus: "body", gap: 0.14, top: 6000,
     make: (r) => mix(0.6, [ring(0.3, 260 * (0.9 + r() * 0.2), BODY.stone, 0.03, r), 1], [crunch(r, 700, 2600, 0.014), 0.5], [ring(0.6, 980 * (0.92 + r() * 0.16), BODY.crystal, 0.075, r), 0.3, 0.012], [thump(130, 65, 0.03), 0.5]),
   },
-  "mine-xenite": {
-    versions: 3, level: -12, bus: "body", gap: 0.2, top: 6000,
-    make: (r) =>
-      mix(1.3, [ring(0.3, 230, BODY.stone, 0.035, r), 0.9], [ring(1.3, 415 * (0.95 + r() * 0.1), BODY.crystal, 0.24, r), 0.5, 0.015], [shape(fm(1.2, 207, 2.01, glide(2.4, 0.2, 0.25)), hit(0.2, 0.02)), 0.35, 0.015], [thump(110, 55, 0.05), 0.6]),
-  },
   exhausted: {
     versions: 1, level: -9, bus: "body", gap: 0.3, top: 4500,
     make: (r) => mix(1.3, [grains(1.1, (t) => 85 * Math.exp(-t / 0.35), 170, 1100, 0.018, r), 0.8], [air(r, 500, 90, 0.25), 0.9], [ring(0.9, 105, BODY.steel, 0.16, r), 0.6]),

@@ -1,0 +1,47 @@
+import { MUTATIONS } from "../content/mutations";
+import { TOWERS, TOWER_KINDS } from "../content/towers";
+import { towerFactor } from "../sim/mutation";
+import { DAMAGE_TYPES } from "../run/run";
+import type { Mission, State, TowerKind } from "../sim/types";
+import { roman, signed } from "./facts";
+
+/** What decides how well a tower does against a swarm. */
+export type Front = Pick<Mission, "swarm" | "hybrids" | "mods">;
+
+export interface Verdict {
+  factor: number;
+  /** "−30%", for the smallest places. */
+  short: string;
+  /** The same with its reason. */
+  text: string;
+}
+
+/** What the swarm makes of a tower's damage; nothing when it takes it like any other. */
+export function verdictOf(front: Front, kind: TowerKind): Verdict | undefined {
+  const { type } = TOWERS[kind];
+  const factor = towerFactor(front, kind);
+  if (!type || Math.abs(factor - 1) < 0.005) return;
+  const swarm = Object.entries(front.swarm ?? {}) as [keyof typeof MUTATIONS, number][];
+  const why = swarm.filter(([k]) => MUTATIONS[k].resists === type || MUTATIONS[k].weakTo === type).map(([k, level]) => `${MUTATIONS[k].name} ${roman(level)}`);
+  return { factor, short: signed(factor - 1), text: `${signed(factor - 1)} ${type} damage: ${why.join(", ")}` };
+}
+
+/** Which towers the swarm makes weaker and which stronger, as pictures with their factor. */
+export function towersHtml(front: Front, icon: (kind: TowerKind) => string) {
+  const all = TOWER_KINDS.flatMap((kind) => {
+    const verdict = verdictOf(front, kind);
+    return verdict ? [{ kind, ...verdict }] : [];
+  });
+  const side = (label: string, side: typeof all) =>
+    side.length ? `<span class="side ${side[0].factor < 1 ? "bad" : "good"}"><i>${label}</i>${side.map((t) => `<span title="${TOWERS[t.kind].name}. ${t.text}"><img src="${icon(t.kind)}" alt="${TOWERS[t.kind].name}"><b>${t.short}</b></span>`).join("")}</span>` : "";
+  const html = side("Weaker", all.filter((t) => t.factor < 1)) + side("Stronger", all.filter((t) => t.factor > 1));
+  return html && `<div class="sides">${html}</div>`;
+}
+
+/** Shares of the damage types as one bar in their colours. */
+export const damageBar = (dealt: State["dealt"]) => `<div class="dealt">${DAMAGE_TYPES.map((t) => `<i class="dmg ${t}" style="flex-grow:${sharesOf(dealt)[t]}"></i>`).join("")}</div>`;
+
+export function sharesOf(dealt: State["dealt"]) {
+  const all = DAMAGE_TYPES.reduce((sum, t) => sum + dealt[t], 0) || 1;
+  return Object.fromEntries(DAMAGE_TYPES.map((t) => [t, Math.round((dealt[t] / all) * 100)])) as State["dealt"];
+}

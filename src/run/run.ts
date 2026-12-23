@@ -7,7 +7,7 @@ import { vary } from "../content/vary";
 import { streamOf } from "../sim/rng";
 import type { DamageType, GameMap, Genome, Mission, MutationKind, RelicKind, State, Swarm, TowerKind } from "../sim/types";
 
-const DAMAGE_TYPES: DamageType[] = ["kinetic", "thermal", "shock", "acid"];
+export const DAMAGE_TYPES: DamageType[] = ["kinetic", "thermal", "shock", "acid"];
 
 /** One stop of the act. */
 export type Stop =
@@ -32,12 +32,13 @@ export interface Run {
   phase: "map" | "mission" | "reward" | "camp" | "act" | "won" | "lost";
   core: number;
   maxCore: number;
-  xenite: number;
   genomes: Record<Genome, number>;
   hybrids: Partial<Record<TowerKind, Genome>>;
   swarm: Swarm;
   /** The swarm's answer to the last mission; it takes hold in the next one. */
   adapting?: MutationKind;
+  /** Damage of the last mission by type, for the reward screen; absent in older runs. */
+  dealt?: State["dealt"];
   relics: RelicKind[];
   offers: RelicKind[];
   /** Genomes the last mission brought, for the reward screen. */
@@ -80,7 +81,6 @@ export const newRun = (seed: number): Run => ({
   phase: "map",
   core: RUN.core,
   maxCore: RUN.core,
-  xenite: 0,
   genomes: { chitin: 0, spore: 0, synapse: 0 },
   hybrids: {},
   swarm: {},
@@ -98,6 +98,14 @@ export function forecast(run: Run, stop: Stop): Swarm {
   if (run.adapting) raise(run.adapting, 1);
   if (stop.wild) raise(stop.wild.kind, stop.wild.level);
   return swarm;
+}
+
+/** What a stop adds to the swarm: its answer to the last mission and the mutation that grows there in the wild. */
+export function newsOf(run: Run, stop: Stop | undefined): { learned?: MutationKind; wild?: MutationKind } {
+  if (stop?.kind !== "mission") return {};
+  // Once deployed the answer has taken hold; the damage behind it is still known.
+  const learned = run.adapting ?? (run.phase === "mission" && run.dealt ? ANSWER[mostDealt(run.dealt)] : undefined);
+  return { ...(learned && { learned }), ...(stop.wild && { wild: stop.wild.kind }) };
 }
 
 export function choose(run: Run, lane: number): Run {
@@ -125,7 +133,6 @@ export function missionOf(run: Run): Mission {
     ore: stage.ore + mods.ore,
     core: run.maxCore,
     coreLeft: run.core,
-    xenite: run.xenite,
     swarm: run.swarm,
     hybrids: run.hybrids,
     mods,
@@ -148,7 +155,7 @@ export function harvestOf(swarm: Swarm, elite: boolean): Partial<Record<Genome, 
   return out;
 }
 
-export type Outcome = Pick<State, "status" | "core" | "xenite" | "kills" | "mined" | "dealt">;
+export type Outcome = Pick<State, "status" | "core" | "kills" | "mined" | "dealt">;
 
 export function finishMission(run: Run, end: Outcome): Run {
   const stop = stopOf(run);
@@ -164,7 +171,7 @@ export function finishMission(run: Run, end: Outcome): Run {
   const left = (boss ? STRONG_RELICS : RELIC_KINDS).filter((r) => !run.relics.includes(r));
   const offers = Array.from({ length: RUN.offers }, () => left.splice(Math.floor(random() * left.length), 1)[0]);
   const core = boss ? end.core + Math.round((run.maxCore - end.core) * RUN.actRepair) : end.core;
-  return { ...next, core, phase: boss ? "act" : "reward", xenite: end.xenite + RUN.missionXenite + (stop.elite ? RUN.elite.xenite : 0), genomes, harvest, adapting: ANSWER[mostDealt(end.dealt)], offers };
+  return { ...next, core, phase: boss ? "act" : "reward", genomes, harvest, adapting: ANSWER[mostDealt(end.dealt)], dealt: { ...end.dealt }, offers };
 }
 
 const advance = (run: Run): Run => ({ ...run, column: run.column + 1, lane: undefined, phase: "map", offers: [], harvest: {}, campUsed: undefined });
@@ -183,14 +190,13 @@ const used = (run: Run, job: "repair" | "splice") => (run.campUsed && run.campUs
 export const canRepair = (run: Run) => run.phase === "camp" && run.core < run.maxCore && (!run.campUsed || (crew(run) && run.campUsed === "splice"));
 
 export const canSplice = (run: Run, tower: TowerKind, genome: Genome) =>
-  run.phase === "camp" && (run.campUsed !== "repair" || crew(run)) && run.xenite >= RUN.spliceXenite && run.genomes[genome] >= RUN.spliceGenomes && run.hybrids[tower] !== genome;
+  run.phase === "camp" && (run.campUsed !== "repair" || crew(run)) && run.genomes[genome] >= RUN.spliceGenomes && run.hybrids[tower] !== genome;
 
 export function splice(run: Run, tower: TowerKind, genome: Genome): Run {
   if (!canSplice(run, tower, genome)) return run;
   return {
     ...run,
     campUsed: used(run, "splice"),
-    xenite: run.xenite - RUN.spliceXenite,
     genomes: { ...run.genomes, [genome]: run.genomes[genome] - RUN.spliceGenomes },
     hybrids: { ...run.hybrids, [tower]: genome },
   };

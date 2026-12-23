@@ -9,10 +9,10 @@ import { type Run, actOf, newRun } from "./run";
 const RUN_KEY = "xeno:run";
 const JOURNAL_KEY = "xeno:journal";
 
-/** Reads a stored run; anything unknown or damaged reads as no run. Runs from before the second act stand in the first. */
+/** Reads a stored run; anything unknown or damaged reads as no run. Runs from before the second act stand in the first; Xenite of older ones is dropped. */
 export function parseRun(text: string | null): Run | undefined {
   try {
-    const stored = JSON.parse(text ?? "");
+    const { xenite: _, ...stored } = JSON.parse(text ?? "");
     const run = { ...newRun(0), ...stored } as Run;
     const known =
       stored.v === 1 &&
@@ -22,7 +22,7 @@ export function parseRun(text: string | null): Run | undefined {
       !!actOf(run.seed, run.act)[run.column] &&
       (run.lane === undefined || !!actOf(run.seed, run.act)[run.column][run.lane]) &&
       (run.lane !== undefined || run.phase === "map") &&
-      [run.core, run.maxCore, run.xenite, ...Object.values(run.genomes)].every(Number.isFinite) &&
+      [run.core, run.maxCore, ...Object.values(run.genomes)].every(Number.isFinite) &&
       [...run.relics, ...run.offers].every((r) => r in RELICS) &&
       Object.keys(run.swarm).every((m) => m in MUTATIONS) &&
       Object.entries(run.hybrids).every(([t, g]) => t in TOWERS && g in HYBRIDS.railgun);

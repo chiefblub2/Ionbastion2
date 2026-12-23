@@ -241,7 +241,7 @@ export function paintGround(renderer: WebGLRenderer, map: GameMap, look: BiomeLo
   const spots: { at: Vector4; tint: Color }[] = map.cells.flatMap((cell, i) =>
     cell === "vent" ? [{ at: new Vector4(worldX(map, i % map.width), worldZ(map, Math.floor(i / map.width)), 1.1, 0.5), tint: new Color(0xff5a18) }] : [],
   );
-  for (const d of map.deposits) spots.push({ at: new Vector4(worldX(map, d.x), worldZ(map, d.y), 0.95, 0.24), tint: new Color(d.kind === "xenite" ? 0xb04cff : 0x25d6a8) });
+  for (const d of map.deposits) spots.push({ at: new Vector4(worldX(map, d.x), worldZ(map, d.y), 0.95, 0.24), tint: new Color(0x25d6a8) });
   const from = map.path[0];
   const to = map.path.at(-1)!;
   spots.push({ at: new Vector4(worldX(map, from.x), worldZ(map, from.y), 2.6, 0.5), tint: new Color(look.nest.glow) });

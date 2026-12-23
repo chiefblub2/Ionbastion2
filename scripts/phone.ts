@@ -19,18 +19,18 @@ const browser = await launch();
 const errors: string[] = [];
 mkdirSync("shots", { recursive: true });
 
-const won = (dealt: Partial<Outcome["dealt"]>): Outcome => ({ status: "won", core: 14, xenite: 26, kills: 118, mined: 640, dealt: { kinetic: 0, thermal: 0, shock: 0, acid: 0, ...dealt } });
+const won = (dealt: Partial<Outcome["dealt"]>): Outcome => ({ status: "won", core: 14, kills: 118, mined: 640, dealt: { kinetic: 0, thermal: 0, shock: 0, acid: 0, ...dealt } });
 function screens() {
   const out: Record<string, Run | undefined> = { title: undefined };
   let run = (out.reward = finishMission(choose(newRun(5), 0), won({ kinetic: 9 })));
   run = out.map = takeRelic(run, run.offers[0]);
-  run = finishMission(choose(run, 0), won({ kinetic: 9 }));
+  run = out.harvest = finishMission(choose(run, 0), won({ kinetic: 9, thermal: 5, shock: 3, acid: 2 }));
   run = out.camp = choose(takeRelic(run, run.offers[1]), 0);
   run = out.elite = leaveCamp(splice(run, "railgun", (["chitin", "spore", "synapse"] as const).find((g) => run.genomes[g])!));
   out.act = secondAct(5);
   const rifts = (out["map-rifts"] = takeRelic(out.act, out.act.offers[0]));
   out.boss = onPaper(rifts, (r) => r.column === 5 && r.phase === "map");
-  out["camp-crew"] = { ...onPaper(rifts, (r) => r.phase === "camp"), relics: ["crew", "optics"], core: 9, xenite: 60, genomes: { chitin: 3, spore: 2, synapse: 2 } };
+  out["camp-crew"] = { ...onPaper(rifts, (r) => r.phase === "camp"), relics: ["crew", "optics"], core: 9, genomes: { chitin: 3, spore: 2, synapse: 2 } };
   out.won = onPaper(rifts, (r) => r.phase === "won");
   out.result = finishMission(choose(run, 1), { ...won({}), status: "lost", core: 0 });
   return out;
@@ -189,6 +189,24 @@ async function mission(width: number, height: number, notch: number) {
   if (width === 874) await picture(page, "upright-mission");
   await page.setViewportSize({ width, height });
   await page.waitForFunction((t) => (window as never as Hook).__xeno.game.state.tick > t, tick);
+
+  // Against a changed swarm: the news leave the columns free, and the fullest card still shows its buttons.
+  await page.evaluate((run) => (window as never as Hook).__xeno.go(run), { ...choose(screens().elite!, 0), swarm: { mucus: 2, plating: 1, frenzy: 1 }, hybrids: { acid: "chitin" as const } });
+  await page.waitForTimeout(500);
+  const news = (await page.locator(".news").boundingBox())!;
+  const between = await page.evaluate(() => [document.querySelector(".top")!.getBoundingClientRect().right, document.querySelector(".bottom")!.getBoundingClientRect().left]);
+  assert.ok(news.x >= between[0] && news.x + news.width <= between[1] && news.height < height * 0.5, "the news cover the columns or half of the board");
+  await shot("news");
+  const spot = await page.evaluate(() => {
+    const { game, command } = (window as never as Hook).__xeno;
+    for (let i = 5 * 20 + 6; ; i++) if (!game.blocked(i % 20, Math.floor(i / 20))) return command({ type: "build", tower: "acid", x: i % 20, y: Math.floor(i / 20) }) && { x: i % 20, y: Math.floor(i / 20) };
+  });
+  await tap(spot as { x: number; y: number });
+  assert.ok(await page.locator(".card .verdict").isVisible());
+  assert.ok(!(await page.locator(".news").isVisible()));
+  assert.deepEqual(await flaws(page), []);
+  for (const b of await page.locator(".card .acts button").all()) assert.ok((await b.boundingBox())!.y + 44 <= height - (notch ? 21 : 0), "a button of the full card lies below the screen");
+  await shot("card-resisted");
   await page.context().close();
   console.log("ok", size, "mission");
 }
@@ -199,10 +217,16 @@ async function menus(width: number, height: number, notch: number) {
   for (const [name, run] of Object.entries(screens())) {
     if (run) await page.evaluate((run) => (window as never as Hook).__xeno.go(run), run);
     await page.waitForTimeout(100);
-    await picture(page, `${size}-${name}`);
-    assert.deepEqual(await flaws(page), [], `${size} ${name}`);
-    const box = (await page.locator(name === "reward" || name === "act" ? ".relic" : ".screen .go").first().boundingBox())!;
-    assert.ok(box.y >= 0 && box.y + (name === "reward" || name === "act" ? 40 : box.height) <= height, `${size} ${name}: the way on is out of sight at ${Math.round(box.y)}`);
+    // Rewards come in steps; the last one offers the relics.
+    for (let step = 0, more = true; more; step++) {
+      await picture(page, `${size}-${name}${step || ""}`);
+      assert.deepEqual(await flaws(page), [], `${size} ${name} ${step}`);
+      const relics = (await page.locator(".relic").count()) > 0;
+      const box = (await page.locator(relics ? ".relic" : ".screen .go").first().boundingBox())!;
+      assert.ok(box.y >= 0 && box.y + (relics ? 40 : box.height) <= height, `${size} ${name} ${step}: the way on is out of sight at ${Math.round(box.y)}`);
+      more = await page.locator('[data-a="step"]').isVisible();
+      if (more) await page.tap('[data-a="step"]');
+    }
     if (name !== "map") continue;
     await page.tap(".relics i");
     assert.ok(await page.locator(".tip").isVisible(), "a relic does not explain itself on tap");

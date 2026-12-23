@@ -47,7 +47,7 @@ const CUES: { [T in GameEvent["type"]]: (e: Of<T>, game: Game) => Cue[] } = {
   crust: (e) => [{ id: e.left ? "crust" : "crust-break", at: e.at }],
   spared: () => [{ id: "spared" }],
   bite: (e) => [{ id: "bite", at: e.at }],
-  mine: (e) => [{ id: e.kind === "ore" ? "mine-ore" : "mine-xenite", at: e.at }],
+  mine: (e) => [{ id: "mine-ore", at: e.at }],
   exhausted: (e) => [{ id: "exhausted", at: e.at }],
   "drill-lost": (e) => [{ id: "drill-lost", at: e.at }],
   leak: (e) => [{ id: "leak", at: e.at }],

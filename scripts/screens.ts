@@ -3,12 +3,12 @@ import { type Outcome, type Run, choose, finishMission, leaveCamp, newRun, splic
 import { onPaper, secondAct } from "../src/run/sample";
 
 /** Pictures of every screen of a run into `shots/` (`npm run dev` running), and a check that nothing overflows sideways. `-- map camp` picks some. */
-const won = (dealt: Partial<Outcome["dealt"]>): Outcome => ({ status: "won", core: 14, xenite: 26, kills: 118, mined: 640, dealt: { kinetic: 0, thermal: 0, shock: 0, acid: 0, ...dealt } });
+const won = (dealt: Partial<Outcome["dealt"]>): Outcome => ({ status: "won", core: 14, kills: 118, mined: 640, dealt: { kinetic: 0, thermal: 0, shock: 0, acid: 0, ...dealt } });
 const states: Record<string, Run | undefined> = { title: undefined };
 let run = finishMission(choose(newRun(5), 0), won({ kinetic: 9 }));
 states.reward = run;
 run = states.map = takeRelic(run, run.offers[0]);
-run = finishMission(choose(run, 0), won({ kinetic: 9 }));
+run = states.harvest = finishMission(choose(run, 0), won({ kinetic: 9, thermal: 5, shock: 3, acid: 2 }));
 run = choose(takeRelic(run, run.offers[1]), 0);
 states.camp = run;
 const genome = (["chitin", "spore", "synapse"] as const).find((g) => run.genomes[g])!;
@@ -21,7 +21,7 @@ states.act = secondAct(5);
 const rifts = takeRelic(states.act, states.act.offers[0]);
 states["map-rifts"] = rifts;
 states.boss = onPaper(rifts, (r) => r.column === 5 && r.phase === "map");
-states["camp-crew"] = { ...onPaper(rifts, (r) => r.phase === "camp"), relics: ["crew", "optics"], core: 9, xenite: 60, genomes: { chitin: 3, spore: 2, synapse: 2 } };
+states["camp-crew"] = { ...onPaper(rifts, (r) => r.phase === "camp"), relics: ["crew", "optics"], core: 9, genomes: { chitin: 3, spore: 2, synapse: 2 } };
 states.won = onPaper(rifts, (r) => r.phase === "won");
 states.rifts = states["rift-boss"] = { ...states.boss, column: 5, lane: 0, phase: "mission", swarm: { carapace: 2, overbrood: 1 } };
 states["level-4"] = { ...states.rifts, hybrids: {} };
@@ -52,8 +52,14 @@ await Promise.all(
     await page.waitForTimeout(2500);
     const wide = await page.evaluate(() => [...document.querySelectorAll(".screen *, .hud *")].filter((e) => e.getClientRects().length && e.getBoundingClientRect().right > innerWidth + 1).length);
     if (wide) console.log(`OVERFLOW ${name}: ${wide} elements`);
-    await page.screenshot({ path: `shots/screen-${name}.png`, timeout: 60000 });
-    console.log(`shots/screen-${name}.png`);
+    // Rewards come in steps.
+    for (let step = 0, more = true; more; step++) {
+      const path = `shots/screen-${name}${step || ""}.png`;
+      await page.screenshot({ path, timeout: 60000 });
+      console.log(path);
+      more = await page.locator('[data-a="step"]').isVisible();
+      if (more) await page.click('[data-a="step"]');
+    }
     await context.close();
   }),
 );

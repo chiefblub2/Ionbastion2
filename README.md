@@ -21,7 +21,7 @@ npm run build    # production build to dist/
 
 1. Hold the Ion Core through four missions. Build beside the path, drill ore, spend it.
 2. After each mission the swarm grows resistant to the damage type that hurt it most. The act map shows what comes next.
-3. Mutated aliens leave genomes. In a camp, repair the core or splice genomes and Xenite into hybrid towers.
+3. Mutated aliens leave genomes. In a camp, repair the core or splice genomes into hybrid towers.
 4. Core damage stays with you. If the core falls, the run is over.
 
 The game saves on its own, also in the middle of a wave.

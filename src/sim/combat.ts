@@ -53,13 +53,14 @@ export function damage(game: Game, alien: Alien, { amount, type, source, overTim
   const before = phaseOf(alien);
   const tower = s.towers.find((t) => t.id === source);
   const hybrid = !!tower && !!graftOf(game.mission, tower.kind);
-  amount *= damageFactor(swarm, type, hybrid, mods.kindred ? 1 : undefined) * (1 + (alien.crack?.share ?? 0)) * (1 + (alien.slow ? (mods.freeze ?? 0) : 0)) * (1 - shieldOn(game, alien));
+  const factor = damageFactor(swarm, type, hybrid, mods.kindred ? 1 : undefined);
+  amount *= factor * (1 + (alien.crack?.share ?? 0)) * (1 + (alien.slow ? (mods.freeze ?? 0) : 0)) * (1 - shieldOn(game, alien));
   const dealt = Math.min(alien.hp, overTime ? amount : Math.max(amount * ARMOR_FLOOR, amount - armorOf(alien, swarm)));
   const at = pointAt(map, alien.distance);
   alien.hp -= dealt;
   s.dealt[type] += dealt;
   if (tower) tower.damageDealt += dealt;
-  if (!overTime) game.emit({ type: "hit", alien: alien.id, at, amount: dealt, damage: type });
+  if (!overTime) game.emit({ type: "hit", alien: alien.id, at, amount: dealt, damage: type, factor });
   const def = ALIENS[alien.kind];
   if (alien.hp > 0) {
     const after = phaseOf(alien);
@@ -69,6 +70,7 @@ export function damage(game: Game, alien: Alien, { amount, type, source, overTim
   if (tower) tower.kills++;
   s.kills++;
   s.ore += def.bounty;
+  s.income.kills += def.bounty;
   game.emit({ type: "death", alien: alien.id, kind: alien.kind, at, damage: type, bounty: def.bounty });
   for (let i = 0; i < (def.split?.count ?? 0); i++) spawn(game, def.split!.alien, alien.distance + 0.25 - i * 0.16);
   if (def.flare) {

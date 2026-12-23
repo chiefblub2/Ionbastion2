@@ -1,6 +1,7 @@
 import { ALIENS } from "../content/aliens";
 import { HYBRIDS } from "../content/genomes";
 import { HYBRID_PIERCE, MUTATIONS, MUTATION_KINDS, RESIST, RESIST_CAP, WEAKNESS } from "../content/mutations";
+import { TOWERS } from "../content/towers";
 import type { Alien, DamageType, Graft, Mission, SpawnGroup, Swarm, Tower, TowerKind } from "./types";
 
 /** What the swarm makes of a damage type: 1 is normal, less resists, more hurts. */
@@ -13,6 +14,12 @@ export function damageFactor(swarm: Swarm | undefined, type: DamageType, hybrid 
     if (MUTATIONS[kind].weakTo === type) weak += WEAKNESS * level;
   }
   return 1 - Math.min(RESIST_CAP, resist) * (hybrid ? 1 - pierce : 1) + weak;
+}
+
+/** The same for a tower type with everything the mission brings; 1 for towers without damage. */
+export function towerFactor(mission: Pick<Mission, "swarm" | "hybrids" | "mods">, kind: TowerKind) {
+  const { type } = TOWERS[kind];
+  return type ? damageFactor(mission.swarm, type, !!graftOf(mission, kind), mission.mods?.kindred ? 1 : undefined) : 1;
 }
 
 const sum = (swarm: Swarm | undefined, key: "speed" | "hp" | "regrow" | "armor" | "more") =>
@@ -28,7 +35,7 @@ export const waveOf = ({ waves, swarm }: Pick<Mission, "waves" | "swarm">, wave:
   return (waves[wave] ?? []).map((g) => (more === 1 || ALIENS[g.alien].phases ? g : { ...g, count: Math.round(g.count * more), interval: g.interval / more }));
 };
 
-export function graftOf(mission: Mission, kind: TowerKind): Graft | undefined {
+export function graftOf(mission: Pick<Mission, "hybrids">, kind: TowerKind): Graft | undefined {
   const genome = mission.hybrids?.[kind];
   return genome && HYBRIDS[kind][genome];
 }

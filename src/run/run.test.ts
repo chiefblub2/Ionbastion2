@@ -1,3 +1,4 @@
+import { RUN } from "../content/act";
 import { expect, test } from "vitest";
 import { GENOME_KINDS, HYBRIDS } from "../content/genomes";
 import { REACH } from "../content/maps";
@@ -14,10 +15,10 @@ import { pathDistance } from "../sim/path";
 import { streamOf } from "../sim/rng";
 import type { DamageType } from "../sim/types";
 import { newJournal, replay } from "./journal";
-import { type Outcome, type Run, actOf, canSplice, choose, finishMission, leaveCamp, missionOf, newRun, repair, splice, takeRelic } from "./run";
+import { type Outcome, type Run, actOf, canSplice, choose, finishMission, leaveCamp, missionOf, newRun, newsOf, repair, splice, takeRelic } from "./run";
 import { parseRun } from "./storage";
 
-const outcome = (type: DamageType, over: Partial<Outcome> = {}): Outcome => ({ status: "won", core: 15, xenite: 20, kills: 1, mined: 1, dealt: { kinetic: 0, thermal: 0, shock: 0, acid: 0, [type]: 9 }, ...over });
+const outcome = (type: DamageType, over: Partial<Outcome> = {}): Outcome => ({ status: "won", core: 15, kills: 1, mined: 1, dealt: { kinetic: 0, thermal: 0, shock: 0, acid: 0, [type]: 9 }, ...over });
 /** Plays on paper up to the first camp. */
 function atCamp(seed = 5): Run {
   let run = choose(newRun(seed), 0);
@@ -81,14 +82,14 @@ test("infested aliens hurt their neighbours when they die, cracked ones take mor
   expect(before - b.hp).toBeCloseTo(15);
 });
 
-test("a camp gives either repairs or splices, and splices cost", () => {
+test("a camp gives either repairs or splices, and splices cost only genomes", () => {
   const camp = atCamp();
   expect(camp.phase).toBe("camp");
   const genome = GENOME_KINDS.find((g) => camp.genomes[g])!;
   const spliced = splice(camp, "railgun", genome);
   expect(spliced.hybrids.railgun).toBe(genome);
-  expect(spliced.xenite).toBeLessThan(camp.xenite);
-  expect(spliced.genomes[genome]).toBe(camp.genomes[genome] - 1);
+  expect(spliced).toEqual({ ...camp, campUsed: "splice", hybrids: spliced.hybrids, genomes: { ...camp.genomes, [genome]: camp.genomes[genome] - RUN.spliceGenomes } });
+  expect(canSplice({ ...camp, genomes: { chitin: 0, spore: 0, synapse: 0 } }, "railgun", genome)).toBe(false);
   expect(repair(spliced)).toBe(spliced);
   const repaired = repair(camp);
   expect(repaired.core).toBeGreaterThan(camp.core);
@@ -96,11 +97,11 @@ test("a camp gives either repairs or splices, and splices cost", () => {
   expect(choose(leaveCamp(spliced), 0).phase).toBe("mission");
 });
 
-test("core and Xenite carry over, a loss ends the run, the boss opens the second act", () => {
+test("the core carries over, a loss ends the run, the boss opens the second act", () => {
   let run = leaveCamp(atCamp());
   run = choose(run, 0);
-  expect(missionOf(run)).toMatchObject({ coreLeft: run.core, xenite: run.xenite });
-  expect(new Game(missionOf(run)).state).toMatchObject({ core: run.core, xenite: run.xenite });
+  expect(missionOf(run)).toMatchObject({ coreLeft: run.core });
+  expect(new Game(missionOf(run)).state).toMatchObject({ core: run.core });
   expect(finishMission(run, outcome("acid", { status: "lost", core: 0 })).phase).toBe("lost");
   run = finishMission(run, outcome("acid"));
   run = choose(leaveCamp(choose(takeRelic(run, run.offers[0]), 0)), 0);
@@ -139,6 +140,7 @@ test("runs from before the second act go on in the first", () => {
   const { act: _, ...old } = atCamp();
   expect(parseRun(JSON.stringify(old))).toEqual({ ...old, act: 1 });
   expect(missionOf(choose(newRun(12), 0)).id).toBe("12-0-0");
+  expect(parseRun(JSON.stringify({ ...old, xenite: 12 }))).toEqual({ ...old, act: 1 });
   const act = paper(newRun(4), (r) => r.phase === "act");
   expect(parseRun(JSON.stringify(act))).toEqual(act);
   expect(parseRun(JSON.stringify({ ...act, act: 3 }))).toBeUndefined();
@@ -165,7 +167,7 @@ test("offers never repeat an owned relic, and every relic changes something", ()
 
 test("varied maps keep path, amounts and distances", () => {
   const varied = vary(REACH, streamOf(4, "x"));
-  const worth = (m: typeof REACH) => m.deposits.map((d) => `${d.kind}${Math.min(4, Math.round(pathDistance(m, d)))}`).sort();
+  const worth = (m: typeof REACH) => m.deposits.map((d) => Math.min(4, Math.round(pathDistance(m, d)))).sort();
   expect(varied.path).toEqual(REACH.path);
   expect(worth(varied)).toEqual(worth(REACH));
   expect([...varied.cells].sort()).toEqual([...REACH.cells].sort());
@@ -208,4 +210,14 @@ test("a hybrid's paralysis never locks an alien for good", () => {
   for (let i = 0; i < 300; i++) game.tick();
   expect(alien.distance).toBeGreaterThan(11);
   attack(game, STEP);
+});
+
+test("the swarm tells where a mutation comes from, before and after deploying", () => {
+  const map = takeRelic(finishMission(choose(newRun(5), 0), outcome("shock")), finishMission(choose(newRun(5), 0), outcome("shock")).offers[0]);
+  const [stop] = actOf(map.seed, 1)[map.column];
+  const news = newsOf(map, stop);
+  expect(news.learned && MUTATIONS[news.learned].resists).toBe("shock");
+  expect(news.wild).toBeDefined();
+  expect(newsOf(choose(map, 0), stop)).toEqual(news);
+  expect(newsOf(newRun(5), actOf(5, 1)[0][0])).toEqual({});
 });

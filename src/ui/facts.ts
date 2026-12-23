@@ -7,7 +7,7 @@ const percent = (v: number) => `${Math.round(v * 100)}%`;
 
 type Rows = [label: string, value: string][];
 
-function attackRows(a: Attack): Rows {
+function attackRows(a: Attack, factor: number): Rows {
   switch (a.kind) {
     case "rail":
       return a.pierce ? [["Pierces", num(a.pierce)]] : [];
@@ -16,7 +16,7 @@ function attackRows(a: Attack): Rows {
     case "chain":
       return [["Jumps", num(a.jumps)], ["Kept per jump", percent(a.falloff)]];
     case "spray":
-      return [["Acid per second", num(a.dps)], ["Acid lasts", `${num(a.duration)} s`], ["Splash radius", num(a.radius)]];
+      return [["Acid per second", num(a.dps * factor)], ["Acid lasts", `${num(a.duration)} s`], ["Splash radius", num(a.radius)]];
     case "burst":
       return [["Burst radius", num(a.radius)]];
     case "frost":
@@ -24,9 +24,10 @@ function attackRows(a: Attack): Rows {
   }
 }
 
-export const towerRows = (stats: TowerLevel): Rows => [
-  ...(stats.damage ? ([["Damage", num(stats.damage)]] as Rows) : []),
-  ...attackRows(stats.attack),
+/** A tower's values; `factor` is what the swarm makes of its damage. */
+export const towerRows = (stats: TowerLevel, factor = 1): Rows => [
+  ...(stats.damage ? ([["Damage", num(stats.damage * factor)]] as Rows) : []),
+  ...attackRows(stats.attack, factor),
   ["Range", num(stats.range)],
   ["Every", `${num(stats.interval)} s`],
 ];
@@ -49,9 +50,21 @@ export function alienTraits(def: AlienDef): string[] {
   return out;
 }
 
+export const perMinute = (perSecond: number) => Math.round(perSecond * 60);
+
+/** What the drill card says it is doing. */
+export function drillText(digging: boolean, left: boolean) {
+  if (!left) return "This deposit is empty";
+  return digging ? "Digging as long as the wave runs" : "Waiting: it digs only while a wave runs";
+}
+
+/** What a cleared wave paid, by its sources. */
+export const incomeText = (e: { wave: number; drills: number; kills: number; bonus: number }) =>
+  `Wave ${e.wave} cleared: ${[e.drills && `drills +${e.drills}`, e.kills && `kills +${e.kills}`, `bonus +${e.bonus}`].filter(Boolean).join(", ")} ore`;
+
 const ROMAN = ["", "I", "II", "III", "IV"];
 export const roman = (level: number) => ROMAN[level];
-const signed = (v: number) => `${v > 0 ? "+" : "−"}${Math.abs(Math.round(v * 100))}%`;
+export const signed = (v: number) => `${v > 0 ? "+" : "−"}${Math.abs(Math.round(v * 100))}%`;
 
 /** What a mutation does at a level, its weak side last. */
 export function mutationText(kind: MutationKind, level: number) {

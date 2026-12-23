@@ -12,7 +12,7 @@ import { BoardCamera, type Insets } from "./camera";
 import { Effects } from "./fx";
 import { type Model, createModel } from "./models";
 import { hash01 } from "./noise";
-import { Bars, RangeView } from "./overlay";
+import { Bars, RangeView, SpotView } from "./overlay";
 import { FX, GLEAM } from "./palette";
 import type { Quality } from "./quality";
 import { createCore, createDeposits, createNest, createScenery } from "./scenery";
@@ -44,6 +44,7 @@ export class BoardView {
   private fx: Effects;
   private bars = new Bars();
   private range: RangeView;
+  private spots: SpotView;
   private nest: ReturnType<typeof createNest>;
   private core: ReturnType<typeof createCore>;
   private deposits: ReturnType<typeof createDeposits>;
@@ -71,6 +72,7 @@ export class BoardView {
     this.swarm = new Swarm(Object.keys(ALIENS) as AlienKind[], game.mission.swarm);
     this.fx = new Effects(this.look);
     this.range = new RangeView(this.map);
+    this.spots = new SpotView(this.map);
     this.stage.scene.add(
       this.terrain.group,
       createScenery(this.map, this.terrain.pathDistance, quality.flora),
@@ -81,6 +83,7 @@ export class BoardView {
       this.fx.group,
       this.bars.mesh,
       this.range.group,
+      this.spots.mesh,
     );
     this.resize();
   }
@@ -138,6 +141,7 @@ export class BoardView {
   /** What the player is about to place, or nothing. */
   preview(kind: TowerKind | "drill" | undefined, at?: Point, ok = true) {
     this.terrain.setBuild(!!kind);
+    this.spots.show(kind === "drill" ? this.game.state.deposits.filter((d) => !this.game.drillBlocked(d.x, d.y)) : []);
     if (!kind || !at) {
       if (this.ghost) this.stage.scene.remove(this.ghost.model.root);
       this.ghost = undefined;
@@ -290,7 +294,12 @@ export class BoardView {
           this.camera.kick(0.35);
           break;
         case "hit":
-          this.flashes.set(e.alien, 1);
+          // What the swarm resists glances off: a dull chip instead of a bright flash.
+          this.flashes.set(e.alien, e.factor < 1 ? 0.25 : 1);
+          if (e.factor < 1) {
+            const at = this.body(e.alien);
+            if (at) this.fx.resist(at);
+          }
           break;
         case "death": {
           const pose = this.poses.get(e.alien);
@@ -450,13 +459,13 @@ export class BoardView {
       alive.add(d.id);
       const u = this.unit(d.id, "drill", d.level, d);
       const deposit = s.deposits.find((o) => o.x === d.x && o.y === d.y)!;
-      const busy = s.status === "wave" && (deposit.left > 0 || (deposit.kind === "ore" && !!this.game.mission.mods?.seep));
+      const busy = s.status === "wave" && (deposit.left > 0 || !!this.game.mission.mods?.seep);
       if (busy && dt) {
         u.kick += dt;
         u.model.barrel.rotation.y -= dt * 9;
         u.model.barrel.position.y = Math.sin(u.kick * 2.2) * 0.05;
         u.model.head.position.x = Math.sin(u.kick * 60) * 0.004;
-        if (hash01(s.tick, d.id) < dt * 14) this.fx.dig(this.toWorld(d, 0.12), FX[deposit.kind]);
+        if (hash01(s.tick, d.id) < dt * 14) this.fx.dig(this.toWorld(d, 0.12), FX.ore);
       }
       const max = drillMaxHp(this.game.mission, d);
       if (d.hp < max) this.bars.put(worldX(this.map, d.x), 1.15, worldZ(this.map, d.y), 0.62, d.hp / max, "drill");

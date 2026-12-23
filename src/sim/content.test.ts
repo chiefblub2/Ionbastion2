@@ -284,7 +284,7 @@ test("Last Light saves the core once, but not from a boss", () => {
 });
 
 test("every drill level opens more of its deposit, also an empty one, and only once", () => {
-  const ore = parseMap("o", "O", "....o.x..\nN=======C\n.........");
+  const ore = parseMap("o", "O", "....o.o..\nN=======C\n.........");
   for (const x of [4, 6]) {
     const { game } = rules({ map: ore, maxLevel: 4 }, undefined);
     const { id } = game.command({ type: "drill", x, y: 0 }) as { id: number };

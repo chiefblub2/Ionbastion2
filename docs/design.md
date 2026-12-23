@@ -5,17 +5,17 @@
 1. Defend the Ion Core beside a fixed path and mine the map's deposits.
 2. After each mission the swarm adapts to the damage type that hurt it most.
 3. Mutated aliens drop the matching genome.
-4. Genomes and Xenite splice towers into hybrids that stay ahead of the swarm.
+4. Genomes splice towers into hybrids that stay ahead of the swarm.
 
 ## Rules
 
 - **Path:** every map has one fixed path from the nest to the core. Ground aliens and flyers both follow it; only anti-air towers hit flyers. Path and obstacles cannot be built on.
 - **Position:** bends, chokepoints and a few raised cells (more range) make cells differ. The build preview shows range and covered path.
 - **Mining:** drills stand on deposits and work only during waves; every deposit is finite. Each drill level digs faster and reaches deeper, so it opens more of the deposit instead of only emptying it sooner; what is open stays open, also after a sale. Rich deposits lie near the path. Some aliens bite drills in passing; damaged drills can be repaired.
-- **Ore** pays for towers, upgrades and drills and lasts one mission. Kills pay little.
-- **Xenite** is rare, stays with the run and pays for hybrids and camps.
+- **Ore** pays for towers, upgrades and drills and lasts one mission. Kills pay little. It is the only thing drills bring, and it is useful at once.
+- **Genomes** stay with the run and pay for hybrids.
 - **Damage types:** Kinetic, Thermal, Shock, Acid.
-- **Mutation:** the next mutation is shown before the route choice. Resistances are capped, and every mutation has a weakness.
+- **Mutation:** the interface shows what the swarm is learning while the player deals the damage, and the next mutation before the route choice. Resistances are capped, and every mutation has a weakness.
 - **Run:** core damage carries over between missions; a loss ends the run.
 
 ## Two acts
@@ -43,7 +43,7 @@ New in the rifts:
 | --- | --- |
 | Each act | 4 missions (two normal, one normal or elite, a boss) with two camps in between |
 | Towers | Railgun, Mortar, Arc Coil, Acid Sprayer, Flak, Cryo Field; three levels each, a fourth in the second act |
-| Mining | one drill with as many levels; ore and Xenite deposits |
+| Mining | one drill with as many levels; ore deposits, the richest beside the path |
 | Aliens | runner, swarm, tank, flyer, splitter, healer, burrower, gnawer; four more in the second act |
 | Bosses | Hive Matriarch and Pyre Tyrant: three phases each, lay brood, carry the run's mutations |
 | Mutations | 6: one per damage type, plus speed and regeneration; two more in the second act |
@@ -56,7 +56,7 @@ Not included: act III, multiplayer, editor, campaign, permanent progression, mus
 ## Progress
 
 - [x] 1 Scaffold
-- [x] 2 Simulation: path, waves, drills with ore and Xenite, Railgun, Mortar, Skitter, Gnawer
+- [x] 2 Simulation: path, waves, drills, Railgun, Mortar, Skitter, Gnawer
 - [x] 3 Look, on the first map (checkpoint: review before the remaining models are built)
 - [x] 4 Content: six towers, eight aliens and the mites they carry, the Hive Matriarch, four maps
 - [x] 5 Xeno systems: mutations with forecast, genomes, Splice Lab, 18 hybrids with their own looks
@@ -64,11 +64,14 @@ Not included: act III, multiplayer, editor, campaign, permanent progression, mus
 - [ ] 7 Polish: sound effects, hints in the first mission and bot balance are done; open is play feedback
 - [x] 8 Phones: touch, sideways missions, upright menus
 - [x] 9 Second act
+- [x] 10 Clearer for new players, after a first user test: one resource, drills and adaptation that explain themselves, one step at a time after a mission
 
 Measured on the author's computer: 120 FPS on every quality level. The laptop ran hot at that rate, so the game draws at most 60 frames per second, and 30 while it rests (menu, pause, quiet build phase, window in the background).
 
 ## Decided while building
 
+- There was a second resource, Xenite, that drills mined for the camps. New players did not see what it was for, because it did nothing during the mission. Its deposits hold ore now and hybrids cost genomes alone; drills became about 15% slower to make up for the richer ground.
+- What the swarm makes of a tower is shown wherever the tower is: in the tool bar, on its card, before and after a mission, all from one function.
 - On phones missions are played sideways: the boards are 20 by 13 cells, and held upright a cell would be about half as large.
 - Fingers cover what they touch, so building takes a second tap.
 - The act has two camps, one before the third mission and one before the boss. With one camp a run saw too few hybrids.

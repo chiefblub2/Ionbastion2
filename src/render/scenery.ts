@@ -1,4 +1,6 @@
 import { BoxGeometry, ConeGeometry, BufferGeometry, Color, Float32BufferAttribute, Group, InstancedMesh, type Material, Matrix4, Mesh, Quaternion, Vector3 } from "three";
+import { depositSize } from "../content/economy";
+import { pathDistance } from "../sim/path";
 import type { GameMap } from "../sim/types";
 import { lookOf } from "./biome";
 import { fbm, hash01 } from "./noise";
@@ -482,15 +484,15 @@ export function createCore(map: GameMap) {
 const DANGER = new Color(0xff3020);
 const COPPER_RING = { color: 0xd08a55, metal: 0.95, rough: 0.28 };
 
-/** Crystals on every deposit. They shrink as the drill empties it. */
+/** Crystals on every deposit: the richer it is, the more and the taller. They shrink as the drill empties it. */
 export function createDeposits(map: GameMap) {
-  const crystal = (color: number, seed: number) => {
+  const crystal = (rich: number, seed: number) => {
     const p = new Parts();
     p.add(lump(seed + 20), { ...CONCRETE, color: 0x3a4346 }, { at: [0, -0.02, 0], scale: [0.42, 0.1, 0.4] });
-    return { rock: p.build(), shards: shards(color, seed) };
+    return { rock: p.build(), shards: shards(0x25d6a8, seed, rich) };
   };
   return map.deposits.map((d, i) => {
-    const { rock, shards } = crystal(d.kind === "xenite" ? 0xb04cff : 0x25d6a8, i);
+    const { rock, shards } = crystal(depositSize(pathDistance(map, d)) / depositSize(0), i);
     const group = new Group();
     group.position.set(worldX(map, d.x), 0, worldZ(map, d.y));
     group.rotation.y = hash01(i, 40) * 6;
@@ -502,12 +504,12 @@ export function createDeposits(map: GameMap) {
   });
 }
 
-function shards(color: number, seed: number) {
+function shards(color: number, seed: number, rich: number) {
   const p = new Parts();
-  for (let i = 0; i < 9; i++) {
+  for (let i = 0; i < Math.round(1 + 13 * rich * rich); i++) {
     const a = i * 2.4 + seed;
     const r = i ? 0.1 + (i % 4) * 0.065 : 0;
-    const h = (i ? 0.2 + hash01(i, seed, 50) * 0.24 : 0.52) * (1 - r * 0.6);
+    const h = (0.45 + 0.75 * rich) * (i ? 0.2 + hash01(i, seed, 50) * 0.24 : 0.52) * (1 - r * 0.6);
     const w = 0.045 + hash01(i, seed, 51) * 0.035;
     const tilt = r * 1.5;
     p.add(turned([[0, 0], [w, 0.02], [w * 1.1, h * 0.7], [0, h]], 6).toNonIndexed(), { color, rough: 0.14, metal: 0.1, glow: 0.35 + hash01(i, seed, 52) * 0.5 }, {

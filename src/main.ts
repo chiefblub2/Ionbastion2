@@ -13,10 +13,13 @@ import { modelIcons } from "./render/icons";
 import { IDLE_RATE, PLAY_RATE, Pace } from "./render/pace";
 import { QUALITY, type QualityLevel, loadQuality, saveQuality } from "./render/quality";
 import { BoardView } from "./render/view";
+import { drillPrice, drillRate } from "./sim/mining";
+import { incomeText } from "./ui/facts";
 import { type Journal, newJournal, replay } from "./run/journal";
-import { type Run, choose, finishMission, leaveCamp, missionOf, newRun, repair, splice, takeRelic } from "./run/run";
+import { type Run, actOf, choose, finishMission, leaveCamp, missionOf, newRun, newsOf, repair, splice, stopOf, takeRelic } from "./run/run";
 import { loadJournal, loadRun, saveJournal, saveRun } from "./run/storage";
 import { Game, STEP } from "./sim/game";
+import { towerFactor } from "./sim/mutation";
 import type { Command, Drill, Point, Tower } from "./sim/types";
 import { UPRIGHT, explainOnTap, touching } from "./ui/device";
 import { secondAct } from "./run/sample";
@@ -170,7 +173,11 @@ function show() {
       saveQuality(level);
       show();
     },
-  }, (t) => modelIcons(TOOLS.map((k) => [k, k === "drill" ? undefined : game.mission.hybrids?.[k]]))(t, t === "drill" ? undefined : game.mission.hybrids?.[t]), run?.act === 1 && run.column === 0 && !!journal);
+  }, (t) => modelIcons(TOOLS.map((k) => [k, k === "drill" ? undefined : game.mission.hybrids?.[k]]))(t, t === "drill" ? undefined : game.mission.hybrids?.[t]), journal && run ? {
+    guide: run.act === 1 && run.column === 0,
+    learns: run.act < ACTS.length || run.column < actOf(run.seed, run.act).length - 1,
+    news: newsOf(run, stopOf(run)),
+  } : {});
   hud.hide(hidden);
   fit();
   Object.assign(window, { __xeno: { game, view, command, pick, enter, load, go } });
@@ -293,15 +300,40 @@ function frame(now: number) {
   view.consume(events);
   sound.play(events, game, waits, (at) => (view.project(at).x / board.clientWidth) * 2 - 1);
   for (const e of events) {
-    if (e.type === "mine") hud.float(view.project(e.at, 0.9), `+${e.amount}`, e.kind);
-    if (e.type === "wave-clear") hud.toast(`Wave ${e.wave} cleared`);
+    if (e.type === "mine") hud.float(view.project(e.at, 0.9), `+${e.amount}`, "ore");
+    if (e.type === "hit" && e.factor < 1) resisted(e.at);
+    if (e.type === "spray" && towerFactor(game.mission, "acid") < 1) resisted(e.to);
+    if (e.type === "wave-clear") hud.toast(incomeText(e), false, 3600);
     if (e.type === "drill-lost") {
       hud.toast("Drill destroyed", true);
       if (!selectedUnit()) refresh();
     }
   }
   view.render(debt / STEP, dt, real);
-  hud.update({ tool, selected: selectedUnit(), paused, speed, quality: level, sound: sound.volume, zoomed: view.camera.moved, spot: tool && hover && touching() && !refusal(tool, hover) ? view.project(hover) : undefined });
+  hud.update({ tool, selected: selectedUnit(), paused, speed, quality: level, sound: sound.volume, labels: depositLabels(), zoomed: view.camera.moved, spot: tool && hover && touching() && !refusal(tool, hover) ? view.project(hover) : undefined });
+}
+
+/** Says now and then that a shot was resisted: often enough to be seen, never a rain of words. */
+let said = 0;
+function resisted(at: Point) {
+  if (performance.now() - said < 2000) return;
+  said = performance.now();
+  hud.float(view.project(at, 0.8), "Resisted", "resisted");
+}
+
+/** While a drill is being placed, every free deposit says what it holds, and the chosen one how soon the drill has paid for itself. */
+function depositLabels() {
+  if (tool !== "drill") return [];
+  const price = drillPrice(game.state);
+  const seconds = Math.round(price / drillRate(game.mission, 1));
+  return game.state.deposits
+    .filter((d) => !game.drillBlocked(d.x, d.y))
+    .map((d) => {
+      const near = same(d, hover);
+      // Away from the edges of the board, where the panels are.
+      const below = d.y < game.mission.map.height / 2;
+      return { at: view.project({ x: d.x, y: d.y + (below ? 0.6 : 0) }, below ? 0 : 0.75), near, below, text: near ? `${d.left} ore · ${d.left > price ? `paid back after ${seconds} s` : "less than the drill costs"}` : `${d.left} ore` };
+    });
 }
 
 explainOnTap(app);

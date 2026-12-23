@@ -35,6 +35,7 @@ Run `npm test` and `npm run build` before every push. Every push to `main` deplo
 - Content is data in `src/content/`; tuning numbers live there, not in the systems.
 - `damage` in `sim/combat.ts` is the only way to hurt an alien. A new attack is a member of `Attack`, an entry in `FIRE` and its rows in `ui/facts.ts`; texts about values are always derived from the data.
 - `deepen` in `sim/mining.ts` opens more of a deposit per drill level (`DRILL[].depth`, `Deposit.depth`); whatever makes drills faster must open as much, or it only empties deposits sooner.
+- What the swarm makes of a damage type is `damageFactor` / `towerFactor` in `sim/mutation.ts`. The interface shows it only through `ui/swarm.ts` (`verdictOf`, `towersHtml`, `damageBar`), so no place can say something else.
 - What can be hit goes through `canHit` (layer, underground); armor through `armorOf`.
 - Everything is English: code, comments, docs and player-facing text.
 - Tests assert rules and relations, not tuning numbers.
@@ -44,12 +45,15 @@ Run `npm test` and `npm run build` before every push. Every push to `main` deplo
 - `src/run/run.ts` is pure: every step takes a `Run` and returns the next one. The stops of an act (`actOf(seed, act)`) follow from the seed and are never stored. `content/act.ts` holds the tuning, `ACTS` in `content/missions.ts` the acts.
 - Runs from before the second act must go on: the first act keeps the names of its random streams (`purpose`) and its mission ids, draws only from `wildsOf(1)` and `RELIC_KINDS`, and new state fields stay absent until needed. `scripts/golden.ts` shows any drift.
 - `run/sample.ts` plays runs on paper for `?act=2` and the scripts.
-- A mission gets everything from the run through optional `Mission` fields (`swarm`, `hybrids`, `mods`, `coreLeft`, `xenite`, `toughness`); the simulation knows nothing about runs.
+- A mission gets everything from the run through optional `Mission` fields (`swarm`, `hybrids`, `mods`, `coreLeft`, `toughness`); the simulation knows nothing about runs.
 - `sim/mutation.ts` turns mutations into factors and applies a hybrid's genome. `MUTATIONS`, `HYBRIDS` and `RELICS` are data.
 - `run/journal.ts`: commands with their tick rebuild a mission after a reload; a differing hash starts it over. Changing the rules therefore resets open missions, not runs.
 - Strong relics (`strong`, offered only between the acts) are optional fields of `Mods`; the Field Crew is the only one that lives in the run itself.
 - Levels come from the data up to `topLevel(mission)`: `LEVELS`, or `Mission.maxLevel`.
-- `ui/screens.ts` draws everything outside a mission. Balance goal: a mixed defense wins far more runs than any single damage type, and neither drills first nor no drills is best. Of the runs that reach the second act the mixed one wins about half.
+- `ui/screens.ts` draws everything outside a mission. After a mission it shows one thing at a time (`rewardSteps`); the steps are display only, the run knows just `reward` or `act`. `newsOf` in `run.ts` says where a new mutation comes from.
+- `ui/guide.ts` gives the hints of the first mission, one thought at a time, and names the button each is about.
+- Runs stored before Xenite was removed still load; `parseRun` drops it.
+- Balance goal: a mixed defense wins far more runs than any single damage type, and neither drills first nor no drills is best. Of the runs that reach the second act the mixed one wins about half.
 
 ## Rendering
 

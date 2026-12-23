@@ -22,10 +22,10 @@ export function initialState(mission: Mission): State {
     wave: 0,
     waveTime: 0,
     ore: mission.ore,
-    xenite: mission.xenite ?? 0,
     core: mission.coreLeft ?? mission.core,
     kills: 0,
     mined: 0,
+    income: { drills: 0, kills: 0 },
     dealt: { kinetic: 0, thermal: 0, shock: 0, acid: 0 },
     towers: [],
     drills: [],
@@ -100,6 +100,7 @@ export class Game {
         s.spawns = schedule(waveOf(this.mission, s.wave));
         s.wave++;
         s.waveTime = 0;
+        s.income = { drills: 0, kills: 0 };
         s.status = "wave";
         this.emit({ type: "wave", wave: s.wave });
         return { ok: true };
@@ -187,8 +188,9 @@ export class Game {
     if (s.spawns.length || s.aliens.length) return;
     s.shells = [];
     for (const t of s.towers) delete t.stunned;
-    s.ore += waveBonus(this.mission, s.wave);
-    this.emit({ type: "wave-clear", wave: s.wave });
+    const bonus = waveBonus(this.mission, s.wave);
+    s.ore += bonus;
+    this.emit({ type: "wave-clear", wave: s.wave, ...s.income, bonus });
     if (s.wave >= this.mission.waves.length) this.end(true);
     else s.status = "ready";
   }

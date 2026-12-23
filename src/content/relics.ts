@@ -39,7 +39,7 @@ export const RELICS: Record<RelicKind, RelicDef> = {
   crew: { name: "Field Crew", text: "Camps repair the core and open the Splice Lab, not just one of the two", strong: true },
   ground: { name: "High Ground", text: "Raised cells and heat vents give twice as much", strong: true, mods: (m) => (m.ground = 2) },
   chain: { name: "Chain Reaction", text: "Killed aliens burst and deal 15% of their full health to others nearby", strong: true, mods: (m) => (m.burst = { share: 0.15, radius: 1.1 }) },
-  bore: { name: "Deep Bore", text: "Drills keep digging in empty ore deposits at 40% of their speed", strong: true, mods: (m) => (m.seep = 0.4) },
+  bore: { name: "Deep Bore", text: "Drills keep digging in empty deposits at 40% of their speed", strong: true, mods: (m) => (m.seep = 0.4) },
   kindred: { name: "Kindred Flesh", text: "Hybrid towers ignore every resistance of the swarm", strong: true, mods: (m) => (m.kindred = true) },
   light: { name: "Last Light", text: "Once per mission the core survives the last hit with 1 point and all aliens freeze for 5 s. Bosses still break it", strong: true, mods: (m) => (m.light = 5) },
   freeze: { name: "Deep Freeze", text: "Slowed aliens take 25% more damage", strong: true, mods: (m) => (m.freeze = 0.25) },

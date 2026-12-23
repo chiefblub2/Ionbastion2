@@ -3,7 +3,7 @@ import { TOWERS, TOWER_KINDS } from "../src/content/towers";
 import { RAISED_RANGE } from "../src/content/economy";
 import { Game, topLevel } from "../src/sim/game";
 import { damageFactor } from "../src/sim/mutation";
-import { depositAt, drillPrice } from "../src/sim/mining";
+import { drillPrice } from "../src/sim/mining";
 import { coverage, pathDistance } from "../src/sim/path";
 import type { Mission, Status, TowerKind } from "../src/sim/types";
 
@@ -53,11 +53,8 @@ export function play(mission: Mission, plan: Plan) {
       cells.filter((c) => !game.blocked(c.x, c.y)).map((c) => ({ ...c, v: cover(kind, c.x, c.y) })).sort((a, b) => b.v - a.v || a.x - b.x || a.y - b.y),
     ]),
   );
-  // Safe ore first: the bot does not defend its drills on purpose.
-  const spots = map.deposits.filter((d) => d.kind === "ore").sort((a, b) => pathDistance(map, a) - pathDistance(map, b));
-  // The third drill goes for Xenite.
-  const xenite = map.deposits.find((d) => d.kind === "xenite");
-  if (xenite) spots.splice(2, 0, xenite);
+  // The richest first, which are those beside the path.
+  const spots = [...map.deposits].sort((a, b) => pathDistance(map, a) - pathDistance(map, b));
   const lives: number[] = [];
   while (game.state.status === "ready") {
     const s = game.state;
@@ -69,7 +66,7 @@ export function play(mission: Mission, plan: Plan) {
     }
     const level = plan.rigs?.[Math.min(s.wave, plan.rigs.length - 1)] ?? 1;
     if (s.wave < mission.waves.length - 2) {
-      for (const d of s.drills) while (d.level < Math.min(level, topLevel(mission)) && depositAt(s, d.x, d.y)!.kind === "ore" && game.command({ type: "upgrade", id: d.id }).ok);
+      for (const d of s.drills) while (d.level < Math.min(level, topLevel(mission)) && game.command({ type: "upgrade", id: d.id }).ok);
     }
     for (let done = false; !done; ) {
       done = true;

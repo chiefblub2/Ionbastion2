@@ -575,6 +575,12 @@ export class Effects {
     this.flash(at, 0xff6fc0, 0.8, 0.8, 0.1);
   }
 
+  /** A hit the hide swallowed. */
+  resist(at: Vector3) {
+    this.chips(1, at, 0x9aa3ab, 1.6, 0.06);
+    this.burst(1, at, 0x7d858c, 0.7, { smoke: true, size: 0.12, grow: 2, life: 0.4, alpha: 0.5 });
+  }
+
   dirt(at: Vector3) {
     this.burst(2, at, 0x4a3038, 0.9, { smoke: true, size: 0.2, grow: 2, life: 0.7, alpha: 0.65 });
     this.chips(1, at, 0x3a2c30, 1.5, 0.07);

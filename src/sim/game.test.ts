@@ -3,7 +3,7 @@ import { parseMap } from "../content/maps";
 import { STEP, Game } from "./game";
 import type { AlienKind, Mission } from "./types";
 
-const map = parseMap("t", "T", "^.o...\nN====C\n.#..x.");
+const map = parseMap("t", "T", "^.o...\nN====C\n.#..o.");
 const mission = (alien: AlienKind = "skitter", count = 1, over: Partial<Mission> = {}): Mission => ({
   id: "t",
   name: "T",
@@ -68,13 +68,14 @@ test("drills dig only during waves, pay in hauls and empty their deposit", () =>
   expect(game.state.ore).toBe(ore);
   game.command({ type: "wave" });
   run(game, 60);
-  const deposit = game.state.deposits.find((d) => d.kind === "ore")!;
-  expect(game.state.ore - ore).toBe(deposit.total - deposit.left);
+  const deposit = game.state.deposits.find((d) => d.x === 2)!;
+  const dug = () => game.state.deposits.reduce((sum, d) => sum + d.total - d.left, 0);
+  expect(game.state.ore - ore).toBe(dug());
+  expect(game.state.income).toEqual({ drills: dug(), kills: 0 });
   expect(game.state.ore).toBeGreaterThan(ore);
   run(game, 600);
-  expect(game.state.xenite).toBeGreaterThan(0);
   expect(deposit.left).toBe(0);
-  expect(game.state.mined).toBe(deposit.total);
+  expect(game.state.mined).toBe(dug());
 });
 
 test("every further drill costs more", () => {

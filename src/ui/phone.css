@@ -22,6 +22,11 @@
   .tools { flex: 1; min-height: 0; padding: 3px; display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 1fr; gap: 2px; }
   .tool { width: auto; min-height: 44px; padding: 0; align-content: center; grid-template-columns: auto auto; align-items: center; justify-content: center; }
   .tool img { width: 44px; height: 44px; margin: -4px; } .tool span { display: none; } .tool b { font-size: 15px; }
+  .tool.drill { grid-column: 1 / -1; margin: 0; } .tool.drill::before { left: 8px; right: 8px; top: -1px; bottom: auto; border: 0; border-top: 1px solid var(--line); }
+  .mark { top: 3px; right: 4px; font-size: 11px; } .tool.drill .mark { position: static; order: 3; font-size: 13px; margin-left: 8px; } .tool.drill { grid-template-columns: auto auto auto; }
+  .learning { margin: 4px 6px 0; } .learns { margin: 6px 0 0; }
+  .guide.news { gap: 2px; padding: 6px 12px; max-width: calc(100vw - 316px - var(--sl) - var(--sr)); } .news h3 { font-size: 14px; } .news p { font-size: 13px; } .side img { width: 30px; height: 30px; } .side b { font-size: 13px; }
+  .card .verdict { padding: 3px 6px; margin-bottom: 3px; line-height: 1.15; font-size: 12px; } .labels span { font-size: 12px; padding: 0 5px; }
   .go { height: 46px; padding: 0 8px; justify-content: center; font-size: 16px; }
   .bottom .go { flex: none; } .bottom .go kbd, .tool kbd { display: none; }
 
@@ -30,7 +35,7 @@
   .card h2 { font-size: 15px; line-height: 1.1; } .card-head { gap: 6px; flex-wrap: wrap; min-height: 44px; position: relative; padding-right: 36px; align-content: center; } .card-head button { position: absolute; right: -8px; top: 0; width: 44px; height: 44px; padding: 0; }
   .pips { gap: 5px; padding-left: 2px; } .pips i { width: 6px; height: 6px; }
   .card p { margin: 0 0 4px; font-size: 12px; line-height: 1.2; }
-  .card ul { flex: 1; min-height: 0; overflow: auto; margin: 0 0 6px; } .card li { grid-template-columns: 1fr auto auto; gap: 6px; padding: 2px 0; font-size: 12px; }
+  .values { flex: 1; min-height: 0; overflow: auto; margin-bottom: 6px; } .card ul { margin: 0; } .card li { grid-template-columns: 1fr auto auto; gap: 6px; padding: 2px 0; font-size: 12px; }
   /* One button that steps through the targets. */
   .seg { grid-template-columns: 1fr; flex: none; margin-bottom: 6px; } .seg button { height: 44px; padding: 0; } .seg button:not(.on) { display: none; } .seg .on::before { content: "Target: "; color: var(--dim); }
   .acts { gap: 6px; flex: none; } .act { padding: 0 4px; min-height: 44px; line-height: 1.15; } .card > .act { margin-bottom: 6px; flex: none; } .acts b { display: block; }
@@ -49,10 +54,9 @@
   .track { font-size: 12px; } .track li { padding-top: 18px; } .track li:not(.here) small, .track .ahead span + small + span { display: none; } .track .here { flex: 2; display: flex; flex-wrap: wrap; justify-content: center; column-gap: 5px; } .track li::after { top: 0; }
   .stops { gap: 10px; flex-direction: row; align-items: stretch; } .stop { padding: 10px 14px; gap: 8px; } .stop h2 { font-size: 19px; } .stop header p { font-size: 13px; margin: 0; } .sketch { width: 100px; }
   .stop-body { gap: 6px; font-size: 13px; } .swarm { gap: 2px; } .swarm span { font-size: 12px; } .stop .go { align-self: stretch; }
-  .pair { grid-template-columns: 1fr 1fr; gap: 10px; width: 100%; } .note { padding: 8px 12px; font-size: 14px; } .screen .ask { margin: 2px 0 -4px; font-size: 15px; }
+  .note { padding: 8px 12px; font-size: 14px; } .page > .note { gap: 6px; } .answer { font-size: 15px; } .adapts .dealt { height: 10px; } .gains { font-size: 15px; gap: 6px; }
+  .steps { position: absolute; right: calc(16px + var(--sr)); top: calc(66px + var(--st)); }
   .choices { grid-template-columns: repeat(3, 1fr); gap: 10px; width: 100%; } .relic { min-height: 64px; padding: 8px 12px; gap: 2px; } .relic b { font-size: 16px; } .relic span { font-size: 13px; }
-  /* What the next act brings comes after the choice, which must stay in sight. */
-  .next-act { order: 1; width: 100%; }
   .camp { grid-template-columns: 170px 1fr; gap: 10px; } .lab { padding: 8px 12px; gap: 6px; font-size: 13px; } .seg3 button { min-height: 44px; padding: 0 12px; }
   .splices { grid-template-columns: repeat(3, 1fr); gap: 8px; } .splice { grid-template-columns: 44px 1fr; padding: 6px 8px; } .splice img { width: 44px; height: 44px; grid-row: 1 / 3; } .splice span { grid-column: 1 / -1; font-size: 12px; } .splice .act { margin-top: 4px; }
   .log th, .log td { padding: 4px 14px; }
@@ -69,7 +73,7 @@
   .strip { flex: none; padding: 6px 6px 6px 14px; font-size: 14px; } .strip button { min-height: 44px; }
   .track li { padding-inline: 1px; } .track li > * { display: none; } .track .here > * { display: block; } .track .here { flex: 2.6; }
   .stop { max-width: none; width: 100%; padding: 14px 16px; gap: 10px; } .stop h2 { font-size: 22px; } .sketch { width: 120px; } .stop .go { align-self: stretch; }
-  .choices, .pair { gap: 10px; } .relic { min-height: 72px; padding: 10px 16px; } .note, .lab { padding: 12px 14px; } .lab header { flex-wrap: wrap; } .seg3 button { min-height: 44px; }
+  .choices { gap: 10px; } .relic { min-height: 72px; padding: 10px 16px; } .note, .lab { padding: 12px 14px; } .lab header { flex-wrap: wrap; } .seg3 button { min-height: 44px; }
   .splice .act, .note .act { min-height: 44px; }
   .log th, .log td { padding: 7px 8px; font-size: 14px; }
 }

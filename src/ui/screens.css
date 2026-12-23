@@ -16,7 +16,7 @@
 .name .go { min-width: 220px; justify-content: center; }
 
 .strip { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; padding: 9px 10px 9px 18px; }
-.strip b { font-size: 18px; margin-left: 4px; font-variant-numeric: tabular-nums; } .strip .core b { color: var(--ion); } .strip .xenite b { color: var(--xenite); }
+.strip b { font-size: 18px; margin-left: 4px; font-variant-numeric: tabular-nums; } .strip .core b { color: var(--ion); }
 .genomes, .hybrids, .relics { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; }
 .genome { color: var(--g); font-weight: 600; white-space: nowrap; }
 .hybrids img { width: 40px; height: 40px; margin: -4px; }
@@ -39,13 +39,16 @@
 .stop-body { display: grid; gap: 14px; flex: 1; width: 100%; align-content: start; }
 .aliens { display: flex; flex-wrap: wrap; gap: 2px 14px; }
 .sketch { flex: none; width: 168px; } .sketch polyline { fill: none; stroke: #a43a86; stroke-width: 0.8; stroke-linejoin: round; stroke-linecap: round; }
-.sketch .ore { fill: var(--ore); } .sketch .xenite { fill: var(--xenite); } .sketch .nest { fill: #ff4fb0; } .sketch .core { fill: var(--ion); } .sketch.ember polyline { stroke: #8f2f33; } .sketch.ember .nest { fill: #ff4a30; }
+.sketch .ore { fill: var(--ore); } .sketch .nest { fill: #ff4fb0; } .sketch .core { fill: var(--ion); } .sketch.ember polyline { stroke: #8f2f33; } .sketch.ember .nest { fill: #ff4a30; }
 .swarm { list-style: none; margin: 0; padding: 0; display: grid; gap: 7px 18px; } .stop .swarm { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); } .swarm li { display: grid; align-content: start; } .swarm b { font-weight: 600; } .swarm span { color: var(--dim); font-size: 14px; }
 .swarm .up b { color: #ff9fd0; } .swarm em { font-style: normal; font-size: 12px; color: var(--warm); margin-left: 4px; }
 
-.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; width: min(900px, 100%); }
 .note { padding: 16px 20px; } .note b { color: #ff9fd0; }
-.screen .ask { margin: 10px 0 -8px; font-size: 18px; color: var(--text); }
+.steps { display: flex; gap: 10px; } .steps i { width: 9px; height: 9px; rotate: 45deg; border: 1px solid var(--dim); } .steps .on { background: var(--warm); border-color: var(--warm); }
+.page > .note { width: min(760px, 100%); display: grid; gap: 12px; }
+.adapts .dealt { height: 16px; } .adapts h3 { margin-bottom: 0; } .legend { display: flex; flex-wrap: wrap; gap: 4px 20px; } .legend span { text-transform: capitalize; } .legend b, .note .legend b { color: var(--text); }
+.answer { font-size: 18px; } .answer .dmg { text-transform: capitalize; }
+.gains { display: grid; gap: 10px; font-size: 18px; } .gains > span { display: grid; } .gains small { font-size: 14px; color: var(--dim); }
 .choices { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; width: min(900px, 100%); }
 .relic { padding: 22px 20px; min-height: 126px; display: grid; gap: 8px; align-content: center; } .relic b { font-size: 20px; } .relic span { color: var(--dim); }
 .relic:hover { border-color: var(--warm); background: rgb(48 30 16 / 0.88); }
@@ -69,5 +72,5 @@
 .next-act { border-color: #ff7a3a; } .next-act b { color: #ffb27a; }
 .strong .relic { border-color: #ffb45a; } .strong .relic b { color: #ffc77a; }
 .log .act-row th { color: var(--warm); padding-top: 10px; }
-@media (max-width: 900px) { .stops { flex-direction: column; align-items: center; } .camp, .splices, .choices, .pair { grid-template-columns: 1fr; } .track { font-size: 12px; } }
+@media (max-width: 900px) { .stops { flex-direction: column; align-items: center; } .camp, .splices, .choices { grid-template-columns: 1fr; } .track { font-size: 12px; } }
 @media (max-height: 800px) { .page { padding: 12px 0; gap: 14px; } .screen { padding-bottom: 14px; } .screen h1 { font-size: 32px; } .lead { margin-top: -8px; } .screen.title h1 { font-size: clamp(90px, 15vw, 150px); } .lab { padding: 12px 18px; gap: 9px; } .splice { grid-template-columns: 64px 1fr; padding: 8px 12px; } .splice img { width: 64px; height: 64px; } }

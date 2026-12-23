@@ -10,7 +10,7 @@ export function onPaper(run: Run, until: (r: Run) => boolean): Run {
     if (run.phase === "map") run = choose(run, 0);
     else if (run.phase === "mission") {
       const dealt = { kinetic: 0, thermal: 0, shock: 0, acid: 0, [types[run.log.length % 4]]: 1 };
-      run = finishMission(run, { status: "won", core: Math.max(1, run.core - 3), xenite: run.xenite + 8, kills: 160, mined: 700, dealt });
+      run = finishMission(run, { status: "won", core: Math.max(1, run.core - 3), kills: 160, mined: 700, dealt });
     } else if (run.phase === "camp") {
       for (const t of TOWER_KINDS) for (const g of GENOME_KINDS) if (!run.hybrids[t] && canSplice(run, t, g)) run = splice(run, t, g);
       run = leaveCamp(repair(run));

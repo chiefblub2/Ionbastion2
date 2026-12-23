@@ -1,6 +1,8 @@
 import { expect, test } from "vitest";
 import { pathDistance } from "../sim/path";
-import { LANDFALL, parseMap } from "./maps";
+import { depositSize } from "./economy";
+import { parseMap } from "./maps";
+import { ACTS } from "./missions";
 
 test("reads the path from nest to core", () => {
   const map = parseMap("t", "T", "N=.\n.=C");
@@ -17,8 +19,6 @@ test.each([
   expect(() => parseMap("t", "T", sketch)).toThrow(message);
 });
 
-test("Landfall's Xenite lies beside the path", () => {
-  const xenite = LANDFALL.deposits.filter((d) => d.kind === "xenite");
-  expect(xenite.length).toBeGreaterThan(0);
-  for (const d of xenite) expect(pathDistance(LANDFALL, d)).toBeLessThanOrEqual(2);
+test("every map has deposits of different worth", () => {
+  for (const { missions } of ACTS) for (const { map } of missions) expect(new Set(map.deposits.map((d) => depositSize(pathDistance(map, d)))).size, map.name).toBeGreaterThan(1);
 });
