@@ -4,6 +4,14 @@ A single-player roguelite tower defense in 3D, in the browser. The aliens become
 
 **[Play it](https://chiefblub2.github.io/Ionbastion2/)** on a computer or phone. It needs WebGL 2, saves on your device and also starts offline after the first visit.
 
+![A battle in the first act: towers and drills beside the path, aliens on their way to the core](docs/images/battle.webp)
+
+| Act II boss: Pyre Tyrant | Act III boss: Hive Mind |
+| --- | --- |
+| ![The Pyre Tyrant between lava and heat vents](docs/images/pyre-tyrant.webp) | ![The Hive Mind among mutated towers](docs/images/hive-mind.webp) |
+| **Choose your next mission** | **Mutate towers in a camp** |
+| ![The act map with two missions to choose from](docs/images/act-map.webp) | ![The Tower Lab in a camp](docs/images/tower-lab.webp) |
+
 ## How to play
 
 - **Defend the Ion Core** through three acts of four missions each. Core damage stays for the whole run.
