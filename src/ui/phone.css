@@ -55,6 +55,8 @@
   .stops { gap: 10px; flex-direction: row; align-items: stretch; } .stop { padding: 10px 14px; gap: 8px; } .stop h2 { font-size: 19px; } .stop header p { font-size: 13px; margin: 0; } .sketch { width: 100px; }
   .stop-body { gap: 6px; font-size: 13px; } .swarm { gap: 2px; } .swarm span { font-size: 12px; } .stop .go { align-self: stretch; }
   .note { padding: 8px 12px; font-size: 14px; } .page > .note { gap: 6px; } .answer { font-size: 15px; } .adapts .dealt { height: 10px; } .gains { font-size: 15px; gap: 6px; }
+  /* All of the adaptation fits above the button. */
+  .lead:has(+ .adapts), .adapts h3:last-of-type { display: none; }
   .steps { position: absolute; right: calc(16px + var(--sr)); top: calc(66px + var(--st)); }
   .choices { grid-template-columns: repeat(3, 1fr); gap: 10px; width: 100%; } .relic { min-height: 64px; padding: 8px 12px; gap: 2px; } .relic b { font-size: 16px; } .relic span { font-size: 13px; }
   .camp { grid-template-columns: 170px 1fr; gap: 10px; } .lab { padding: 8px 12px; gap: 6px; font-size: 13px; } .seg3 button { min-height: 44px; padding: 0 12px; }

@@ -52,6 +52,8 @@ await Promise.all(
     await page.waitForTimeout(2500);
     const wide = await page.evaluate(() => [...document.querySelectorAll(".screen *, .hud *")].filter((e) => e.getClientRects().length && e.getBoundingClientRect().right > innerWidth + 1).length);
     if (wide) console.log(`OVERFLOW ${name}: ${wide} elements`);
+    const hidden = await page.evaluate(() => [...document.querySelectorAll(".screen .go")].filter((b) => b.getBoundingClientRect().bottom > innerHeight).length);
+    if (hidden) console.log(`OUT OF SIGHT ${name}: the way on`);
     // Rewards come in steps.
     for (let step = 0, more = true; more; step++) {
       const path = `shots/screen-${name}${step || ""}.png`;

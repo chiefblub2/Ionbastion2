@@ -224,6 +224,11 @@ async function menus(width: number, height: number, notch: number) {
       const relics = (await page.locator(".relic").count()) > 0;
       const box = (await page.locator(relics ? ".relic" : ".screen .go").first().boundingBox())!;
       assert.ok(box.y >= 0 && box.y + (relics ? 40 : box.height) <= height, `${size} ${name} ${step}: the way on is out of sight at ${Math.round(box.y)}`);
+      const adapts = page.locator(".adapts");
+      if (await adapts.isVisible()) {
+        const { y, height: h } = (await adapts.boundingBox())!;
+        assert.ok(y + h <= box.y + 1, `${size} ${name}: the button covers ${Math.round(y + h - box.y)} px of the adaptation`);
+      }
       more = await page.locator('[data-a="step"]').isVisible();
       if (more) await page.tap('[data-a="step"]');
     }
