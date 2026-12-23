@@ -9,10 +9,14 @@ import { type Plan, play } from "./bot";
 const seeds = Number(process.argv.slice(2).find((a) => /^\d+$/.test(a)) ?? 30);
 const filter = process.argv.slice(2).find((a) => /^[a-z ]+$/.test(a)) ?? "";
 const MINE = [1, 2, 2, 3];
+/** Drill levels wave by wave. */
+const RIGS = [1, 1, 2, 2, 3];
 /** `-- act2`: every run starts on paper at the way into the second act, so plans that never get there can be judged too. */
 const late = process.argv.includes("act2");
 const PLANS: Record<string, Plan & { lab?: boolean }> = {
   smart: { drills: MINE, towers: "smart" },
+  "smart rigs": { drills: MINE, rigs: RIGS, towers: "smart" },
+  "smart rigs early": { drills: MINE, rigs: [1, 2, 3, 3, 4], towers: "smart" },
   "smart no lab": { drills: MINE, towers: "smart", lab: false },
   "smart no drills": { drills: [0], towers: "smart" },
   "smart drills first": { drills: [2, 4], towers: "smart" },

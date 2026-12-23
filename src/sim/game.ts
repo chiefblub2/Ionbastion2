@@ -1,11 +1,10 @@
-import { DRILL, LEVELS, WAVE_BONUS, depositSize } from "../content/economy";
+import { DRILL, LEVELS, WAVE_BONUS } from "../content/economy";
 import { BASE_MODS } from "../content/relics";
 import { moveAliens, spawn } from "./aliens";
 import { attack, moveShells, tickAcid, towerStats } from "./combat";
 import { fnv, stable } from "./hash";
 import { waveOf } from "./mutation";
-import { depositAt, drillMaxHp, drillPrice, mine, repairPrice } from "./mining";
-import { pathDistance } from "./path";
+import { deepen, depositAt, depositHolds, drillMaxHp, drillPrice, mine, repairPrice } from "./mining";
 import type { Command, GameEvent, Mission, Refusal, Result, SpawnGroup, State } from "./types";
 
 export const STEP = 1 / 30;
@@ -31,7 +30,7 @@ export function initialState(mission: Mission): State {
     towers: [],
     drills: [],
     deposits: mission.map.deposits.map((d) => {
-      const total = depositSize(d.kind, pathDistance(mission.map, d));
+      const total = depositHolds(mission, d, 1);
       return { ...d, left: total, total };
     }),
     aliens: [],
@@ -137,6 +136,7 @@ export class Game {
         if (!this.pay(cost)) return no("no-ore");
         if (drill) drill.hp += drillMaxHp(this.mission, { ...drill, level: drill.level + 1 }) - drillMaxHp(this.mission, drill);
         unit.level++;
+        if (drill) deepen(this.mission, depositAt(s, drill.x, drill.y)!, drill.level);
         unit.spent += cost;
         this.emit({ type: "upgrade", at: { x: unit.x, y: unit.y } });
         return { ok: true };

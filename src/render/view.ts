@@ -371,6 +371,7 @@ export class BoardView {
   /** `alpha`: how far the clock is between two ticks; `dt`: game seconds since the last frame (0 while paused). */
   render(alpha: number, dt: number, real: number) {
     const s = this.game.state;
+    const after = dt || (s.status === "wave" ? 0 : real);
     this.time += dt;
     this.wall += real;
     TIME.value = this.wall;
@@ -396,8 +397,9 @@ export class BoardView {
     }
     for (const id of this.flashes.keys()) if (!this.poses.has(id)) this.flashes.delete(id);
     for (const id of this.bites.keys()) if (!this.poses.has(id)) this.bites.delete(id);
+    // The last death ends the wave and stops its clock, so bodies go on in real time then, like the effects.
     this.dying = this.dying.filter((d) => {
-      d.age += dt;
+      d.age += after;
       const death = d.age / DEATH_TIME;
       if (death >= 1) return false;
       this.swarm.put(d.kind, { ...d.pose, death, strength: 1 - death, flash: Math.max(0, 0.5 - d.age * 4) });
@@ -471,7 +473,7 @@ export class BoardView {
     }
     this.nest.update(this.wall);
     this.core.update(this.wall, real);
-    this.fx.update(dt || (s.status === "wave" ? 0 : real));
+    this.fx.update(after);
     this.camera.update(real, this.wall);
     this.stage.render(real);
   }

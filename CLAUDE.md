@@ -34,6 +34,7 @@ Run `npm test` and `npm run build` before every push. Every push to `main` deplo
 - Randomness comes from `streamOf(seed, purpose, …)`, one stream per purpose.
 - Content is data in `src/content/`; tuning numbers live there, not in the systems.
 - `damage` in `sim/combat.ts` is the only way to hurt an alien. A new attack is a member of `Attack`, an entry in `FIRE` and its rows in `ui/facts.ts`; texts about values are always derived from the data.
+- `deepen` in `sim/mining.ts` opens more of a deposit per drill level (`DRILL[].depth`, `Deposit.depth`); whatever makes drills faster must open as much, or it only empties deposits sooner.
 - What can be hit goes through `canHit` (layer, underground); armor through `armorOf`.
 - Everything is English: code, comments, docs and player-facing text.
 - Tests assert rules and relations, not tuning numbers.
@@ -61,7 +62,7 @@ Run `npm test` and `npm run build` before every push. Every push to `main` deplo
 - `render/terrain.ts` paints the ground in a shader from a board texture (distance to the path, along the path, cell kinds) and tiling noise.
 - `render/view.ts` maps state and events to all of it. Interpolation steps back from the current tick by `speed * pace`, so no snapshots are kept.
 - `render/pace.ts` limits the frame rate: 60 while playing, 30 at rest (`resting` in `main.ts`). The frame meter therefore never shows more than 60.
-- Effects (`render/fx.ts`) run on a clock that stops with the pause; particles move in the vertex shader.
+- Effects (`render/fx.ts`) and dissolving bodies run on a clock that stops with the pause but not with the end of a wave (`after` in `view.ts`); the result waits for them (`END_DELAY` in `hud.ts`); particles move in the vertex shader.
 
 ## Phones
 

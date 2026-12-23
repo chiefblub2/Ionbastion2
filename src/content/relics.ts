@@ -29,7 +29,7 @@ export const RELICS: Record<RelicKind, RelicDef> = {
   catalyst: { name: "Caustic Catalyst", text: "Acid damage +25%", mods: (m) => (m.damage.acid *= 1.25) },
   optics: { name: "Survey Optics", text: "All towers reach 0.3 cells further", mods: (m) => (m.range += 0.3) },
   prefab: { name: "Prefab Parts", text: "Towers and upgrades cost 10% less", mods: (m) => (m.price *= 0.9) },
-  bits: { name: "Diamond Bits", text: "Drills dig 35% faster", mods: (m) => (m.drillRate *= 1.35) },
+  bits: { name: "Diamond Bits", text: "Drills dig 35% faster and deposits hold 35% more", mods: (m) => (m.drillRate *= 1.35) },
   hull: { name: "Drill Armor", text: "Drills have twice the hull", mods: (m) => (m.drillHp *= 2) },
   supply: { name: "Supply Beacon", text: "15 more ore for every cleared wave", mods: (m) => (m.waveBonus += 15) },
   stockpile: { name: "Stockpile", text: "Missions start with 100 more ore", mods: (m) => (m.ore += 100) },

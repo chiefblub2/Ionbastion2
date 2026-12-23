@@ -7,7 +7,7 @@ import { phaseOf } from "../sim/aliens";
 import { towerStats } from "../sim/combat";
 import { type Game, sellValue, topLevel } from "../sim/game";
 import { waveOf } from "../sim/mutation";
-import { depositAt, drillMaxHp, drillPrice, drillRate, repairPrice } from "../sim/mining";
+import { depositAt, drillMaxHp, drillPrice, drillRate, repairPrice, opens } from "../sim/mining";
 import type { AlienKind, Command, Drill, Point, Priority, Refusal, Tower, TowerKind } from "../sim/types";
 import { alienTraits, graftText, mutationText, roman, targetText, towerRows } from "./facts";
 import { COMPACT, touching } from "./device";
@@ -64,6 +64,8 @@ export interface HudState {
 const el = <T extends HTMLElement>(root: ParentNode, q: string) => root.querySelector<T>(q)!;
 
 /** The interface over the board. Written once, then updated only where a text changes. */
+const END_DELAY = 1100;
+
 export class Hud {
   private root: HTMLElement;
   private cache = new Map<string, string>();
@@ -137,6 +139,8 @@ export class Hud {
 
   private tool: Tool | undefined;
   private seen = { selected: false };
+  /** When the result appears: the last death may be watched first. A mission loaded after its end shows it at once. */
+  private endAt?: number;
 
   private text(key: string, value: string) {
     if (this.cache.get(key) === value) return;
@@ -229,7 +233,10 @@ export class Hud {
       // Above the finger, or below it at the upper edge.
       ok.style.top = `${v.spot.y > 90 ? v.spot.y - 62 : v.spot.y + 62}px`;
     }
-    const over = s.status === "won" || s.status === "lost";
+    const ended = s.status === "won" || s.status === "lost";
+    if (!ended) this.endAt = Infinity;
+    else if (this.endAt === Infinity) this.endAt = performance.now() + END_DELAY;
+    const over = ended && performance.now() >= (this.endAt ?? 0);
     el(this.root, ".end").hidden = !over;
     if (over) {
       this.text("end-title", s.status === "won" ? `${this.game.mission.name} holds` : "Core lost");
@@ -271,9 +278,11 @@ export class Hud {
       const deposit = depositAt(state, unit.x, unit.y)!;
       const up = unit.level < top ? DRILL[unit.level] : undefined;
       title = "Drill";
-      sub = `<span class="type ${deposit.kind}">${deposit.kind}</span> ${deposit.left} of ${deposit.total} left`;
+      const more = up ? opens(mission, deposit, unit.level + 1) : 0;
+      const share = `${deposit.left} of ${deposit.total} left`;
+      sub = `<span class="type ${deposit.kind}">${deposit.kind}</span> ${deposit.left ? share : more ? "Empty: upgrade to dig deeper" : "Empty"}`;
       cost = up?.cost;
-      rows = row("Hull", `${Math.max(0, unit.hp)}/${drillMaxHp(mission, unit)}`, up && String(drillMaxHp(mission, { ...unit, level: unit.level + 1 }))) + row("Speed", `${Math.round(drillRate(mission, unit.level) * 100)}%`, up && `${Math.round(drillRate(mission, unit.level + 1) * 100)}%`);
+      rows = row("Hull", `${Math.max(0, unit.hp)}/${drillMaxHp(mission, unit)}`, up && String(drillMaxHp(mission, { ...unit, level: unit.level + 1 }))) + row("Speed", `${Math.round(drillRate(mission, unit.level) * 100)}%`, up && `${Math.round(drillRate(mission, unit.level + 1) * 100)}%`) + (more ? row("Deposit", String(deposit.total), `+${more} ${deposit.kind === "ore" ? "ore" : "Xenite"}`) : "");
       if (unit.hp < drillMaxHp(mission, unit)) extra = `<button class="act" data-a="repair" data-id="${unit.id}">Repair <b>${repairPrice(mission, unit)}</b></button>`;
     }
     this.html(

@@ -3,13 +3,15 @@ import { TOWERS, TOWER_KINDS } from "../src/content/towers";
 import { RAISED_RANGE } from "../src/content/economy";
 import { Game, topLevel } from "../src/sim/game";
 import { damageFactor } from "../src/sim/mutation";
-import { drillPrice } from "../src/sim/mining";
+import { depositAt, drillPrice } from "../src/sim/mining";
 import { coverage, pathDistance } from "../src/sim/path";
 import type { Mission, Status, TowerKind } from "../src/sim/types";
 
 export interface Plan {
   /** Drills wanted before the given wave (index 0: before the first). */
   drills: number[];
+  /** Level wanted for ore drills before the given wave; no upgrades when absent. The last waves would not pay them back. */
+  rigs?: number[];
   /** Towers built in rotation, or `"smart"`: whatever the next two waves call for. */
   towers: TowerKind[] | "smart";
 }
@@ -64,6 +66,10 @@ export function play(mission: Mission, plan: Plan) {
     for (const c of spots) {
       if (s.drills.length >= wanted || s.ore < drillPrice(s)) break;
       game.command({ type: "drill", x: c.x, y: c.y });
+    }
+    const level = plan.rigs?.[Math.min(s.wave, plan.rigs.length - 1)] ?? 1;
+    if (s.wave < mission.waves.length - 2) {
+      for (const d of s.drills) while (d.level < Math.min(level, topLevel(mission)) && depositAt(s, d.x, d.y)!.kind === "ore" && game.command({ type: "upgrade", id: d.id }).ok);
     }
     for (let done = false; !done; ) {
       done = true;

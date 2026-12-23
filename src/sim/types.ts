@@ -225,6 +225,8 @@ export interface Deposit {
   kind: OreKind;
   left: number;
   total: number;
+  /** Deepest drill level that worked here; absent at the first. */
+  depth?: number;
 }
 
 export interface Alien {

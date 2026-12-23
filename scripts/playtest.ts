@@ -91,6 +91,34 @@ await page.waitForTimeout(150);
 assert.equal((await state()).towers.length, 0);
 step("sell");
 
+// Bodies dissolve on the clock of the wave, and in real time once the last death has ended it.
+const dying = () => page.evaluate(() => (window as never as { __xeno: { view: { dying: unknown[] } } }).__xeno.view.dying.length);
+/** Leaves `left` aliens beside one that acid is about to kill. */
+const kill = (left: number) =>
+  page.evaluate((left) => {
+    const s = (window as never as Hook).__xeno.game.state;
+    s.spawns = [];
+    const [first] = s.aliens;
+    s.aliens = [first, ...Array.from({ length: left }, () => ({ ...first, id: s.nextId++, hp: 1e6, maxHp: 1e6 }))];
+    first.acid = { dps: 1e6, left: 9, source: 0 };
+  }, left);
+const aliens = (n: number) => page.waitForFunction((n) => (window as never as Hook).__xeno.game.state.aliens.length === n, n);
+await kill(1);
+await aliens(1);
+await page.keyboard.press("Space");
+await page.waitForTimeout(300);
+const paused = await dying();
+await page.waitForTimeout(1200);
+assert.equal(await dying(), paused, "a body dissolves during the pause");
+await page.keyboard.press("Space");
+await kill(0);
+await page.waitForFunction(() => (window as never as Hook).__xeno.game.state.status === "ready");
+await page.waitForTimeout(1500);
+assert.equal(await dying(), 0, "a body stays after the wave");
+// That acid was not the player's.
+await page.evaluate(() => void ((window as never as Hook).__xeno.game.state.dealt.acid = 0));
+step("the last alien of a wave dissolves, a pause keeps it");
+
 const end = async (status: "won" | "lost") => {
   await page.evaluate((status) => {
     const s = (window as never as Hook).__xeno.game.state;
@@ -139,7 +167,10 @@ await page.keyboard.press("1");
 const second = await find("free");
 await click(second);
 await click(second);
-while (await visible('[data-a="upgrade"]')) await page.click('[data-a="upgrade"]');
+for (let i = 0; i < 3; i++) {
+  await page.click('[data-a="upgrade"]');
+  await page.waitForTimeout(150);
+}
 assert.equal((await state()).towers[0].level, 4);
 assert.equal(await page.locator(".pips .on").count(), 4);
 await page.keyboard.press("Escape");

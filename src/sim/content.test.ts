@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import { ALIENS } from "../content/aliens";
 import { parseMap } from "../content/maps";
+import { DRILL } from "../content/economy";
 import { ACTS } from "../content/missions";
 import { modsOf } from "../content/relics";
 import { TOWERS, TOWER_KINDS } from "../content/towers";
@@ -280,4 +281,32 @@ test("Last Light saves the core once, but not from a boss", () => {
   const boss = rules({ core: 5, ...relic("light") }, undefined, ["matriarch", 13.95]);
   run(boss.game, 1);
   expect(boss.game.state.status).toBe("lost");
+});
+
+test("every drill level opens more of its deposit, also an empty one, and only once", () => {
+  const ore = parseMap("o", "O", "....o.x..\nN=======C\n.........");
+  for (const x of [4, 6]) {
+    const { game } = rules({ map: ore, maxLevel: 4 }, undefined);
+    const { id } = game.command({ type: "drill", x, y: 0 }) as { id: number };
+    const deposit = game.state.deposits.find((d) => d.x === x)!;
+    const first = deposit.total;
+    deposit.left = 0;
+    let total = first;
+    while (game.command({ type: "upgrade", id }).ok) {
+      expect(deposit.total).toBeGreaterThan(total);
+      expect(deposit.left).toBe(deposit.total - first);
+      total = deposit.total;
+    }
+    // Selling and starting over opens nothing twice.
+    game.command({ type: "sell", id });
+    const again = game.command({ type: "drill", x, y: 0 }) as { id: number };
+    while (game.command({ type: "upgrade", id: again.id }).ok);
+    expect(deposit.total).toBe(total);
+  }
+});
+
+test("a better drill never empties its deposit sooner than a new one, and Diamond Bits bring more ore", () => {
+  for (let i = 1; i < DRILL.length; i++) expect(DRILL[i].depth / DRILL[i].rate).toBeGreaterThan(0.9);
+  const ore = parseMap("o", "O", "....o....\nN=======C\n.........");
+  expect(rules({ map: ore, ...relic("bits") }, undefined).game.state.deposits[0].total).toBeGreaterThan(rules({ map: ore }, undefined).game.state.deposits[0].total);
 });

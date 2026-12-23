@@ -17,13 +17,15 @@ export interface DrillLevel {
   hp: number;
   /** Ore per second during a wave. */
   rate: number;
+  /** What a deposit holds for this level, as a factor on its size. */
+  depth: number;
 }
 
 export const DRILL: DrillLevel[] = [
-  { cost: 50, hp: 60, rate: 1 },
-  { cost: 55, hp: 100, rate: 1.7 },
-  { cost: 90, hp: 160, rate: 2.6 },
-  { cost: 160, hp: 260, rate: 3.9 },
+  { cost: 50, hp: 60, rate: 1, depth: 1 },
+  { cost: 40, hp: 100, rate: 1.7, depth: 1.7 },
+  { cost: 65, hp: 160, rate: 2.6, depth: 2.5 },
+  { cost: 120, hp: 260, rate: 3.9, depth: 3.6 },
 ];
 /** Each drill standing makes the next one this much dearer. */
 export const DRILL_SURCHARGE = 0.3;
@@ -37,5 +39,5 @@ export const REPAIR_COST = 0.3;
 /** Deposit size by the distance of its cell to the path: the closer, the richer. */
 export const depositSize = (kind: OreKind, distance: number) => {
   if (kind === "xenite") return 14;
-  return distance < 1.5 ? 260 : distance < 2.5 ? 180 : 110;
+  return distance < 1.5 ? 290 : distance < 2.5 ? 205 : 130;
 };

@@ -82,15 +82,15 @@ export const MISSIONS: Mission[] = [
 ];
 
 /** The second act, in the Ember Rifts: tougher aliens against towers of level four. */
-const rift = { core: 20, hpGrowth: 0.16, maxLevel: 4 };
+const rift = { core: 20, hpGrowth: 0.17, maxLevel: 4 };
 export const RIFT_MISSIONS: Mission[] = [
   {
     ...rift,
     id: "cinder-gate",
     name: "Cinder Gate",
     map: GATE,
-    ore: 560,
-    toughness: 1.9,
+    ore: 520,
+    toughness: 2,
     waves: [
       [g("cinderling", 14, 0.8)],
       [g("skitter", 26, 0.45), g("cinderling", 8, 1, 4)],
@@ -107,8 +107,8 @@ export const RIFT_MISSIONS: Mission[] = [
     id: "slag-works",
     name: "Slag Works",
     map: SLAG,
-    ore: 620,
-    toughness: 2.2,
+    ore: 570,
+    toughness: 2.35,
     waves: [
       [g("cinderling", 18, 0.65)],
       [g("emberwing", 10, 1)],
@@ -126,8 +126,8 @@ export const RIFT_MISSIONS: Mission[] = [
     id: "ashfall-span",
     name: "Ashfall Span",
     map: SPAN,
-    ore: 680,
-    toughness: 2.9,
+    ore: 620,
+    toughness: 3.1,
     waves: [
       [g("skitter", 34, 0.35)],
       [g("ashweaver", 2, 5, 1), g("cinderling", 18, 0.6)],
@@ -145,8 +145,8 @@ export const RIFT_MISSIONS: Mission[] = [
     id: "crucible",
     name: "The Crucible",
     map: CRUCIBLE,
-    ore: 760,
-    toughness: 2.82,
+    ore: 690,
+    toughness: 3.1,
     waves: [
       [g("cinderling", 28, 0.4)],
       [g("slagback", 8, 1.8), g("ashweaver", 2, 5, 3)],
