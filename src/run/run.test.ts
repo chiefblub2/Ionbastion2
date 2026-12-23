@@ -176,6 +176,22 @@ test("varied maps keep path, amounts and distances", () => {
   expect(actOf(77, 2)).toEqual(actOf(77, 2));
 });
 
+test("a mission saved while two waves overlap goes on in the same state", () => {
+  const mission = missionOf(choose(newRun(12), 0));
+  const game = new Game(mission);
+  const journal = newJournal(mission);
+  for (let wave = 0; wave < 2; wave++) {
+    const { tick } = game.state;
+    expect(game.command({ type: "wave" }).ok).toBe(true);
+    journal.entries.push([tick, { type: "wave" }]);
+    while (game.state.spawns.length) game.tick();
+  }
+  expect(game.state.status).toBe("wave");
+  expect(game.state.wave).toBe(2);
+  Object.assign(journal, { tick: game.state.tick, hash: game.hash() });
+  expect(replay(mission, JSON.parse(JSON.stringify(journal)))?.hash()).toBe(game.hash());
+});
+
 test("a journal rebuilds a mission exactly, and a foreign one is refused", () => {
   const mission = missionOf(choose(newRun(12), 0));
   const game = new Game(mission);

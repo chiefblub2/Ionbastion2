@@ -36,6 +36,7 @@ Run `npm test` and `npm run build` before every push. Every push to `main` deplo
 - `damage` in `sim/combat.ts` is the only way to hurt an alien. A new attack is a member of `Attack`, an entry in `FIRE` and its rows in `ui/facts.ts`; texts about values are always derived from the data.
 - `deepen` in `sim/mining.ts` opens more of a deposit per drill level (`DRILL[].depth`, `Deposit.depth`); whatever makes drills faster must open as much, or it only empties deposits sooner.
 - What the swarm makes of a damage type is `damageFactor` / `towerFactor` in `sim/mutation.ts`. The interface shows it only through `ui/swarm.ts` (`verdictOf`, `towersHtml`, `damageBar`), so no place can say something else.
+- `wave` may come early (`canCallEarly`): it settles the bonus of the wave under way and lets both walk at once. `State.wave` is always the last one started. Auto-start (`main.ts`) sends the same command, so journals know nothing about it.
 - What can be hit goes through `canHit` (layer, underground); armor through `armorOf`.
 - Everything is English: code, comments, docs and player-facing text.
 - Tests assert rules and relations, not tuning numbers.
@@ -74,6 +75,8 @@ Run `npm test` and `npm run build` before every push. Every push to `main` deplo
 - `render/bake.ts` paints tiling surfaces (`SKINS`: concrete, soil, flesh, metal …) on the graphics card once per session; `Finish.skin` picks one, `Parts` lays it on and finds the worn edges. They belong to the one renderer, so icons are drawn by it too.
 - `render/ground.ts` paints the whole ground of a mission once (colour, slopes, own light) and gathers its light into a small picture that every material reads (`WORLD.uGlow`, `atmosphere` in `surface.ts`, which also adds mist). `render/terrain.ts` holds the heights and shows the pictures.
 - The nest is a wound in the ground: `nestOf` in `terrain.ts` says where, the terrain digs its throat, `ground.ts` spreads its flesh and `createNest` builds the maw.
+- Shadows are not redrawn in every picture: `Stage.render` asks for them in every second one while something moves, in every tenth otherwise.
+- What stands far outside the board gets a simple model (`far` in `scenery.ts`), and the ground mesh is fine only on and around the board (`lines` in `terrain.ts`).
 - There are no point lights. `render/fx.ts` paints every short light (shots, blasts, deaths) and the lamps of towers, nest and core into a small picture seen from above (`Glare`, `WORLD.uFlash`), and every material reads it. A new light is `flash` or `lamp`.
 - Effects are pools of instances, one draw call each: `light` (sparks, streaks, fire), `smoke` (also splinters), stains, shock rings, beams. Blood, haze and the glow in which bodies dissolve come from `ichor` in `biome.ts`.
 - Alien legs go through `jointed` (hip, knee, foot) in `aliens.ts`. The view rolls heavy kinds from foot to foot and calls `fx.step` for every footfall. Glowing skin of aliens is an organ: the shader gives it veins, depth and a slow beat.
@@ -88,6 +91,10 @@ Run `npm test` and `npm run build` before every push. Every push to `main` deplo
 - `touching()` follows the last pointer used, independent of the layout. Texts say "tap" then, keys are hidden, and anything with a `title` explains itself on tap.
 - `touch.ts` is the pure part (taps, moves, zooms, snapping to a cell), `input.ts` binds mouse and fingers to the board. Fingers build in two steps: the first tap shows the tower, the second or the check mark builds. A gesture never builds.
 - Buttons are at least 44 pixels in compact and upright layouts; distances to the screen edge include `--sl`, `--sr`, `--st`, `--sb` (notch and home bar). After interface changes run `phone.ts`.
+
+## Offline
+
+`public/sw.js` keeps what the built game loaded. The page comes from the network whenever there is one, files with a hash in their name from the store; a changed page empties the store. Development has no worker.
 
 ## Sound
 

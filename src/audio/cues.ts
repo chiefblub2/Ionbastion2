@@ -60,6 +60,8 @@ const CUES: { [T in GameEvent["type"]]: (e: Of<T>, game: Game) => Cue[] } = {
   end: (e) => [{ id: e.won ? "won" : "lost" }],
   // Would only cover the shots that cause them.
   hit: () => [],
+  // The horn of the next wave sounds at the same moment.
+  early: () => [],
   heal: () => [],
 };
 

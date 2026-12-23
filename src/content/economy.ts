@@ -6,6 +6,8 @@ export const RAISED_RANGE = 0.6;
 export const VENT_PACE = 0.8;
 /** Ore for every cleared wave: base plus this much per wave number. */
 export const WAVE_BONUS = { base: 14, perWave: 3 };
+/** Extra ore for calling the next wave while the last one is still on its way. It makes up for the time the drills lose. */
+export const EARLY_BONUS = { base: 6, perWave: 2 };
 
 /** Levels open without further ado; the fourth comes with the second act. */
 export const LEVELS = 3;

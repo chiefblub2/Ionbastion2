@@ -12,21 +12,28 @@ import { TOWER_KINDS } from "./content/towers";
 import { modelIcons } from "./render/icons";
 import { IDLE_RATE, PLAY_RATE, Pace } from "./render/pace";
 import { QUALITY, type QualityLevel, loadQuality, saveQuality } from "./render/quality";
+import { device } from "./render/stage";
 import { BoardView } from "./render/view";
 import { drillPrice, drillRate } from "./sim/mining";
-import { incomeText } from "./ui/facts";
+import { earlyText, incomeText } from "./ui/facts";
 import { type Journal, newJournal, replay } from "./run/journal";
 import { type Run, actOf, choose, finishMission, leaveCamp, missionOf, newRun, newsOf, repair, splice, stopOf, takeRelic } from "./run/run";
-import { loadJournal, loadRun, saveJournal, saveRun } from "./run/storage";
+import { loadJournal, loadRun, readFlag, saveJournal, saveRun, writeFlag } from "./run/storage";
 import { Game, STEP } from "./sim/game";
 import { towerFactor } from "./sim/mutation";
 import type { Command, Drill, Point, Tower } from "./sim/types";
-import { UPRIGHT, explainOnTap, touching } from "./ui/device";
+import { CALM, UPRIGHT, explainOnTap, touching } from "./ui/device";
 import { secondAct } from "./run/sample";
 import { Hud, TOOLS, type Tool } from "./ui/hud";
 import { Screens } from "./ui/screens";
 
 const app = document.querySelector<HTMLElement>("#app")!;
+try {
+  device();
+} catch (error) {
+  app.innerHTML = '<main class="screen title"><div class="name"><p>Ion Bastion 2</p><h1>Xeno</h1><p class="pitch">The game can\'t start because 3D graphics (WebGL) are not available. Turn on hardware acceleration in your browser settings, update your browser, or try another one.</p></div></main>';
+  throw error;
+}
 const board = document.createElement("div");
 board.className = "board";
 app.append(board);
@@ -47,6 +54,10 @@ let hover: Point | undefined;
 let paused = false;
 let speed = 1;
 let debt = 0;
+/** Waves that start by themselves: whether the player wants it, and how long this pause has lasted. */
+let auto = readFlag("auto") === "on";
+let waited = 0;
+const AUTO_DELAY = 5;
 
 const screens = new Screens(app, {
   start: () => {
@@ -149,6 +160,9 @@ function command(c: Command) {
   return result;
 }
 
+/** Hints lead through the first mission. */
+const guided = () => !!journal && !!run && run.act === 1 && run.column === 0;
+
 /** Gives the board the room the interface leaves. */
 const fit = () => view.resize(hud.insets());
 
@@ -168,13 +182,14 @@ function show() {
     whole: () => view.camera.reset(),
     menu: title,
     sound: () => sound.toggle(),
+    auto: toggleAuto,
     quality: () => {
       level = level === "high" ? "low" : level === "low" ? "medium" : "high";
       saveQuality(level);
       show();
     },
   }, (t) => modelIcons(TOOLS.map((k) => [k, k === "drill" ? undefined : game.mission.hybrids?.[k]]))(t, t === "drill" ? undefined : game.mission.hybrids?.[t]), journal && run ? {
-    guide: run.act === 1 && run.column === 0,
+    guide: guided(),
     learns: run.act < ACTS.length || run.column < actOf(run.seed, run.act).length - 1,
     news: newsOf(run, stopOf(run)),
     relics: run.relics,
@@ -183,6 +198,14 @@ function show() {
   fit();
   Object.assign(window, { __xeno: { game, view, command, pick, enter, load, go } });
 }
+
+function toggleAuto() {
+  auto = !auto;
+  writeFlag("auto", auto ? "on" : "off");
+}
+
+/** The first wave of a mission waits for the player, and so does the first mission of all. */
+const starting = () => auto && !guided() && !paused && !screens.open && !document.hidden && !UPRIGHT.matches && game.state.status === "ready" && game.state.wave > 0;
 
 function load(next: Game) {
   game = next;
@@ -251,6 +274,7 @@ addEventListener("keydown", (e) => {
   } else if (e.key === "i") hud.modifiers();
   else if (e.key === "n") command({ type: "wave" });
   else if (e.key === "x") speed = speed === 3 ? 1 : speed + 1;
+  else if (e.key === "t" && !guided()) toggleAuto();
   else if (e.key === "u" && selected) command({ type: "upgrade", id: selected });
   else if (e.key === "r") view.camera.reset();
   else if (e.key === "f") meter.hidden = !meter.hidden;
@@ -291,9 +315,11 @@ function frame(now: number) {
     }
   }
   last = now;
-  if (screens.open) view.camera.turn(real * 0.03);
+  if (screens.open) view.camera.turn(CALM.matches ? 0 : real * 0.03);
   else steer(real);
   const waits = paused || (UPRIGHT.matches && !hud.hidden);
+  waited = starting() ? waited + real : 0;
+  if (waited >= AUTO_DELAY) command({ type: "wave" });
   const dt = waits || screens.open || game.state.status !== "wave" ? 0 : real * speed;
   debt += dt;
   while (debt >= STEP) {
@@ -308,6 +334,7 @@ function frame(now: number) {
     if (e.type === "mine") hud.float(view.project(e.at, 0.9), `+${e.amount}`, "ore");
     if (e.type === "hit" && e.factor < 1) resisted(e.at);
     if (e.type === "spray" && towerFactor(game.mission, "acid") < 1) resisted(e.to);
+    if (e.type === "early") hud.toast(earlyText(e), false, 3600);
     if (e.type === "wave-clear") hud.toast(incomeText(e), false, 3600);
     if (e.type === "drill-lost") {
       hud.toast("Drill destroyed", true);
@@ -315,7 +342,7 @@ function frame(now: number) {
     }
   }
   view.render(debt / STEP, dt, real);
-  hud.update({ tool, selected: selectedUnit(), paused, speed, quality: level, sound: sound.volume, labels: depositLabels(), zoomed: view.camera.moved, spot: tool && hover && touching() && !refusal(tool, hover) ? view.project(hover) : undefined });
+  hud.update({ tool, selected: selectedUnit(), paused, speed, quality: level, auto, countdown: waited ? Math.max(1, Math.ceil(AUTO_DELAY - waited)) : undefined, sound: sound.volume, labels: depositLabels(), zoomed: view.camera.moved, spot: tool && hover && touching() && !refusal(tool, hover) ? view.project(hover) : undefined });
 }
 
 /** Says now and then that a shot was resisted: often enough to be seen, never a rain of words. */
@@ -358,3 +385,12 @@ if (query.get("act") === "2") {
   hud.hide(true);
 } else if (!single) title();
 requestAnimationFrame(frame);
+
+// The built game also works without a network. The page tells the worker what it has already loaded.
+if (import.meta.env.PROD && "serviceWorker" in navigator) {
+  navigator.serviceWorker
+    .register(`${import.meta.env.BASE_URL}sw.js`)
+    .then(() => navigator.serviceWorker.ready)
+    .then(({ active }) => active?.postMessage(performance.getEntriesByType("resource").map((e) => e.name)))
+    .catch(() => {});
+}

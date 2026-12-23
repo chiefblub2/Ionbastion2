@@ -1,4 +1,5 @@
 import { PerspectiveCamera, Plane, Raycaster, Vector2, Vector3 } from "three";
+import { CALM } from "../ui/device";
 
 const GROUND = new Plane(new Vector3(0, 1, 0), 0);
 const MIN_ZOOM = 0.28;
@@ -99,6 +100,7 @@ export class BoardCamera {
   }
 
   kick(strength: number) {
+    if (CALM.matches) return;
     this.shake = Math.max(this.shake, strength);
   }
 

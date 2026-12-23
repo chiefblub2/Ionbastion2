@@ -53,8 +53,10 @@ const result = await page.evaluate(() => {
     view.stage.render = render;
   }
   renderer.info.reset();
+  // Shadows are drawn in every second picture.
   view.stage.render(1 / 60);
-  const { calls, triangles } = renderer.info.render;
+  view.stage.render(1 / 60);
+  const [calls, triangles] = [renderer.info.render.calls / 2, renderer.info.render.triangles / 2];
   const gl = renderer.getContext();
   const times: number[] = [];
   for (let f = 0; f < 7; f++) {

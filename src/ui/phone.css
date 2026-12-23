@@ -16,7 +16,7 @@
   .controls button { min-width: 0; height: 44px; padding: 0; }
   .more, .touch .zoomed .whole { display: block; font-size: 19px; } .controls > button:nth-child(3):nth-last-child(3) { grid-column: auto; }
   .extras { display: none; }
-  .show-more .extras { display: grid; gap: 6px; position: absolute; left: calc(100% + 8px); bottom: 0; width: 170px; padding: 8px; background: #0b1a20; border: 1px solid var(--ion); border-radius: 4px; }
+  .show-more .extras { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; position: absolute; left: calc(100% + 8px); bottom: 0; width: 290px; padding: 8px; background: #0b1a20; border: 1px solid var(--ion); border-radius: 4px; }
   .show-more .extras button { background: rgb(255 255 255 / 0.05); }
 
   .bottom { inset: calc(6px + var(--st)) calc(6px + var(--sr)) calc(6px + var(--sb)) auto; width: 146px; flex-direction: column; align-items: stretch; justify-content: space-between; gap: 6px; }
@@ -29,6 +29,7 @@
   .guide.news { gap: 2px; padding: 6px 12px; max-width: calc(100vw - 316px - var(--sl) - var(--sr)); } .news h3 { font-size: 14px; } .news p { font-size: 13px; } .side img { width: 30px; height: 30px; } .side b { font-size: 13px; }
   .card .verdict { padding: 3px 6px; margin-bottom: 3px; line-height: 1.15; font-size: 12px; } .labels span { font-size: 12px; padding: 0 5px; }
   .go { height: 46px; padding: 0 8px; justify-content: center; font-size: 16px; }
+  .go.early { font-size: 14px; line-height: 1.15; }
   .bottom .go { flex: none; } .bottom .go kbd, .tool kbd { display: none; }
 
   .card { inset: calc(6px + var(--st)) calc(6px + var(--sr)) calc(6px + var(--sb)) auto; translate: none; width: 146px; padding: 4px 8px 8px; display: flex; flex-direction: column; font-size: 13px; }

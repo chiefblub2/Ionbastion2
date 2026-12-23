@@ -1,4 +1,4 @@
-import { DRILL, LEVELS, WAVE_BONUS } from "../content/economy";
+import { DRILL, EARLY_BONUS, LEVELS, WAVE_BONUS } from "../content/economy";
 import { BASE_MODS } from "../content/relics";
 import { moveAliens, spawn } from "./aliens";
 import { attack, moveShells, tickAcid, towerStats } from "./combat";
@@ -12,6 +12,9 @@ export const STEP = 1 / 30;
 const no = (reason: Refusal): Result => ({ ok: false, reason });
 
 export const waveBonus = ({ mods = BASE_MODS }: Mission, wave: number) => WAVE_BONUS.base + WAVE_BONUS.perWave * wave + mods.waveBonus;
+export const earlyBonus = (wave: number) => EARLY_BONUS.base + EARLY_BONUS.perWave * wave;
+/** Whether the next wave may come while the last one is still alive: only once all of it is on the board. */
+export const canCallEarly = ({ waves }: Mission, s: State) => s.status === "wave" && !s.spawns.length && s.wave < waves.length;
 export const topLevel = (mission: Mission) => mission.maxLevel ?? LEVELS;
 export const sellValue = ({ mods = BASE_MODS }: Mission, spent: number) => Math.floor(spent * mods.sell);
 
@@ -96,11 +99,16 @@ export class Game {
     if (s.status === "won" || s.status === "lost") return no("over");
     switch (c.type) {
       case "wave": {
-        if (s.status === "wave") return no("wave-running");
+        if (s.status === "wave") {
+          if (!canCallEarly(this.mission, s)) return no("wave-running");
+          // The wave under way counts as done: its bonus comes now, its survivors join the next one.
+          const [bonus, early] = [waveBonus(this.mission, s.wave), earlyBonus(s.wave)];
+          s.ore += bonus + early;
+          this.emit({ type: "early", wave: s.wave, bonus, early });
+        } else s.income = { drills: 0, kills: 0 };
         s.spawns = schedule(waveOf(this.mission, s.wave));
         s.wave++;
         s.waveTime = 0;
-        s.income = { drills: 0, kills: 0 };
         s.status = "wave";
         this.emit({ type: "wave", wave: s.wave });
         return { ok: true };

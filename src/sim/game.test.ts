@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import { parseMap } from "../content/maps";
-import { STEP, Game } from "./game";
+import { damage } from "./combat";
+import { STEP, Game, earlyBonus, waveBonus } from "./game";
 import type { AlienKind, Mission } from "./types";
 
 const map = parseMap("t", "T", "^.o...\nN====C\n.#..o.");
@@ -127,4 +128,29 @@ test("a sale returns part of the price", () => {
   const lost = 1000 - game.state.ore;
   expect(lost).toBeGreaterThan(0);
   expect(lost).toBeLessThan(paid);
+});
+
+test("the next wave may be called early once the last one is on the board, and pays for it", () => {
+  const group = { alien: "bulwark" as const, count: 2, interval: 2, delay: 0 };
+  const game = new Game(mission("bulwark", 1, { waves: [[group], [group], [group]] }));
+  const { state } = game;
+  game.command({ type: "wave" });
+  expect(game.command({ type: "wave" })).toEqual({ ok: false, reason: "wave-running" });
+  while (state.spawns.length) game.tick();
+  const { ore } = state;
+  expect(game.command({ type: "wave" }).ok).toBe(true);
+  expect(state.ore).toBe(ore + waveBonus(game.mission, 1) + earlyBonus(1));
+  expect(state.wave).toBe(2);
+  // Both waves walk at once, and no wave is skipped or paid twice.
+  while (state.spawns.length) game.tick();
+  expect(state.aliens).toHaveLength(4);
+  game.command({ type: "wave" });
+  while (state.spawns.length) game.tick();
+  expect(game.command({ type: "wave" })).toEqual({ ok: false, reason: "wave-running" });
+  const before = state.ore;
+  for (const alien of [...state.aliens]) damage(game, alien, { amount: 1e9, type: "acid", source: 0, overTime: true });
+  const kills = state.ore - before;
+  game.tick();
+  expect(state.status).toBe("won");
+  expect(state.ore).toBe(before + kills + waveBonus(game.mission, 3));
 });

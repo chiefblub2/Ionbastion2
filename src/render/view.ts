@@ -503,6 +503,6 @@ export class BoardView {
     this.fx.update(after);
     this.fx.paint(this.stage.renderer);
     this.camera.update(real, this.wall);
-    this.stage.render(real);
+    this.stage.render(real, dt > 0 || !!this.dying.length);
   }
 }

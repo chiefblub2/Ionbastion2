@@ -120,20 +120,20 @@ const cinders = (seed: number, fine = 5) =>
     .build();
 
 /** What is left of a tree: a black trunk with glowing tips. */
-function charredTree(seed: number) {
+function charredTree(seed: number, far = false) {
   const p = new Parts();
   const coal = { color: 0x241d1b, rough: 0.9, skin: "crust" as const };
   const lean = (hash01(seed, 1) - 0.5) * 0.6;
-  p.add(limb([[0, -0.1, 0], [lean * 0.3, 0.6, 0.05], [lean * 0.7, 1.15, -0.05], [lean, 1.6, 0.05]], 0.13, 0.045, 7, 8), coal);
-  p.around(4, limb([[0.02, 0.2, 0], [0.18, 0.06, 0.03], [0.36, -0.06, 0]], 0.05, 0.015, 5, 4), coal, { radius: 0, start: seed });
+  p.add(limb([[0, -0.1, 0], [lean * 0.3, 0.6, 0.05], [lean * 0.7, 1.15, -0.05], [lean, 1.6, 0.05]], 0.13, 0.045, far ? 4 : 7, far ? 4 : 8), coal);
+  if (!far) p.around(4, limb([[0.02, 0.2, 0], [0.18, 0.06, 0.03], [0.36, -0.06, 0]], 0.05, 0.015, 5, 4), coal, { radius: 0, start: seed });
   for (let i = 0; i < 6; i++) {
     const a = i * 2.4 + seed;
     const y = 0.6 + i * 0.17;
     const r = 0.62 - i * 0.055;
     const x = lean * (y / 1.6);
     const tip: [number, number, number] = [x + Math.cos(a) * r, y + 0.42, Math.sin(a) * r];
-    p.add(limb([[x, y, 0], [x + Math.cos(a) * r * 0.5, y + 0.12, Math.sin(a) * r * 0.5], tip], 0.045, 0.012, 5, 6), coal);
-    p.add(ball(0.022, 6), { color: 0xff5a18, glow: 1.7 }, { at: tip });
+    p.add(limb([[x, y, 0], [x + Math.cos(a) * r * 0.5, y + 0.12, Math.sin(a) * r * 0.5], tip], 0.045, 0.012, far ? 3 : 5, far ? 2 : 6), coal);
+    p.add(far ? gem(0.024) : ball(0.022, 6), { color: 0xff5a18, glow: 1.7 }, { at: tip });
   }
   return p.build();
 }
@@ -148,21 +148,61 @@ const sinter = () => {
   return p.build();
 };
 
-/** A towering cap plant with glowing gills. */
-function capTree(seed: number) {
+/** Leaves on the outside of a round crown: folded diamonds that point outwards and hang a little. They are lit like the crown they lie on. */
+function foliage(r: number, count: number, size: number, seed: number) {
+  const at: number[] = [];
+  const normals: number[] = [];
+  for (let i = 0; i < count; i++) {
+    // The underside stays bare, nobody sees it.
+    const y = 1 - (1.35 * (i + 0.5)) / count;
+    const a = i * 2.4 + seed;
+    const flat = Math.sqrt(1 - y * y);
+    const out = new Vector3(Math.cos(a) * flat, y, Math.sin(a) * flat);
+    const turn = hash01(seed, i, 41) * 6.28;
+    const across = new Vector3(Math.cos(turn), 0, Math.sin(turn)).cross(out).normalize();
+    const dir = across.clone().cross(out).addScaledVector(out, 0.45).add(new Vector3(0, -0.3, 0)).normalize();
+    const side = dir.clone().cross(out).normalize();
+    const long = size * (0.75 + hash01(seed, i, 42) * 0.5);
+    const from = out.clone().multiplyScalar(r * (0.9 + hash01(seed, i, 43) * 0.16));
+    const mid = from.clone().addScaledVector(dir, long * 0.45);
+    const [tip, left, right] = [from.clone().addScaledVector(dir, long), mid.clone().addScaledVector(side, long * 0.27), mid.clone().addScaledVector(side, -long * 0.27)];
+    const up = side.clone().cross(dir).dot(out) > 0;
+    for (const v of up ? [from, left, tip, from, tip, right] : [from, tip, left, from, right, tip]) at.push(v.x, v.y, v.z);
+    const lit = out.clone().addScaledVector(dir, 0.35).normalize();
+    for (let k = 0; k < 6; k++) normals.push(lit.x, lit.y, lit.z);
+  }
+  return new BufferGeometry().setAttribute("position", new Float32BufferAttribute(at, 3)).setAttribute("normal", new Float32BufferAttribute(normals, 3));
+}
+
+const LEAVES = [0x2c5a38, 0x437a3f, 0x62954a];
+
+/** A dark jungle tree: thick roots, a twisted trunk, branches that each carry a dense crown of leaves. `far`: the same outline for a fraction of the triangles. */
+function jungleTree(seed: number, far = false) {
   const parts = new Parts();
-  const bark = { color: 0x4b3a4e, rough: 0.8, skin: "flesh" as const };
-  const lean = (hash01(seed, 1) - 0.5) * 0.5;
-  parts.add(limb([[0, -0.1, 0], [lean * 0.3, 0.6, 0.05], [lean * 0.8, 1.2, 0], [lean, 1.75, 0]], 0.13, 0.07, 7, 7), bark);
-  parts.around(5, limb([[0.02, 0.22, 0], [0.16, 0.08, 0.02], [0.34, -0.06, 0]], 0.05, 0.015, 5, 4), bark, { radius: 0, start: seed });
-  const cap = (x: number, y: number, z: number, r: number) => {
-    parts.add(turned([[0, 0.34], [0.3, 0.3], [0.62, 0.17], [0.9, -0.02], [1, -0.16], [0.93, -0.17], [0.5, -0.02], [0.12, -0.02]], 18), { color: 0x1c5a5e, rough: 0.42, skin: "flesh" }, { at: [x, y, z], scale: r });
-    parts.add(turned([[0.14, -0.05], [0.5, -0.05], [0.88, -0.185]], 18), { color: 0x38ffd0, glow: 0.75 }, { at: [x, y, z], scale: r });
-    parts.around(7, ball(0.05, 6), { color: 0x7dffe2, glow: 1.1 }, { radius: r * 0.66, at: [0, y + r * 0.15, 0], scale: r, start: seed * 2 });
+  const bark = { color: 0x3b3129, rough: 0.92, skin: "crust" as const };
+  const r = (k: number, i = 0) => hash01(seed, k, i);
+  const lean = (r(1) - 0.5) * 0.5;
+  const tall = seed % 2 ? 1.25 : 1.5;
+  parts.add(limb([[0, -0.15, 0], [0.09, tall * 0.35, 0.07], [lean * 0.4 - 0.07, tall * 0.7, -0.05], [lean, tall, 0]], 0.17, 0.09, far ? 4 : 7, far ? 3 : 8), bark);
+  if (!far) parts.around(6, limb([[0.04, 0.32, 0], [0.17, 0.12, 0.03], [0.34, 0, 0.09], [0.5, -0.08, 0.05]], 0.075, 0.02, 5, 5), bark, { radius: 0, start: seed });
+  const crown = (x: number, y: number, z: number, size: number, i: number) => {
+    // A shaded heart, so the gaps between the leaves are dark and not empty.
+    parts.add(gem(1, 1), { color: far ? LEAVES[i % 2] : 0x1b3a26, rough: 0.95, skin: "flesh" }, { at: [x, y, z], scale: [size * 0.95, size * 0.66, size * 0.95] });
+    LEAVES.forEach((color, k) => {
+      const count = far ? 9 : 26;
+      parts.add(foliage(1, count, (far ? 0.75 : 0.44) + k * 0.03, seed * 7 + i * 3 + k), { color, rough: 0.72, skin: "flesh", grain: 3 }, { at: [x, y + k * 0.015, z], scale: [size, size * 0.7, size] });
+    });
   };
-  cap(lean, 1.75, 0, 0.72);
-  parts.add(limb([[lean * 0.6, 0.9, 0], [lean * 0.6 + 0.2, 1.05, 0.16], [lean * 0.6 + 0.34, 1.22, 0.22]], 0.05, 0.03, 7, 6), bark);
-  cap(lean * 0.6 + 0.34, 1.22, 0.22, 0.3);
+  crown(lean, tall + 0.28, 0, 0.46, 0);
+  const branches = seed % 2 ? 4 : 3;
+  for (let i = 0; i < branches; i++) {
+    const a = (i / branches) * 6.28 + seed + r(2, i) * 0.7;
+    const reach = 0.42 + r(3, i) * 0.14;
+    const y = tall * (0.72 + r(4, i) * 0.24) + (seed % 2 ? 0.1 : 0);
+    const [x, z] = [lean * 0.8 + Math.cos(a) * reach, Math.sin(a) * reach];
+    if (!far) parts.add(limb([[lean * 0.5, tall * 0.55, 0], [(lean * 0.6 + x) / 2, (tall * 0.6 + y) / 2, z / 2], [x, y, z]], 0.06, 0.03, 5, 5), bark);
+    crown(x, y + 0.08, z, 0.3 + r(5, i) * 0.1, i + 1);
+  }
   return parts.build();
 }
 
@@ -275,8 +315,8 @@ export function createScenery(map: GameMap, pathDistance: (x: number, z: number)
     const scale = tree ? 0.8 + hash01(i, 9) * Math.min(1.5, out * 0.2) : 0.7 + hash01(i, 9) ** 2 * Math.min(3, out * 0.5);
     groups[(tree ? 2 : 0) + (hash01(i, 10) < 0.5 ? 1 : 0)].push({ x, y: wildHeight(map, x, z) - 0.05, z, turn: hash01(i, 11) * 6.28, scale, tint: 0.7 + hash01(i, 12) * 0.5 });
   }
-  const models = map.biome === "ember" ? [cinders(1), columns(2), charredTree(1), charredTree(4), ruin(false), crates()] : [rocks(1), rocks(12), capTree(1), capTree(4), ruin(true), crates()];
-  const far = map.biome === "ember" ? [cinders(1, 3)] : [rocks(1, 3), rocks(12, 3)];
+  const models = map.biome === "ember" ? [cinders(1), columns(2), charredTree(1), charredTree(4), ruin(false), crates()] : [rocks(1), rocks(12), jungleTree(1), jungleTree(4), ruin(true), crates()];
+  const far = map.biome === "ember" ? [cinders(1, 3), undefined, charredTree(1, true), charredTree(4, true)] : [rocks(1, 3), rocks(12, 3), jungleTree(1, true), jungleTree(4, true)];
   models.forEach((g, i) => {
     const material = i === 2 || i === 3 ? PLANT : SOLID;
     // Only pieces whose shadow can reach the picture's centre pay for one.

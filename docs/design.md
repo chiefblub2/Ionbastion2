@@ -10,6 +10,7 @@
 ## Rules
 
 - **Path:** every map has one fixed path from the nest to the core. Ground aliens and flyers both follow it; only anti-air towers hit flyers. Path and obstacles cannot be built on.
+- **Waves:** the player starts them, or lets them start by themselves. Once a wave is completely on the board the next one may be called early for extra ore; both then walk at once.
 - **Position:** bends, chokepoints and a few raised cells (more range) make cells differ. The build preview shows range and covered path.
 - **Mining:** drills stand on deposits and work only during waves; every deposit is finite. Each drill level digs faster and reaches deeper, so it opens more of the deposit instead of only emptying it sooner; what is open stays open, also after a sale. Rich deposits lie near the path. Some aliens bite drills in passing; damaged drills can be repaired.
 - **Ore** pays for towers, upgrades and drills and lasts one mission. Kills pay little. It is the only thing drills bring, and it is useful at once.

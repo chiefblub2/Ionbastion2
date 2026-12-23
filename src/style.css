@@ -57,6 +57,7 @@ kbd { font: 600 11px/1 "Chakra Petch", monospace; color: var(--dim); }
 .tool.poor img { opacity: 0.45; }
 .go { pointer-events: auto; height: 58px; padding: 0 24px; display: flex; align-items: center; gap: 12px; font-weight: 700; font-size: 17px; color: #1c0d02; background: var(--warm); border-radius: 4px; }
 .go:hover { background: #ffb06f; } .go kbd { color: #5b2b08; }
+.go.early { color: var(--warm); background: var(--panel); box-shadow: inset 0 0 0 1px var(--warm); } .go.early:hover { background: #3a2616; } .go.early kbd { color: inherit; }
 .go:disabled { background: var(--panel); color: var(--dim); cursor: default; } .go:disabled kbd { display: none; }
 
 .card { position: absolute; right: 16px; top: 50%; translate: 0 -50%; width: 274px; padding: 14px 16px 16px; }
@@ -80,7 +81,7 @@ kbd { font: 600 11px/1 "Chakra Petch", monospace; color: var(--dim); }
 .float { position: absolute; translate: -50% -100%; font-weight: 700; text-shadow: 0 1px 4px #000; animation: rise 1s ease-out forwards; }
 .float.ore { color: var(--ore); } .float.resisted { color: #b9c3c6; font-size: 13px; }
 @keyframes rise { to { transform: translateY(-34px); opacity: 0; } }
-.toast { position: absolute; left: 50%; bottom: 158px; translate: -50% 0; padding: 7px 16px; border-radius: 4px; background: var(--panel); opacity: 0; transition: opacity 0.2s; }
+.toast { position: absolute; left: 50%; bottom: 182px; translate: -50% 0; padding: 7px 16px; border-radius: 4px; background: var(--panel); opacity: 0; transition: opacity 0.2s; }
 .toast.show { opacity: 1; } .toast.bad { color: var(--bad); }
 .end { position: absolute; inset: 0; display: grid; place-items: center; background: rgb(4 8 12 / 0.55); pointer-events: auto; }
 .end .panel { padding: 32px 44px 36px; text-align: center; } .end h1 { margin: 0; font-size: 42px; } .end p { color: var(--dim); margin: 6px 0 24px; } .end .go { margin: auto; }

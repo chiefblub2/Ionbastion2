@@ -24,7 +24,9 @@ npm run build    # production build to dist/
 3. Mutated aliens drop genomes. In a camp, repair the core or use genomes to mutate towers.
 4. Core damage stays with you. If the core falls, the run is over.
 
-The game saves on its own, also in the middle of a wave.
+Once all aliens of a wave are on the board, you can call the next wave early for extra ore.
+
+The game saves on its own, also in the middle of a wave. After the first visit it also starts without a network.
 
 ## Controls
 
@@ -33,6 +35,7 @@ The game saves on its own, also in the middle of a wave.
 | `1`–`7`, click a cell | Pick and build; Shift+click builds several |
 | Click a tower or drill | Upgrade, repair, sell, target priority (`U` upgrades) |
 | `N` · Space · `X` | Start the wave · pause · speed 1–3× |
+| `T` | Auto-start: the next wave comes 5 seconds after the last one |
 | Drag, `WASD` · right drag, `Q` `E` · wheel · `R` | Move · turn · zoom · reset the camera |
 | Right click, Esc | Cancel |
 | `I` | Modifiers: active mutations, mutated towers and relics |

@@ -74,6 +74,8 @@ export function device() {
   renderer.toneMapping = NoToneMapping;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = PCFShadowMap;
+  // `Stage.render` says when: drawing them is a second pass over the whole scene.
+  renderer.shadowMap.autoUpdate = false;
   return (gpu = renderer);
 }
 
@@ -82,6 +84,7 @@ export class Stage {
   readonly scene = new Scene();
   readonly renderer: WebGLRenderer;
   private composer: EffectComposer;
+  private frame = 0;
 
   constructor(host: HTMLElement, private camera: PerspectiveCamera, private quality: Quality, reach: number, look: BiomeLook) {
     this.renderer = device();
@@ -134,7 +137,9 @@ export class Stage {
     this.composer.setSize(width, height);
   }
 
-  render(dt: number) {
+  /** `moving`: something on the board casts a moving shadow. Then every second picture draws the shadows anew, otherwise every tenth. */
+  render(dt: number, moving = true) {
+    if (this.frame++ % (moving ? 2 : 10) === 0) this.renderer.shadowMap.needsUpdate = true;
     this.composer.render(dt);
   }
 

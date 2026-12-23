@@ -324,6 +324,7 @@ export type GameEvent =
   | { type: "drill-lost"; at: Point }
   | { type: "build" | "upgrade" | "sell" | "repair"; at: Point }
   | { type: "wave"; wave: number }
+  | { type: "early"; wave: number; bonus: number; early: number }
   | { type: "wave-clear"; wave: number; drills: number; kills: number; bonus: number }
   | { type: "end"; won: boolean };
 

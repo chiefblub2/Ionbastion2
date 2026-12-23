@@ -66,8 +66,8 @@
 
 .hud[hidden] { display: none; }
 .wave .swarm-now { display: flex; flex-wrap: wrap; max-width: 520px; gap: 0 14px; justify-content: center; font-size: 13px; color: #ff9fd0; margin-top: 3px; } .swarm-now:empty { display: none !important; } .swarm-now span { cursor: help; }
-.guide { position: absolute; left: 50%; bottom: 166px; translate: -50% 0; max-width: 480px; padding: 11px 18px; border-color: var(--ion); text-align: center; font-size: 16px; } .guide[hidden] { display: none; }
-.guide:not([hidden]) ~ .toast { bottom: 236px; }
+.guide { position: absolute; left: 50%; bottom: 182px; translate: -50% 0; max-width: 480px; padding: 11px 18px; border-color: var(--ion); text-align: center; font-size: 16px; } .guide[hidden] { display: none; }
+.guide:not([hidden]) ~ .toast { bottom: 252px; }
 .graft { color: var(--g) !important; margin-bottom: 10px; }
 .act-name { font-size: 26px; } .act-name small { font-size: 14px; font-weight: 600; letter-spacing: 0.08em; color: var(--warm); margin-right: 8px; }
 .next-act { border-color: #ff7a3a; } .next-act b { color: #ffb27a; }

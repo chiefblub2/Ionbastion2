@@ -58,6 +58,7 @@ export function drillText(digging: boolean, left: boolean) {
   return digging ? "Mining ore" : "Idle: drills only work during waves";
 }
 
+export const earlyText = (e: { bonus: number; early: number }) => `Called early: +${e.early} ore, wave bonus +${e.bonus} ore`;
 /** What a cleared wave paid, by its sources. */
 export const incomeText = (e: { wave: number; drills: number; kills: number; bonus: number }) =>
   `Wave ${e.wave} cleared: ${[e.drills && `drills +${e.drills}`, e.kills && `kills +${e.kills}`, `bonus +${e.bonus}`].filter(Boolean).join(", ")} ore`;

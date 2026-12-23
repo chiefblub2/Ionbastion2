@@ -114,24 +114,37 @@ export interface Terrain {
   setBuild: (on: boolean) => void;
 }
 
-/** The land as a grid of heights, for the mesh and for the painter of its surface. */
-function hillTexture(pos: BufferAttribute, across: number, down: number) {
+/** Heights on an even grid of four points per cell, for the painter of the surface. */
+function hillTexture(map: GameMap, width: number, depth: number) {
+  const [across, down] = [width * 4 + 1, depth * 4 + 1];
   const data = new Uint16Array(across * down);
-  for (let i = 0; i < pos.count; i++) data[i] = DataUtils.toHalfFloat(pos.getY(i));
+  for (let j = 0; j < down; j++) for (let i = 0; i < across; i++) data[j * across + i] = DataUtils.toHalfFloat(wildHeight(map, i / 4 - width / 2, j / 4 - depth / 2));
   const texture = new DataTexture(data, across, down, RedFormat, HalfFloatType);
   texture.magFilter = texture.minFilter = LinearFilter;
   texture.needsUpdate = true;
   return texture;
 }
 
+/** Lines of the ground mesh along one side: close together on the board and just around it, wide apart towards the horizon. */
+function lines(size: number, board: number) {
+  const fine = board / 2 + 3;
+  const wide = Math.ceil((size / 2 - fine) / 0.8);
+  const outer = Array.from({ length: wide }, (_, i) => fine + ((size / 2 - fine) * (i + 1)) / wide);
+  return [...outer.map((v) => -v).reverse(), ...Array.from({ length: fine * 8 + 1 }, (_, i) => i / 4 - fine), ...outer];
+}
+
 export function createTerrain(map: GameMap, renderer: WebGLRenderer, quality: Quality): Terrain {
   const look = lookOf(map);
   const { texture, at } = boardTexture(map);
   const size = { x: map.width + 56, z: map.height + 48 };
-  const geometry = new PlaneGeometry(size.x, size.z, size.x * 4, size.z * 4).rotateX(-Math.PI / 2);
+  const [xs, zs] = [lines(size.x, map.width), lines(size.z, map.height)];
+  const geometry = new PlaneGeometry(size.x, size.z, xs.length - 1, zs.length - 1).rotateX(-Math.PI / 2);
   const pos = geometry.attributes.position as BufferAttribute;
-  for (let i = 0; i < pos.count; i++) pos.setY(i, wildHeight(map, pos.getX(i), pos.getZ(i)));
-  const hills = hillTexture(pos, size.x * 4 + 1, size.z * 4 + 1);
+  for (let i = 0; i < pos.count; i++) {
+    const [x, z] = [xs[i % xs.length], zs[Math.floor(i / xs.length)]];
+    pos.setXYZ(i, x, wildHeight(map, x, z), z);
+  }
+  const hills = hillTexture(map, size.x, size.z);
   const nest = nestOf(map).at;
   for (let i = 0; i < pos.count; i++) {
     const path = 1 - smoothstep(0.34, 0.6, at(pos.getX(i), pos.getZ(i)));

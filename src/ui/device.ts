@@ -3,6 +3,9 @@ export const COMPACT = matchMedia("(orientation: landscape) and (max-height: 540
 /** A phone held upright: menus work, missions wait. */
 export const UPRIGHT = matchMedia("(orientation: portrait) and (max-width: 600px)");
 
+/** The player asked the device for less motion: nothing shakes or turns by itself then. */
+export const CALM = matchMedia("(prefers-reduced-motion: reduce)");
+
 const root = document.documentElement;
 const mark = (touch: boolean) => root.classList.toggle("touch", touch);
 mark(matchMedia("(pointer: coarse)").matches);

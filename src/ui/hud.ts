@@ -6,7 +6,7 @@ import { GENOMES, HYBRIDS } from "../content/genomes";
 import { RELICS } from "../content/relics";
 import { phaseOf } from "../sim/aliens";
 import { towerStats } from "../sim/combat";
-import { type Game, sellValue, topLevel } from "../sim/game";
+import { type Game, canCallEarly, earlyBonus, sellValue, topLevel } from "../sim/game";
 import { waveOf } from "../sim/mutation";
 import { depositAt, drillMaxHp, drillPrice, drillRate, repairPrice, opens } from "../sim/mining";
 import type { AlienKind, Command, Drill, MutationKind, Point, Priority, Refusal, RelicKind, Tower, TowerKind } from "../sim/types";
@@ -48,6 +48,7 @@ export interface HudActions {
   menu: () => void;
   sound: () => void;
   quality: () => void;
+  auto: () => void;
   /** Builds on the spot a finger chose. */
   place: () => void;
   /** Shows the whole board again. */
@@ -60,6 +61,9 @@ export interface HudState {
   paused: boolean;
   speed: number;
   quality: string;
+  /** Whether waves start by themselves, and the seconds until the next one does. */
+  auto: boolean;
+  countdown?: number;
   sound: "off" | "low" | "on";
   /** Screen place of the cell a finger chose and that can be built on. */
   spot?: Point;
@@ -119,6 +123,7 @@ export class Hud {
           <button data-a="whole" class="whole" aria-label="Show the whole board">⤢</button>
           <div class="extras">
             ${mods ? '<button data-a="mods" title="Active mutations and relics (I)">Modifiers</button>' : ""}
+            ${run.guide ? "" : '<button data-a="auto" title="The next wave starts 5 seconds after the last one is cleared (T)">Auto-start</button>'}
             <button data-a="sound" title="Sound"></button>
             <button data-a="quality" title="Graphics quality"></button>
             <button data-a="menu" title="Main menu. Your progress is saved">Menu</button>
@@ -159,7 +164,7 @@ export class Hud {
         return actions.pick(this.tool === tool ? undefined : (tool as Tool));
       }
       if (a === "wave") return actions.command({ type: "wave" });
-      if (a === "pause" || a === "speed" || a === "next" || a === "quality" || a === "sound" || a === "menu" || a === "place" || a === "whole") return actions[a]();
+      if (a === "pause" || a === "speed" || a === "next" || a === "quality" || a === "auto" || a === "sound" || a === "menu" || a === "place" || a === "whole") return actions[a]();
       if (a === "close") return actions.deselect();
       if (a === "upgrade" || a === "sell" || a === "repair") return actions.command({ type: a, id: Number(id) });
       // Pressing the current one steps on: phones show only that button.
@@ -256,8 +261,11 @@ export class Hud {
       b.classList.toggle("poor", s.ore < price);
     }
     const go = el<HTMLButtonElement>(this.root, "footer .go");
-    go.disabled = s.status !== "ready";
-    this.text("go", s.status === "ready" ? "Start wave" : "Wave running");
+    const early = canCallEarly(this.game.mission, s);
+    go.disabled = s.status !== "ready" && !early;
+    go.classList.toggle("early", early);
+    this.text("go", early ? `Next wave +${earlyBonus(s.wave)} ore` : s.status !== "ready" ? "Wave running" : v.countdown === undefined ? "Start wave" : `Next wave in ${v.countdown}`);
+    this.root.querySelector('[data-a="auto"]')?.classList.toggle("active", v.auto);
     this.html("pause", el(this.root, '[data-a="pause"]'), v.paused ? "▶" : "❚❚");
     el(this.root, '[data-a="pause"]').classList.toggle("active", v.paused);
     this.html("speed", el(this.root, '[data-a="speed"]'), `${v.speed}×`);
