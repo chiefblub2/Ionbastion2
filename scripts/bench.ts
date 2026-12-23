@@ -7,6 +7,7 @@ import { launch } from "./browser";
  * Load of a full board: 200 aliens with four mutations and 40 hybrids. Draw calls, triangles and script time carry over to a real GPU;
  * the frame rate does not (software WebGL here). For that open the game with `?fps`.
  * `-- high cinder-gate` takes that mission instead of a run's first.
+ * `picture ms` is the whole picture down to its last pixel: only good for comparing two versions on one machine (`GAME=<url>` measures another one).
  * `-- leak` instead switches quality and mission twelve times and fails if anything on the GPU piles up.
  */
 type Hook = { __xeno: { game: Game; view: BoardView } };
@@ -19,7 +20,7 @@ const browser = await launch();
 const page = await browser.newPage({ viewport: { width: 960, height: 540 } });
 const run = { ...choose(newRun(1), 0), swarm: { plating: 3, heatscale: 2, frenzy: 2, regrowth: 1 }, hybrids: { railgun: "chitin", mortar: "spore", arc: "synapse", acid: "chitin", flak: "spore", cryo: "synapse" } };
 await page.addInitScript((text) => localStorage.setItem("xeno:run", text), JSON.stringify(run));
-await page.goto(`http://localhost:4180/?quality=${quality}${mission ? `&mission=${mission}` : ""}`);
+await page.goto(`${process.env.GAME ?? "http://localhost:4180/"}?quality=${quality}${mission ? `&mission=${mission}` : ""}`);
 await page.waitForFunction("window.__xeno");
 if (!mission) await page.evaluate("window.__xeno.enter()");
 const result = await page.evaluate(() => {
@@ -54,7 +55,16 @@ const result = await page.evaluate(() => {
   renderer.info.reset();
   view.stage.render(1 / 60);
   const { calls, triangles } = renderer.info.render;
-  return { "sim ms per tick": sim / frames / 2, "view script ms per frame": draw / frames, "draw calls": calls, triangles };
+  const gl = renderer.getContext();
+  const times: number[] = [];
+  for (let f = 0; f < 7; f++) {
+    const t = performance.now();
+    view.stage.render(1 / 60);
+    // Reading a pixel waits until everything is drawn.
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+    times.push(performance.now() - t);
+  }
+  return { "sim ms per tick": sim / frames / 2, "view script ms per frame": draw / frames, "picture ms": times.sort((a, b) => a - b)[3], "draw calls": calls, triangles };
 });
 console.log(quality, result);
 await browser.close();

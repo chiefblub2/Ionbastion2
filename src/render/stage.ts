@@ -16,7 +16,6 @@ import {
   Scene,
   ShaderMaterial,
   SphereGeometry,
-  Vector3,
   WebGLRenderer,
   type Texture,
 } from "three";
@@ -33,11 +32,9 @@ import {
   VignetteEffect,
 } from "postprocessing";
 import { N8AOPostPass } from "n8ao";
-import type { BiomeLook } from "./biome";
+import { type BiomeLook, SUN } from "./biome";
 import type { Quality } from "./quality";
 import { isShared } from "./shared";
-
-const SUN = new Vector3(-9, 15, -7);
 
 /** Light from all around, for reflections on metal and chitin: a dusk sky with a few bright clouds. Made once per landscape. */
 function sky(renderer: WebGLRenderer, { dome }: BiomeLook) {
@@ -71,7 +68,7 @@ function sky(renderer: WebGLRenderer, { dome }: BiomeLook) {
 let gpu: WebGLRenderer | undefined;
 const skies = new Map<BiomeLook, Texture>();
 /** One renderer for the whole session: a second one would stay in memory, held by the shared materials and models. */
-function device() {
+export function device() {
   if (gpu) return gpu;
   const renderer = new WebGLRenderer({ antialias: false, powerPreference: "high-performance", stencil: false });
   renderer.toneMapping = NoToneMapping;

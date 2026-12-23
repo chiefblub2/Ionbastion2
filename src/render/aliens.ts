@@ -78,7 +78,7 @@ function mite() {
 /** A walking wall: layered slabs and a horned shield for a face. */
 function bulwark() {
   const p = new Parts();
-  const plateFinish = { color: 0x554a63, metal: 0.45, rough: 0.5 };
+  const plateFinish = { color: 0x554a63, metal: 0.45, rough: 0.5, skin: "chitin" as const };
   const hide = { ...FLESH, color: 0x33203f };
   for (const side of [-1, 1]) [0.26, 0, -0.26].forEach((x, i) => p.add(
     limb([[x, 0.28, side * 0.18], [x + 0.03, 0.34, side * 0.36], [x + 0.02, 0, side * 0.42]], 0.095, 0.06, 7, 6),
@@ -107,7 +107,7 @@ function bulwark() {
 /** A gliding ray with light in its belly. Its wings beat with the stride. */
 function drifter() {
   const p = new Parts();
-  const skin = { color: 0x35306a, metal: 0.1, rough: 0.35 };
+  const skin = { color: 0x35306a, metal: 0.1, rough: 0.35, skin: "chitin" as const };
   const beat = (v: { z: number }): [number, number, number, number] => [0, 0, 0.34 * Math.max(0, Math.abs(v.z) - 0.05), 0];
   p.add(ball(0.14, 14), skin, { at: [0.02, 0, 0], scale: [1.7, 0.6, 0.9] });
   p.add(ball(0.11, 12), hue(0x7a6bff, 1.6), { at: [0.0, -0.045, 0], scale: [1.5, 0.5, 0.75] });
@@ -166,7 +166,7 @@ function mender() {
 /** A segmented digger behind a ring of teeth. */
 function burrower() {
   const p = new Parts();
-  const armour = { color: 0x5a3b34, metal: 0.2, rough: 0.5 };
+  const armour = { color: 0x5a3b34, metal: 0.2, rough: 0.5, skin: "chitin" as const };
   for (let i = 0; i < 7; i++) {
     const x = 0.2 - i * 0.115;
     const r = 0.17 - Math.abs(i - 1.5) * 0.017;
@@ -187,7 +187,7 @@ function burrower() {
 /** The boss: a crowned queen dragging a brood chamber. */
 function matriarch() {
   const p = new Parts();
-  const armour = { color: 0x2a1c40, metal: 0.35, rough: 0.3 };
+  const armour = { color: 0x2a1c40, metal: 0.35, rough: 0.3, skin: "chitin" as const };
   const flesh = { ...FLESH, color: 0x6b2a60 };
   for (const side of [-1, 1]) [0.42, 0.22, 0.02, -0.18].forEach((x, i) => p.add(
     limb([[x, 0.5, side * 0.2], [x + 0.12 - i * 0.05, 0.95, side * 0.5], [x + 0.25 - i * 0.16, 0.5, side * 0.78], [x + 0.3 - i * 0.2, 0, side * 0.9]], 0.075, 0.014, 7, 12),
@@ -226,8 +226,8 @@ function matriarch() {
 }
 
 /** Everything of the Ember Rifts is charred black over a fire that shows in the gaps. */
-const CHAR = { color: 0x2b1f1d, metal: 0, rough: 0.8 };
-const SLAG = { color: 0x5a443b, metal: 0, rough: 0.82 };
+const CHAR = { color: 0x2b1f1d, metal: 0, rough: 0.8, skin: "chitin" as const };
+const SLAG = { color: 0x5a443b, metal: 0, rough: 0.82, skin: "chitin" as const };
 const hot = (glow = 1.5) => hue(0xff5a1c, glow);
 const spark = (glow = 2.4) => hue(0xffc24a, glow);
 
@@ -305,7 +305,7 @@ function emberwing() {
 /** A tall weaver under a glowing canopy: what stands below it is hard to hurt. */
 function ashweaver() {
   const p = new Parts();
-  const veil = { color: 0x9b8f8a, metal: 0, rough: 0.9 };
+  const veil = { color: 0x9b8f8a, metal: 0, rough: 0.9, skin: "chitin" as const };
   for (const side of [-1, 1]) [0.13, 0, -0.13].forEach((x, i) => p.add(
     limb([[x, 0.34, side * 0.06], [x * 1.6, 0.56, side * 0.26], [x * 2.4, 0.26, side * 0.4], [x * 2.8, 0, side * 0.44]], 0.03, 0.007, 5, 9),
     CHAR,
@@ -330,7 +330,7 @@ function ashweaver() {
 /** The boss of the rifts: a furnace on six pillars, crowned with horns, jaws wide enough for a drill. */
 function tyrant() {
   const p = new Parts();
-  const plate = { color: 0x30211f, metal: 0, rough: 0.78 };
+  const plate = { color: 0x30211f, metal: 0, rough: 0.78, skin: "chitin" as const };
   for (const side of [-1, 1]) [0.5, 0.05, -0.45].forEach((x, i) => p.add(
     limb([[x, 0.6, side * 0.32], [x + 0.12, 0.95, side * 0.7], [x + 0.18 - i * 0.12, 0.45, side * 0.95], [x + 0.2 - i * 0.16, 0, side * 1]], 0.15, 0.06, 8, 12),
     plate,

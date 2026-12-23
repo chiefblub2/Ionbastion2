@@ -39,7 +39,7 @@ export function growth(kind: TowerKind, genome: Genome, headY: number) {
 
 /** What a mutation adds at one spot of an alien's back; `s` is its size. */
 const MARKS: Record<MutationKind, (p: Parts, at: [number, number, number], s: number, i: number) => void> = {
-  plating: (p, [x, y, z], s) => p.add(slab([[-0.34, -0.05], [0.3, -0.03], [0.22, 0.09], [-0.3, 0.16]], 0.5, 0.02), { color: 0x9aa7b4, metal: 0.8, rough: 0.35 }, { at: [x, y, z], scale: s, rot: [z * 1.4 / s, 0, 0.1] }),
+  plating: (p, [x, y, z], s) => p.add(slab([[-0.34, -0.05], [0.3, -0.03], [0.22, 0.09], [-0.3, 0.16]], 0.5, 0.02), { color: 0x9aa7b4, metal: 0.8, rough: 0.35, skin: "chitin" as const }, { at: [x, y, z], scale: s, rot: [z * 1.4 / s, 0, 0.1] }),
   heatscale: (p, [x, y, z], s) => p.add(turned([[0.17, -0.05], [0.12, 0.1], [0, 0.42]], 5), { color: 0xff5a1c, rough: 0.5, glow: 0.75 }, { at: [x, y, z], scale: s, rot: [z * 1.2 / s, 0, 0.7] }),
   insulation: (p, [x, y, z], s, i) => p.add(ball(0.2 + (i % 2) * 0.05, 8), { color: 0xe6d089, rough: 0.95 }, { at: [x, y, z], scale: [s, s * 0.6, s] }),
   mucus: (p, [x, y, z], s, i) => p.add(ball(0.15 + (i % 3) * 0.04, 8), { color: 0x7ee06a, rough: 0.04, glow: 0.3 }, { at: [x, y - 0.03 * s, z * 1.15], scale: [s * 1.1, s * 0.8, s] }),

@@ -64,7 +64,7 @@ export class BoardView {
     this.vents = this.map.cells.flatMap((c, i) => (c === "vent" ? [{ x: i % this.map.width, y: Math.floor(i / this.map.width) }] : []));
     this.camera = new BoardCamera(this.map);
     this.stage = new Stage(host, this.camera.camera, quality, this.map.width / 2 + 3, this.look);
-    this.terrain = createTerrain(this.map);
+    this.terrain = createTerrain(this.map, this.stage.renderer, quality);
     this.nest = createNest(this.map);
     this.core = createCore(this.map);
     this.deposits = createDeposits(this.map);

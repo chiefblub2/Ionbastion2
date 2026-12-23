@@ -21,9 +21,16 @@ import {
   TubeGeometry,
   Vector2,
   Vector3,
+  Texture,
+  ShaderChunk,
+  Vector4,
+  type IUniform,
+  type WebGLRenderer,
   type Material,
 } from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import { type Skin, layerOf, skinTextures } from "./bake";
+import { noiseTexture } from "./noise";
 import { shared } from "./shared";
 
 export interface Finish {
@@ -32,7 +39,16 @@ export interface Finish {
   rough?: number;
   /** Own light, as a multiple of the colour. Above about 1 it blooms. */
   glow?: number;
+  /** What it is made of; follows from the metal when absent. */
+  skin?: Skin;
+  /** How often the surface repeats per unit. */
+  grain?: number;
 }
+
+const skinOf = ({ skin, metal = 0 }: Finish): Skin => skin ?? (metal >= 0.5 ? "metal" : metal > 0 ? "paint" : "rock");
+const GRAIN: Record<Skin, number> = { concrete: 0.8, soil: 0.8, moss: 0.9, rock: 0.75, flesh: 1.5, crust: 1.4, metal: 1.1, chitin: 1.9, paint: 1.1 };
+/** Bevels and rods thinner than this lose their paint first. */
+const WORN = 0.032;
 
 export interface Placement {
   at?: [number, number, number];
@@ -49,6 +65,8 @@ export class Parts {
   private color: number[] = [];
   private surf: number[] = [];
   private limb: number[] = [];
+  /** Place on the surface (two), its layer, and how exposed an edge is. */
+  private skin: number[] = [];
 
   add(source: BufferGeometry, finish: Finish, place: Placement = {}) {
     const g = source.index ? source.toNonIndexed() : source;
@@ -64,6 +82,11 @@ export class Parts {
     const normals = m.clone().invert().transpose();
     const flip = m.determinant() < 0;
     const count = g.attributes.position.count;
+    const skin = skinOf(finish);
+    const layer = layerOf(skin);
+    const grain = finish.grain ?? GRAIN[skin];
+    // Neighbouring parts must not repeat each other.
+    const shift = this.position.length * 0.0137;
     for (let i = 0; i < count; i++) {
       // A mirrored part needs its winding turned back.
       const v = flip ? i - (i % 3) + (2 - (i % 3)) : i;
@@ -75,7 +98,25 @@ export class Parts {
       this.surf.push(finish.metal ?? 0, finish.rough ?? 0.6, finish.glow ?? 0);
       this.limb.push(...(place.limb?.(p) ?? [0, 0, 0, 0]));
     }
+    for (let i = this.position.length - count * 3; i < this.position.length; i += 9) this.wrap(i, grain, layer, shift);
     return this;
+  }
+
+  /** Lays the surface onto one triangle from the side it faces most, and finds out whether it belongs to an edge. */
+  private wrap(i: number, grain: number, layer: number, shift: number) {
+    const [a, b, c] = [0, 3, 6].map((o) => new Vector3().fromArray(this.position, i + o));
+    const face = b.clone().sub(a).cross(c.clone().sub(a));
+    const doubled = face.length();
+    const [x, y, z] = [Math.abs(face.x), Math.abs(face.y), Math.abs(face.z)];
+    const [u, v] = y >= x && y >= z ? [0, 2] : x > z ? [2, 1] : [0, 1];
+    const sides = [a.distanceTo(b), b.distanceTo(c), c.distanceTo(a)];
+    const long = Math.max(...sides);
+    // The turn of the normals over a side gives the radius of the curve it lies on.
+    const n = [0, 3, 6].map((o) => new Vector3().fromArray(this.normal, i + o));
+    const radius = Math.min(...sides.map((s, k) => s / Math.max(1e-6, n[k].distanceTo(n[(k + 1) % 3]))));
+    const strip = long > 0 && doubled / long < WORN * 0.55 && long > (doubled / long) * 2.2;
+    const edge = radius < WORN || strip ? 1 : 0;
+    for (const o of [0, 3, 6]) this.skin.push(this.position[i + o + u] * grain + shift, this.position[i + o + v] * grain + shift * 0.7, layer, edge);
   }
 
   /** The same part several times around the vertical axis. */
@@ -102,6 +143,7 @@ export class Parts {
     g.setAttribute("normal", new BufferAttribute(new Float32Array(this.normal), 3));
     g.setAttribute("color", new BufferAttribute(new Float32Array(this.color), 3));
     g.setAttribute("surf", new BufferAttribute(new Float32Array(this.surf), 3));
+    g.setAttribute("skin", new BufferAttribute(new Float32Array(this.skin), 4));
     if (this.limb.some((v) => v)) g.setAttribute("limb", new BufferAttribute(new Float32Array(this.limb), 4));
     g.computeBoundingSphere();
     return g;
@@ -163,13 +205,96 @@ export const TIME = { value: 0 };
 
 type Motion = "none" | "pulse" | "limb" | "sway";
 
-const NOISE = /* glsl */ `
-float h13(vec3 p){ p = fract(p * .1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
-float vnoise(vec3 p){
-  vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
-  return mix(mix(mix(h13(i), h13(i + vec3(1,0,0)), f.x), mix(h13(i + vec3(0,1,0)), h13(i + vec3(1,1,0)), f.x), f.y),
-             mix(mix(h13(i + vec3(0,0,1)), h13(i + vec3(1,0,1)), f.x), mix(h13(i + vec3(0,1,1)), h13(i + vec3(1,1,1)), f.x), f.y), f.z);
-}`;
+const black = new Texture();
+/** What the landscape does to everything in it. The view of a mission sets the values. */
+export const WORLD = {
+  uTime: TIME,
+  uTone: { value: black as Texture },
+  uRelief: { value: black as Texture },
+  uNoise: { value: undefined as Texture | undefined },
+  /** Light that comes from the ground: veins, molten rock, deposits. Seen from above. */
+  uGlow: { value: black as Texture },
+  /** Half the size of that picture, its strength, and the strength of light patches under the canopy. */
+  uSpan: { value: new Vector4(1, 1, 0, 0) },
+  uMist: { value: new Color() },
+  /** Mist: how thick, up to which height, and how much of it lies on the board. */
+  uVeil: { value: new Vector4(0, 1, 0, 0) },
+  uHalf: { value: new Vector2(1, 1) },
+};
+
+/** Gives every material its surfaces. Paints them the first time. */
+export function useSkins(renderer: WebGLRenderer, size: number) {
+  const { tone, relief } = skinTextures(renderer, size);
+  WORLD.uTone.value = tone;
+  WORLD.uRelief.value = relief;
+  return { tone, relief };
+}
+
+/** Declares what `glowAt` and `haze` need. Call it for every material in the scene. */
+const AIR = /* glsl */ `
+uniform float uTime; uniform sampler2D uNoise; uniform sampler2D uGlow; uniform vec4 uSpan; uniform vec3 uMist; uniform vec4 uVeil; uniform vec2 uHalf;
+varying vec3 vPlace;
+vec3 glowAt(vec2 w){ return texture2D(uGlow, w / uSpan.xy * .5 + .5).rgb * uSpan.z; }
+float canopy(vec2 w){ vec4 n = texture2D(uNoise, w * .021 + vec2(uTime * .004, uTime * .0025)); return mix(1., smoothstep(.38, .6, n.r * .6 + n.g * .4) * 1.1 + .1, uSpan.w); }`;
+
+/** Light patches, light from the ground, and mist. `ground`: the material is the ground itself. */
+export function atmosphere(shader: { uniforms: Record<string, IUniform>; vertexShader: string; fragmentShader: string }, ground = false) {
+  WORLD.uNoise.value ??= noiseTexture();
+  Object.assign(shader.uniforms, WORLD);
+  shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vPlace;").replace(
+    "#include <project_vertex>",
+    /* glsl */ `#include <project_vertex>
+    {
+      vec4 place = vec4(transformed, 1.);
+      #ifdef USE_INSTANCING
+        place = instanceMatrix * place;
+      #endif
+      vPlace = (modelMatrix * place).xyz;
+    }`,
+  );
+  shader.fragmentShader = shader.fragmentShader
+    .replace("#include <common>", `#include <common>\n${AIR}`)
+    // Only the sun, the first light, comes through the canopy.
+    .replace(
+      "#include <lights_fragment_begin>",
+      ShaderChunk.lights_fragment_begin.replace(
+        "getDirectionalLightInfo( directionalLight, directLight );",
+        "getDirectionalLightInfo( directionalLight, directLight );\n\t\tif (UNROLLED_LOOP_INDEX == 0) directLight.color *= canopy(vPlace.xz);",
+      ),
+    )
+    .replace(
+      "#include <opaque_fragment>",
+      /* glsl */ `
+      vec3 lit;
+      {
+        ${
+          ground
+            ? "lit = glowAt(vPlace.xz);\n        outgoingLight += lit * diffuseColor.rgb * .8;"
+            : `vec3 facing = inverseTransformDirection(normal, viewMatrix);
+        // Sides and undersides catch it, more so close to the ground.
+        float reach = exp(-max(0., vPlace.y + .1) * 1.5) * (.62 - .38 * facing.y);
+        lit = glowAt(vPlace.xz + facing.xz * .55);
+        outgoingLight += lit * (diffuseColor.rgb + .05) * reach * 2.6;`
+        }
+      }
+      #include <opaque_fragment>`,
+    )
+    .replace(
+      "#include <fog_fragment>",
+      /* glsl */ `
+      {
+        vec2 w = vPlace.xz, away = max(vec2(0.), abs(w) - uHalf);
+        float wild = smoothstep(0., 5., length(away));
+        float low = clamp(1. - (vPlace.y + .16) / (uVeil.y * (.35 + .65 * wild)), 0., 1.);
+        if (low > 0.) {
+          vec4 puff = textureLod(uNoise, w * .03 + vec2(uTime * .0045, uTime * .002), 0.);
+          float mist = clamp(low * smoothstep(.3, .72, puff.r * .6 + puff.a * .4) * uVeil.x * mix(uVeil.z, 1., wild), 0., .85);
+          gl_FragColor.rgb = mix(gl_FragColor.rgb, uMist + lit * .32, mist);
+        }
+      }
+      #include <fog_fragment>`,
+    );
+}
 
 const MOVE: Record<Motion, { head: string; body: string }> = {
   none: { head: "", body: "" },
@@ -204,40 +329,73 @@ const MOVE: Record<Motion, { head: string; body: string }> = {
 /** The materials made here serve every view. */
 function patch(material: Material, motion: Motion, shaded: boolean) {
   const move = MOVE[motion];
+  const limbs = motion === "limb";
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = TIME;
     shader.vertexShader = shader.vertexShader
       .replace(
         "#include <common>",
-        `#include <common>\nuniform float uTime;\n${shaded ? "attribute vec3 surf; varying vec3 vSurf; varying vec3 vObj;" : ""}\n${move.head}`,
+        `#include <common>\nuniform float uTime;\n${shaded ? "attribute vec3 surf; attribute vec4 skin; varying vec3 vSurf; varying vec3 vObj; varying vec4 vSkin;" : ""}\n${move.head}`,
       )
-      .replace("#include <begin_vertex>", `#include <begin_vertex>\n${shaded ? "vSurf = surf; vObj = position;" : ""}\n${move.body}`);
+      .replace("#include <begin_vertex>", `#include <begin_vertex>\n${shaded ? "vSurf = surf; vObj = position; vSkin = skin;" : ""}\n${move.body}`);
     if (!shaded) return;
-    const limbs = motion === "limb";
     shader.fragmentShader = shader.fragmentShader
       .replace(
         "#include <common>",
-        `#include <common>\nvarying vec3 vSurf; varying vec3 vObj; uniform float uTime;\n${limbs ? "varying vec3 vFlash; varying float vDeath;" : ""}\n${NOISE}`,
+        `#include <common>\nvarying vec3 vSurf; varying vec3 vObj; varying vec4 vSkin; uniform sampler2DArray uTone; uniform sampler2DArray uRelief;\n${limbs ? "varying vec3 vFlash; varying float vDeath;" : ""}`,
       )
-      // Grime and wear: large stains darken, fine grain breaks up the highlight.
       .replace(
         "#include <color_fragment>",
         /* glsl */ `#include <color_fragment>
-        float stain = vnoise(vObj * 7.) * .6 + vnoise(vObj * 19.) * .4;
-        float grain = vnoise(vObj * 60.);
-        diffuseColor.rgb *= mix(1., .55 + .7 * stain, step(vSurf.z, .01));
-        ${limbs ? "diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.55, .8, .95) * (.5 + stain), vFlash.y * .42); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.35, .55, .05), vFlash.z * smoothstep(.5, .68, stain) * .6); float gone = vDeath * 1.15 - stain; if (vDeath > .0 && gone > 0.) discard;" : ""}`,
+        float layer = floor(vSkin.z + .5);
+        vec4 tone = texture(uTone, vec3(vSkin.xy, layer)), relief = texture(uRelief, vec3(vSkin.xy, layer));
+        float plain = 1. - step(.01, vSurf.z);
+        float stain = relief.b, rough = clamp(vSurf.y + (tone.a - .5) * 1.1, .05, 1.), metal = vSurf.x;
+        vec3 worn = mix(vec3(1.), tone.rgb * 2. * mix(.35, 1., relief.a), plain);
+        diffuseColor.rgb *= worn;
+        ${
+          limbs
+            ? `// Ridges of a shell are rubbed pale.
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.9 + .035, plain * vSkin.w * smoothstep(.35, .7, stain));
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.55, .8, .95) * (.5 + stain), vFlash.y * .42);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.35, .55, .05), vFlash.z * smoothstep(.42, .66, stain) * .6);
+        float gone = vDeath * 1.15 - stain; if (vDeath > .0 && gone > 0.) discard;`
+            : `if (layer > 5.5) {
+          // Paint leaves the edges first, then in flakes; bare steel shows below.
+          float isPaint = step(7.5, layer), bare = plain * isPaint * max(vSkin.w * smoothstep(.36, .5, stain), smoothstep(.69, .71, stain));
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.27, .27, .28) * (.6 + .8 * tone.g), bare);
+          metal = mix(metal, .9, bare); rough = mix(rough, .42, bare);
+          float bright = plain * (1. - isPaint) * vSkin.w * smoothstep(.4, .75, tone.g);
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 2.1 + .05, bright); rough = mix(rough, .28, bright);
+          // Dust and mud climb up from the ground.
+          float mud = plain * smoothstep(.2, .0, vObj.y - (tone.r - .5) * .22) * .75;
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.075, .062, .05) * (.6 + tone.g), mud);
+          metal *= 1. - mud; rough = mix(rough, .92, mud);
+        }`
+        }`,
       )
-      .replace("#include <roughnessmap_fragment>", "float roughnessFactor = clamp(vSurf.y + (stain - .5) * .3 + (grain - .5) * .16, .06, 1.);")
+      .replace("#include <roughnessmap_fragment>", "float roughnessFactor = rough;")
+      .replace(
+        "#include <normal_fragment_maps>",
+        /* glsl */ `#include <normal_fragment_maps>
+        {
+          vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition); vec2 ux = dFdx(vSkin.xy), uy = dFdy(vSkin.xy);
+          vec3 a = cross(py, normal), b = cross(normal, px), t = a * ux.x + b * uy.x, s = a * ux.y + b * uy.y;
+          float size = max(dot(t, t), dot(s, s));
+          vec2 slope = (relief.xy * 2. - 1.) * plain * ${limbs ? "1.1" : "1.25"};
+          if (size > 0.) normal = normalize(normal + (t * slope.x + s * slope.y) / sqrt(size));
+        }`,
+      )
       // Rough hides do not shimmer: ash and slag stay dull.
       .replace("#include <lights_physical_fragment>", `#include <lights_physical_fragment>\n${limbs ? "material.iridescence *= smoothstep(.76, .66, vSurf.y); material.clearcoat *= smoothstep(.76, .66, vSurf.y);" : ""}`)
-      .replace("#include <metalnessmap_fragment>", "float metalnessFactor = vSurf.x;")
+      .replace("#include <metalnessmap_fragment>", "float metalnessFactor = metal;")
       .replace(
         "#include <emissivemap_fragment>",
         /* glsl */ `#include <emissivemap_fragment>
         totalEmissiveRadiance += vColor.rgb * vSurf.z${motion === "pulse" ? " * (.75 + .35 * sin(uTime * 2.6 + vObj.y * 9.))" : ""};
-        ${limbs ? "totalEmissiveRadiance += vec3(1., .75, .6) * vFlash.x * .3 + vec3(.05, .14, .2) * vFlash.y + vec3(.12, .26, .01) * vFlash.z * smoothstep(.6, .75, stain); if (vDeath > 0.) totalEmissiveRadiance += vec3(1., .3, .75) * smoothstep(-.14, 0., gone) * 3.;" : ""}`,
+        ${limbs ? "totalEmissiveRadiance += vec3(1., .75, .6) * vFlash.x * .3 + vec3(.05, .14, .2) * vFlash.y + vec3(.12, .26, .01) * vFlash.z * smoothstep(.5, .7, stain); if (vDeath > 0.) totalEmissiveRadiance += vec3(1., .3, .75) * smoothstep(-.14, 0., gone) * 3.;" : ""}`,
       );
+    atmosphere(shader);
   };
   material.customProgramCacheKey = () => `${motion}-${shaded}`;
   return shared(material);

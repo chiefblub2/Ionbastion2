@@ -1,10 +1,10 @@
-import { type BufferGeometry, Color, Group, InstancedMesh, type Material, Matrix4, Mesh, PointLight, Quaternion, Vector3 } from "three";
+import { BoxGeometry, BufferGeometry, Color, Float32BufferAttribute, Group, InstancedMesh, type Material, Matrix4, Mesh, PointLight, Quaternion, Vector3 } from "three";
 import type { GameMap } from "../sim/types";
 import { lookOf } from "./biome";
 import { fbm, hash01 } from "./noise";
 import { BIO, BONE, CONCRETE, DARK, FLESH, ION, LAMP, ORANGE, PAINT, ROCK, SHELL, STEEL } from "./palette";
 import { PATH_DEPTH, worldX, worldZ } from "./space";
-import { Parts, PLANT, SOLID, ball, box, cyl, limb, plate, ring, turned } from "./surface";
+import { type Finish, Parts, PLANT, SOLID, ball, box, cyl, gem, limb, plate, ring, turned } from "./surface";
 import { outside, wildHeight } from "./terrain";
 
 interface Spot {
@@ -35,25 +35,26 @@ function scatter(geometry: BufferGeometry, material: Material, spots: Spot[], sh
   return mesh;
 }
 
-/** A boulder: a ball cut by random planes, then roughened. Flat faces and worn edges instead of a sphere. */
-function lump(seed: number, detail = 15) {
-  const g = ball(1, detail);
+/** A boulder: a fine ball cut by random planes into hard faces, with ledges where its layers wear unevenly. */
+function lump(seed: number, detail = 5) {
+  const g = gem(1, detail);
   const p = g.attributes.position;
   const v = new Vector3();
   const cuts = Array.from({ length: 13 }, (_, i) => {
     const y = 1 - (2 * (i + 0.5)) / 13;
     const a = i * 2.4 + hash01(seed, i, 60) * 1.6;
     const r = Math.sqrt(1 - y * y);
-    return { n: new Vector3(Math.cos(a) * r, y, Math.sin(a) * r), d: 0.62 + hash01(seed, i, 61) * 0.3 };
+    return { n: new Vector3(Math.cos(a) * r, y, Math.sin(a) * r), d: 0.58 + hash01(seed, i, 61) * 0.34 };
   });
   for (let i = 0; i < p.count; i++) {
     v.fromBufferAttribute(p, i).normalize();
-    let r = 1.08;
+    let r = 1.12;
     for (const { n, d } of cuts) {
       const c = v.dot(n);
       if (c > 0.05) r = Math.min(r, d / c);
     }
-    r *= 0.96 + 0.09 * fbm(v.x * 3 + seed * 7 + v.y * 2, v.z * 3 + v.y * 3.3 + seed, seed, 3);
+    const ledge = (v.y * r * 3.2 + fbm(v.x * 2 + seed, v.z * 2, seed, 2) * 1.4) % 1;
+    r *= 0.95 + 0.05 * Math.min(1, Math.abs(ledge) * 4) + 0.07 * (fbm(v.x * 5 + seed * 7 + v.y * 4, v.z * 5 + v.y * 5.3 + seed, seed, 3) - 0.5);
     p.setXYZ(i, v.x * r, v.y * r, v.z * r);
   }
   g.computeVertexNormals();
@@ -63,10 +64,36 @@ function lump(seed: number, detail = 15) {
 const rocks = (seed: number) =>
   new Parts()
     .add(lump(seed), ROCK, { at: [0, 0.16, 0], scale: [0.44, 0.42, 0.38] })
-    .add(lump(seed + 3), { ...ROCK, color: 0x4d565c }, { at: [0.26, 0.06, 0.2], scale: [0.22, 0.2, 0.2], rot: [0.3, 1, 0] })
-    .add(lump(seed + 5), { ...ROCK, color: 0x67706f }, { at: [-0.28, 0.04, 0.18], scale: [0.16, 0.15, 0.14] })
-    .add(lump(seed + 8), { color: 0x1f4a3c, rough: 0.95 }, { at: [-0.05, 0.33, -0.02], scale: [0.31, 0.16, 0.28] })
+    .add(lump(seed + 3, 3), { ...ROCK, color: 0x4d565c }, { at: [0.26, 0.06, 0.2], scale: [0.22, 0.2, 0.2], rot: [0.3, 1, 0] })
+    .add(lump(seed + 5, 3), { ...ROCK, color: 0x67706f }, { at: [-0.28, 0.04, 0.18], scale: [0.16, 0.15, 0.14] })
+    .add(lump(seed + 8, 3), { color: 0x2b4a34, rough: 0.95, skin: "moss" }, { at: [-0.05, 0.33, -0.02], scale: [0.31, 0.16, 0.28] })
     .build();
+
+/** A leaning tooth of rock in broken layers, for the edge of the land. */
+function crag(seed: number, color: number) {
+  const p = new Parts();
+  const finish: Finish = { color, rough: 0.9, skin: "rock", grain: 0.5 };
+  for (let i = 0; i < 4; i++) {
+    const a = i * 2.4 + seed;
+    const r = i ? 0.42 : 0;
+    const h = i ? 0.55 + hash01(i, seed, 80) * 0.6 : 1.7;
+    p.add(lump(seed + i * 7, i ? 2 : 3), finish, { at: [Math.cos(a) * r, h * 0.42, Math.sin(a) * r], scale: [0.42 - i * 0.03, h * 0.62, 0.36], rot: [(hash01(i, seed, 81) - 0.5) * 0.4, a, 0.18] });
+  }
+  return p.build();
+}
+
+/** Broken slabs, bent bars and gravel. */
+function debris(seed: number) {
+  const p = new Parts();
+  for (let i = 0; i < 4; i++) {
+    const a = i * 1.9 + seed;
+    const w = 0.12 + hash01(i, seed, 82) * 0.16;
+    p.add(new BoxGeometry(w, 0.05, w * 0.7), { ...CONCRETE, color: 0x596063 }, { at: [Math.cos(a) * 0.2, 0.03 + (i % 2) * 0.04, Math.sin(a) * 0.17], rot: [(hash01(i, seed, 83) - 0.5) * 0.9, a, (hash01(i, seed, 84) - 0.5) * 0.7] });
+  }
+  for (let i = 0; i < 2; i++) p.add(limb([[-0.02, 0.04, 0.05 * i], [0.1, 0.16, 0.06], [0.16 + i * 0.08, 0.17 + i * 0.07, 0.14]], 0.009, 0.007, 4, 4), { color: 0x6b3a22, metal: 0.6, rough: 0.8 }, { rot: [0, seed + i * 2, 0] });
+  for (let i = 0; i < 6; i++) p.add(gem(0.025 + hash01(i, seed, 85) * 0.025), CONCRETE, { at: [Math.cos(i * 2.4) * 0.3, 0.015, Math.sin(i * 2.4) * 0.28] });
+  return p.build();
+}
 
 /** Six-sided basalt columns, some with a glowing foot. */
 function columns(seed: number) {
@@ -75,7 +102,7 @@ function columns(seed: number) {
     const a = i * 2.4 + seed;
     const r = i ? 0.17 + (i % 3) * 0.1 : 0;
     const h = (i ? 0.25 + hash01(i, seed, 70) * 0.5 : 0.85) * (1.1 - r);
-    p.add(cyl(0.115, 0.125, h, 6).toNonIndexed(), { color: [0x35343a, 0x2a2a30, 0x403c3e][i % 3], rough: 0.75 }, { at: [Math.cos(a) * r, h / 2 - 0.04, Math.sin(a) * r], rot: [0, hash01(i, seed, 71), 0] });
+    p.add(cyl(0.115, 0.125, h, 6).toNonIndexed(), { color: [0x35343a, 0x2a2a30, 0x403c3e][i % 3], rough: 0.75, skin: "crust" }, { at: [Math.cos(a) * r, h / 2 - 0.04, Math.sin(a) * r], rot: [0, hash01(i, seed, 71), 0] });
   }
   const g = p.build();
   g.computeVertexNormals();
@@ -86,15 +113,15 @@ function columns(seed: number) {
 const cinders = (seed: number) =>
   new Parts()
     .add(lump(seed), { color: 0x2b272a, rough: 0.8 }, { at: [0, 0.17, 0], scale: [0.45, 0.42, 0.4] })
-    .add(lump(seed + 3), { color: 0x3b3435, rough: 0.9 }, { at: [0.28, 0.06, 0.2], scale: [0.22, 0.2, 0.2], rot: [0.3, 1, 0] })
+    .add(lump(seed + 3, 3), { color: 0x3b3435, rough: 0.9 }, { at: [0.28, 0.06, 0.2], scale: [0.22, 0.2, 0.2], rot: [0.3, 1, 0] })
     .add(ball(0.4, 18), { color: 0xff4a10, glow: 1.4 }, { at: [0.01, 0.09, 0], scale: [0.98, 0.42, 0.88] })
-    .add(lump(seed + 6), { color: 0x1c1a1e, rough: 0.35 }, { at: [-0.3, 0.05, 0.16], scale: [0.17, 0.16, 0.14] })
+    .add(lump(seed + 6, 3), { color: 0x1c1a1e, rough: 0.35 }, { at: [-0.3, 0.05, 0.16], scale: [0.17, 0.16, 0.14] })
     .build();
 
 /** What is left of a tree: a black trunk with glowing tips. */
 function charredTree(seed: number) {
   const p = new Parts();
-  const coal = { color: 0x1d1817, rough: 0.9 };
+  const coal = { color: 0x241d1b, rough: 0.9, skin: "crust" as const };
   const lean = (hash01(seed, 1) - 0.5) * 0.6;
   p.add(limb([[0, -0.1, 0], [lean * 0.3, 0.6, 0.05], [lean * 0.7, 1.15, -0.05], [lean, 1.6, 0.05]], 0.13, 0.045, 7, 8), coal);
   p.around(4, limb([[0.02, 0.2, 0], [0.18, 0.06, 0.03], [0.36, -0.06, 0]], 0.05, 0.015, 5, 4), coal, { radius: 0, start: seed });
@@ -123,12 +150,12 @@ const sinter = () => {
 /** A towering cap plant with glowing gills. */
 function capTree(seed: number) {
   const parts = new Parts();
-  const bark = { color: 0x4b3a4e, rough: 0.8 };
+  const bark = { color: 0x4b3a4e, rough: 0.8, skin: "flesh" as const };
   const lean = (hash01(seed, 1) - 0.5) * 0.5;
   parts.add(limb([[0, -0.1, 0], [lean * 0.3, 0.6, 0.05], [lean * 0.8, 1.2, 0], [lean, 1.75, 0]], 0.13, 0.07, 7, 7), bark);
   parts.around(5, limb([[0.02, 0.22, 0], [0.16, 0.08, 0.02], [0.34, -0.06, 0]], 0.05, 0.015, 5, 4), bark, { radius: 0, start: seed });
   const cap = (x: number, y: number, z: number, r: number) => {
-    parts.add(turned([[0, 0.34], [0.3, 0.3], [0.62, 0.17], [0.9, -0.02], [1, -0.16], [0.93, -0.17], [0.5, -0.02], [0.12, -0.02]], 18), { color: 0x1c5a5e, rough: 0.42 }, { at: [x, y, z], scale: r });
+    parts.add(turned([[0, 0.34], [0.3, 0.3], [0.62, 0.17], [0.9, -0.02], [1, -0.16], [0.93, -0.17], [0.5, -0.02], [0.12, -0.02]], 18), { color: 0x1c5a5e, rough: 0.42, skin: "flesh" }, { at: [x, y, z], scale: r });
     parts.add(turned([[0.14, -0.05], [0.5, -0.05], [0.88, -0.185]], 18), { color: 0x38ffd0, glow: 0.75 }, { at: [x, y, z], scale: r });
     parts.around(7, ball(0.05, 6), { color: 0x7dffe2, glow: 1.1 }, { radius: r * 0.66, at: [0, y + r * 0.15, 0], scale: r, start: seed * 2 });
   };
@@ -138,13 +165,33 @@ function capTree(seed: number) {
   return parts.build();
 }
 
+/** One half of a leaf that rises and falls along +x. */
+function leaf(length: number, width: number, side: number) {
+  const steps = 5;
+  const at: number[] = [];
+  const rib = (i: number) => {
+    const t = i / steps;
+    return { x: t * length * 1.1, y: Math.sin(t * 2.5) * length * 0.72 + 0.01, w: width * Math.sin(Math.min(1, t * 1.25 + 0.08) * Math.PI) ** 0.7 };
+  };
+  for (let i = 0; i < steps; i++) {
+    const [a, b] = [rib(i), rib(i + 1)];
+    const [p, q] = [[a.x, a.y, 0], [b.x, b.y, 0]];
+    const [r, s] = [[b.x - 0.02, b.y + b.w * 0.45, b.w * side], [a.x - 0.02, a.y + a.w * 0.45, a.w * side]];
+    // Seen from above: the outer edge lies clockwise of the rib on one side.
+    for (const v of side > 0 ? [p, r, q, p, s, r] : [p, q, r, p, r, s]) at.push(...v);
+  }
+  const g = new BufferGeometry().setAttribute("position", new Float32BufferAttribute(at, 3));
+  g.computeVertexNormals();
+  return g;
+}
+
 function fern() {
   const parts = new Parts();
-  for (let i = 0; i < 7; i++) {
-    const a = (i / 7) * Math.PI * 2 + (i % 2) * 0.3;
-    const r = 0.2 + (i % 3) * 0.035;
-    const p = (t: number, y: number): [number, number, number] => [Math.cos(a) * r * t, y, Math.sin(a) * r * t];
-    parts.add(limb([p(0, 0), p(0.45, 0.17), p(0.85, 0.2), p(1.2, 0.09)], 0.022, 0.004, 4, 7), { color: i % 2 ? 0x2c7a52 : 0x1f6757, rough: 0.7 });
+  // Broad arching leaves, folded along the rib.
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2 + (i % 2) * 0.3;
+    const r = 0.24 + (i % 3) * 0.06;
+    for (const side of [-1, 1]) parts.add(leaf(r, 0.05 + (i % 2) * 0.014, side), { color: i % 2 ? 0x2f7048 : 0x1f5a48, rough: 0.55, skin: "flesh", grain: 3 }, { rot: [0, -a, 0] });
   }
   return parts.build();
 }
@@ -234,6 +281,25 @@ export function createScenery(map: GameMap, pathDistance: (x: number, z: number)
     group.add(scatter(g, material, groups[i].filter(near)), scatter(g, material, groups[i].filter((p) => !near(p)), false));
   });
 
+  // Broken floor round the board, teeth of rock towards the horizon.
+  const rubble: Spot[] = [];
+  const teeth: Spot[] = [];
+  for (let i = 0; i < 150; i++) {
+    const x = (hash01(i, 90) - 0.5) * (map.width + 5);
+    const z = (hash01(i, 91) - 0.5) * (map.height + 5);
+    const out = outside(map, x, z);
+    if (out > 0.15 && out < 2.4 && pathDistance(x, z) > 1.3) rubble.push({ x, y: wildHeight(map, x, z), z, turn: hash01(i, 92) * 6.28, scale: 0.8 + hash01(i, 93) * 0.8, tint: 0.75 + hash01(i, 94) * 0.4 });
+  }
+  for (let i = 0; i < 80; i++) {
+    const x = (hash01(i, 95) - 0.5) * (map.width + 40);
+    const z = -hash01(i, 96) * (map.height / 2 + 16) + map.height / 2 - 3;
+    const out = outside(map, x, z);
+    if (out > 4) teeth.push({ x, y: wildHeight(map, x, z) - 0.3, z, turn: hash01(i, 97) * 6.28, scale: 0.9 + hash01(i, 98) * Math.min(2.4, out * 0.22), tint: 0.7 + hash01(i, 99) * 0.4 });
+  }
+  const stone = map.biome === "ember" ? 0x35323a : 0x565d5e;
+  group.add(scatter(debris(1), SOLID, rubble.filter((_, i) => i % 2)), scatter(debris(5), SOLID, rubble.filter((_, i) => !(i % 2))));
+  group.add(scatter(crag(2, stone), SOLID, teeth.filter((_, i) => i % 2), false), scatter(crag(9, stone), SOLID, teeth.filter((_, i) => !(i % 2)), false));
+
   const grass: Spot[] = [];
   const ferns: Spot[] = [];
   const glowing: Spot[] = [];
@@ -258,7 +324,7 @@ export function createScenery(map: GameMap, pathDistance: (x: number, z: number)
     else grass.push(spot);
   }
   if (map.biome === "ember") group.add(scatter(tuft([0x3a2e2a, 0x54423a, 0x2a2322]), PLANT, grass, false), scatter(sinter(), SOLID, [...ferns, ...glowing]));
-  else group.add(scatter(tuft([0x2f8059, 0x3c8f5a, 0x27695a]), PLANT, grass, false), scatter(fern(), PLANT, ferns), scatter(bulbs(), PLANT, glowing, false));
+  else group.add(scatter(tuft([0x3a7048, 0x55803f, 0x2a5a45]), PLANT, grass, false), scatter(fern(), PLANT, ferns), scatter(bulbs(), PLANT, glowing, false));
   return group;
 }
 
