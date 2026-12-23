@@ -2,12 +2,12 @@ import { version } from "../../package.json";
 import type { QualityLevel } from "../render/quality";
 import type { Run } from "../run/run";
 import type { Game } from "../sim/game";
-import type { GameEvent } from "../sim/types";
-import type { ScreenName } from "./events";
+import type { Command, GameEvent, Refusal } from "../sim/types";
+import type { Context, ScreenName } from "./events";
 import { SCHEMA } from "./events";
 import { Frames } from "./frames";
 import { describe, handled, openLayer, track } from "./layer";
-import { Battle, type Tracked, missionContext, missionStart, momentOf, runContext, runEvents } from "./snapshot";
+import { Battle, type Tracked, commandEvent, missionContext, missionStart, momentOf, noteBefore, refusalEvent, runContext, runEvents } from "./snapshot";
 import { Visit } from "./visit";
 
 /** What the page tells about itself whenever an event needs it. */
@@ -23,14 +23,17 @@ const standing = ({ act, column, log, phase }: Run) => ({ act, column, missions:
 export class Telemetry {
   readonly visit = new Visit((...event) => this.tell(...event));
   private battle?: Battle;
+  private noted?: ReturnType<typeof noteBefore>;
+  /** Holds for the whole mission, and takes a while to find out. */
+  private place?: Context["mission"];
   private frames = new Frames();
   private hint?: string;
-  private errors = 0;
+  private errors = new Set<string>();
 
   constructor(private page: () => Page) {
     describe(() => {
-      const { game, run, quality } = page();
-      return { app: { version, screen: this.visit.name, quality }, ...(run && { run: runContext(run) }), ...(this.battle && { mission: missionContext(game, run) }) };
+      const { run, quality } = page();
+      return { app: { version, screen: this.visit.name, quality }, ...(run && { run: runContext(run) }), ...(this.place && { mission: this.place }) };
     });
     const phase = { capture: true, passive: true };
     addEventListener("pointerdown", (e) => handled(e.pointerType === "mouse" ? "mouse" : "touch"), phase);
@@ -88,25 +91,37 @@ export class Telemetry {
   /** A run begins, `open` is the one given up for it. */
   begin(next: Run, open?: Run) {
     if (open) this.tell("run.abandon", { ...standing(open), core: open.core });
-    this.battle = undefined;
+    this.leave();
     this.tell("run.start", { seed: next.seed, difficulty: next.difficulty ?? 0, daily: !!next.daily, first: !!next.first });
   }
   resume(run: Run) {
     this.tell("run.resume", standing(run));
   }
   step(was: Run, is: Run) {
-    for (const e of runEvents(was, is)) this.tell(...e);
+    // Scripts set a run without one before it.
+    if (was) for (const e of runEvents(was, is)) this.tell(...e);
   }
 
   /** A mission opens; one that goes on after a reload has been announced before. */
   mission(how: "new" | "again" | "restored") {
     const { game, run } = this.page();
     this.battle = new Battle(game, performance.now() / 1000);
+    this.place = missionContext(game, run);
     this.hint = undefined;
     if (how !== "restored") this.tell(...missionStart(game, run, how === "again"));
   }
+  /** A command: what it is about is noted before it changes that, and told after, or why it was refused. */
+  before(c: Command) {
+    this.noted = noteBefore(this.page().game, c);
+  }
+  after(c: Command, refused?: Refusal) {
+    const { game } = this.page();
+    const event = refused ? refusalEvent(game, c, refused) : this.noted && commandEvent(game, c, this.noted);
+    if (event) this.tell(...event);
+  }
+
   leave() {
-    this.battle = undefined;
+    this.battle = this.place = undefined;
   }
 
   /** What happened in the mission since the last picture. */
@@ -140,9 +155,29 @@ export class Telemetry {
 
   /** What broke and where, without addresses. */
   error(error: unknown) {
-    if (++this.errors > MAX_ERRORS) return;
     const { message = String(error), stack = "" } = (error ?? {}) as Partial<Error>;
     const at = stack.match(/[\w.-]+\.[jt]s(?:\?[^:\s]*)?:\d+:\d+/)?.[0].replace(/\?[^:]*/, "");
+    // The same one may come with every picture.
+    const key = `${message} ${at}`;
+    if (this.errors.has(key) || this.errors.size >= MAX_ERRORS) return;
+    this.errors.add(key);
     this.tell("app.error", { message: message.replace(/\w+:\/\/\S+/g, "…").slice(0, 200), ...(at && { at }) });
   }
+}
+
+/** The same object, but nothing that fails in it reaches the caller: the game goes on without its data layer. */
+export function harmless<T extends object>(it: T): T {
+  return new Proxy(it, {
+    get(target, name) {
+      const member = Reflect.get(target, name, target);
+      if (typeof member !== "function") return member;
+      return (...given: unknown[]) => {
+        try {
+          return member.apply(target, given);
+        } catch (error) {
+          console.error("Telemetry failed", error);
+        }
+      };
+    },
+  });
 }

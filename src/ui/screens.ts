@@ -1,3 +1,4 @@
+import { version } from "../../package.json";
 import { RUN } from "../content/act";
 import { ALIENS } from "../content/aliens";
 import { MAX_DIFFICULTY, difficultyName, ruleText, rulesTo } from "../content/difficulty";
@@ -404,7 +405,7 @@ export class Screens {
       this.root.innerHTML = `<div class="name"><p>Ion Bastion 2</p><h1>Xeno</h1><p class="pitch">Defend the core against aliens that adapt to your damage.</p>
         <div class="main-ways">${open ? `<button class="go" data-a="resume">Continue run</button>` : ""}
         <button class="go${open ? " plain" : ""}" data-a="new">${open ? (this.sure ? "Abandon current run?" : "New run") : "Start run"}</button></div>
-        ${keep.record.runs.length ? `<div class="more-ways"><button class="go plain" data-a="daily">Daily run</button><button class="go plain" data-a="history">History</button></div><p class="best">Best result: ${resultText(keep.record.best!)}</p>` : ""}</div>`;
+        ${keep.record.runs.length ? `<div class="more-ways"><button class="go plain" data-a="daily">Daily run</button><button class="go plain" data-a="history">History</button></div><p class="best">Best result: ${resultText(keep.record.best!)}</p>` : ""}</div><p class="imprint">Version ${version} <a href="licenses.txt" target="_blank" rel="noopener">Licenses</a></p>`;
       return;
     }
     if (this.bench) {

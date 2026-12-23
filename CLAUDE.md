@@ -81,7 +81,7 @@ Run `npm test` and `npm run build` before every push. Every push to `main` deplo
 - `docs/data-layer.md` explains every event; `src/telemetry/events.ts` holds their types, and a test compares the two. Nothing leaves the device, and `playtest.ts` fails on any request to another host. Sending anything needs a consent question and a privacy page first.
 - `track` in `telemetry/layer.ts` is the only way into `window.adobeDataLayer`. Adobe's library loads after the start and merges state: lists are replaced, whatever is gone from an object must be `null` (`delta`).
 - `telemetry/snapshot.ts` is pure and turns differences into events: `runEvents` compares two runs, `commandEvent` a command with what was before it, `Battle` sums up the waves from the drained events. So a new choice of a run or a new command needs its event there, and nothing in the simulation.
-- `Telemetry` (`telemetry.ts`) is what `main.ts` calls. A mission rebuilt after a reload is `restored` and repeats nothing.
+- `Telemetry` (`telemetry.ts`) is what `main.ts` calls, through `harmless`: an error in it is only logged, and `playtest.ts` fails on it. A mission rebuilt after a reload is `restored` and repeats nothing.
 - `?telemetry` shows and records the events (`panel.ts`); only then are they stored.
 
 ## Tabs and keyboard
@@ -121,6 +121,13 @@ Run `npm test` and `npm run build` before every push. Every push to `main` deplo
 - `touch.ts` is the pure part (taps, moves, zooms, snapping to a cell), `input.ts` binds mouse and fingers to the board. Fingers build in two steps: the first tap shows the tower, the second or the check mark builds. A gesture never builds.
 - In the compact layout `render/frame.ts` computes the camera from the space between the columns (`Hud.insets`), so the whole board just fits. A wider column makes the board smaller.
 - Buttons are at least 44 pixels in compact and upright layouts; distances to the screen edge include `--sl`, `--sr`, `--st`, `--sb` (notch and home bar). iPhones report the camera cutout on both sides; `watchNotch` names the real one (`data-notch`) and the other keeps a slim edge. After interface changes run `phone.ts`.
+
+## Release
+
+- The version is in `package.json`; the title and the data layer show it.
+- `public/licenses.txt` holds the licenses of everything the built game contains; a test fails when a dependency is missing in it.
+- `index.html` names the live address for link previews (`public/preview.jpg`, 1200 × 630).
+- `frame` in `main.ts` stops after five failed pictures in a row and shows `giveUp`. A mission that breaks while it is rebuilt starts over (`replay`).
 
 ## Offline
 

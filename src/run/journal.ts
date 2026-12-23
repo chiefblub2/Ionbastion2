@@ -11,8 +11,16 @@ export interface Journal {
 
 export const newJournal = (mission: Mission): Journal => ({ mission: mission.id, entries: [], tick: 0, hash: 0 });
 
-/** Rebuilds the mission, or gives `undefined` when the outcome differs (the game's rules changed since). */
+/** Rebuilds the mission, or gives `undefined` when the outcome differs (the game's rules changed since) or something breaks on the way, so nobody is stuck in it. */
 export function replay(mission: Mission, journal: Journal): Game | undefined {
+  try {
+    return rebuild(mission, journal);
+  } catch {
+    return undefined;
+  }
+}
+
+function rebuild(mission: Mission, journal: Journal): Game | undefined {
   if (journal.mission !== mission.id) return;
   const game = new Game(mission);
   const until = (tick: number) => {

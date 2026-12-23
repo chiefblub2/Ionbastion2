@@ -10,6 +10,7 @@ import type { Context, Events } from "./events";
 import { Frames } from "./frames";
 import { type Entry, delta, describe as describeState, track } from "./layer";
 import { Battle, type Tracked, commandEvent, noteBefore, refusalEvent, runContext, runEvents } from "./snapshot";
+import { harmless } from "./telemetry";
 import { Visit } from "./visit";
 
 const names = (events: Tracked[]) => events.map(([name]) => name);
@@ -212,4 +213,13 @@ test("slow pictures show in the summary, time away does not", () => {
   frames.add(5000, 0, 0);
   expect(frames.take()).toEqual({ frames: 100, average: 23.4, p95: 90, worst: 90, aliens: 50, towers: 6 });
   expect(frames.take()).toBeUndefined();
+});
+
+test("whatever fails in the telemetry, the game goes on", () => {
+  const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+  const it = harmless({ n: 1, broken: () => (undefined as never as Run).act, add(by: number) { return (this.n += by); } });
+  expect(it.broken()).toBeUndefined();
+  expect(it.add(2)).toBe(3);
+  expect(logged).toHaveBeenCalledOnce();
+  logged.mockRestore();
 });

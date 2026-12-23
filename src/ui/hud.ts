@@ -235,7 +235,13 @@ export class Hud {
     t.textContent = text;
     t.className = `toast show${bad ? " bad" : ""}`;
     clearTimeout(this.toastTimer);
-    this.toastTimer = window.setTimeout(() => (t.className = "toast"), ms);
+    if (ms < Infinity) this.toastTimer = window.setTimeout(() => this.quiet(), ms);
+  }
+
+  /** Takes the message away. */
+  quiet() {
+    clearTimeout(this.toastTimer);
+    el(this.root, ".toast").className = "toast";
   }
 
   float(at: Point, text: string, kind: string) {

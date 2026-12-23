@@ -32,6 +32,7 @@ async function open(run?: Run) {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+  page.on("console", (m) => m.text().startsWith("Telemetry") && errors.push(m.text()));
   // The game keeps what it records to itself.
   page.on("request", (r) => /^(data|blob):/.test(r.url()) || new URL(r.url()).hostname === "localhost" || errors.push(`asked ${r.url()}`));
   // With the switch the events survive the reloads below.
@@ -162,7 +163,11 @@ async function colony({ recorded, page, errors, reload, settle, state, click, fi
   await settle(300);
   const after = await state();
   assert.ok(after.tick >= before.tick && after.towers.length === 1 && after.drills.length === 1, `resumed at ${after.tick}, left at ${before.tick}`);
-  step("a reload resumes the mission in the middle of the wave");
+  await settle(600);
+  assert.equal((await state()).tick, after.tick);
+  assert.match(await page.locator(".toast").innerText(), /Paused\. Press Space/);
+  await page.keyboard.press("Space");
+  step("a reload resumes the mission in the middle of the wave, paused");
   await click(spot);
   await page.click('[data-a="sell"]');
   await settle(150);
@@ -303,7 +308,7 @@ async function colony({ recorded, page, errors, reload, settle, state, click, fi
   assert.deepEqual(of("build.refused").map((e) => [e.what, e.reason]), [["mortar", "blocked"]]);
   assert.deepEqual(["drill.build", "tower.upgrade", "tower.priority", "tower.sell", "run.start", "run.resume", "part.buy", "mutation.buy"].map((e) => of(e as EventName).length), Array(8).fill(1));
   assert.deepEqual(of("session.start").map((e) => e.reload), [false, true]);
-  assert.deepEqual(of("game.pause").map((e) => e.paused), [true, false, true, true, false]);
+  assert.deepEqual(of("game.pause").map((e) => e.paused), [true, false, true, false, true, false]);
   assert.deepEqual(of("camp.use").map((e) => e.used), ["genomes", "repair"]);
   assert.deepEqual(of("mission.choose").map((e) => e.stop), ["mission", "mission", "camp", "mission", "camp", "mission"]);
   assert.deepEqual(of("mission.end").map((e) => e.won), [true, true, true, true]);

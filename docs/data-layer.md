@@ -94,7 +94,7 @@ There is no ID for player or device, no name, no address and no name of the grap
 | `build.refused` | *moment*, `what` (a tower or drill, or an action such as `upgrade mortar`), `reason` (such as `no-ore`, `occupied`), `x`, `y` |
 | `hint.show` | A hint of the first mission: `hint` (its id in `src/ui/guide.ts`), `wave` |
 | `ui.click` | Any button: `button` (such as `menu`, `tool:mortar`), `screen` |
-| `game.pause` | *moment*, `paused` |
+| `game.pause` | *moment*, `paused`. After a reload a wave waits for the player: the first one is then `paused: false` |
 | `game.speed` | *moment*, `speed` |
 | `workshop.open` | `screen` it was opened from, `genomes` in hand |
 | `workshop.preview` | An option was tried on: `tower`, `option` (part or genome), `affordable` |
@@ -107,7 +107,7 @@ There is no ID for player or device, no name, no address and no name of the grap
 | `app.ready` | The first picture was drawn: `ms` since loading began, `quality` |
 | `performance.summary` | Pictures while waves ran, up to the end of the mission, a change of the graphics or the page going into the background: `quality`, `frames`, `average` and `p95` in milliseconds, `worst`, most `aliens` and `towers` at once. The game draws at most 60 pictures a second, so about 17 is the best value |
 | `quality.change` | `from`, `to` |
-| `app.error` | `message`, `at` (file and line); at most 5 per visit, addresses removed |
+| `app.error` | `message`, `at` (file and line); each only once and at most 5 per visit, addresses removed |
 
 Single shots, hits and mouse movements are left out on purpose; `wave.end` and `mission.end` hold their sums.
 

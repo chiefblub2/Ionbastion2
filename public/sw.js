@@ -56,7 +56,10 @@ async function file(request) {
 const ours = (url) => url.startsWith(PAGE) && !url.endsWith("/sw.js");
 self.addEventListener("fetch", (e) => {
   if (e.request.method !== "GET" || !ours(e.request.url)) return;
-  e.respondWith(e.request.mode === "navigate" ? page(e) : file(e.request));
+  const opened = e.request.mode === "navigate";
+  // Another file opened by itself, such as the licenses.
+  if (opened && /\.\w+$/.test(new URL(e.request.url).pathname)) return;
+  e.respondWith(opened ? page(e) : file(e.request));
 });
 
 // What the page had loaded before this worker was there.

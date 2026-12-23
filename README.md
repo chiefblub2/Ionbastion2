@@ -44,4 +44,8 @@ npm test
 npm run build    # into dist/
 ```
 
-Built with TypeScript, Three.js and Vite; every model is generated in code. Design and progress are in [docs/design.md](docs/design.md), notes for contributors in [CLAUDE.md](CLAUDE.md).
+Built with TypeScript, Three.js and Vite; every model is generated in code. Design and progress are in [docs/design.md](docs/design.md), notes for contributors in [CLAUDE.md](CLAUDE.md). The game keeps a [data layer](docs/data-layer.md) for later improvements; nothing of it leaves your device.
+
+## License
+
+© 2026 chiefblub2, all rights reserved: play it and read the code, but ask before you reuse any of it ([LICENSE](LICENSE)). Third-party software and the font keep [their own licenses](public/licenses.txt).

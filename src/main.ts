@@ -26,16 +26,19 @@ import { genesOf, towerFactor } from "./sim/mutation";
 import type { Command, Drill, Point, Tower } from "./sim/types";
 import { CALM, UPRIGHT, explainOnTap, touching, watchNotch } from "./ui/device";
 import { wayInto } from "./run/sample";
-import { commandEvent, noteBefore, refusalEvent } from "./telemetry/snapshot";
-import { Telemetry } from "./telemetry/telemetry";
+import { Telemetry, harmless } from "./telemetry/telemetry";
 import { Hud, TOOLS, type Tool } from "./ui/hud";
 import { Screens } from "./ui/screens";
 
 const app = document.querySelector<HTMLElement>("#app")!;
+/** Takes the place of the game when it cannot go on. */
+function sorry(text: string, way = "") {
+  app.innerHTML = `<main class="screen title"><div class="name"><p>Ion Bastion 2</p><h1>Xeno</h1><p class="pitch">${text}</p>${way}</div></main>`;
+}
 try {
   device();
 } catch (error) {
-  app.innerHTML = '<main class="screen title"><div class="name"><p>Ion Bastion 2</p><h1>Xeno</h1><p class="pitch">The game can\'t start because 3D graphics (WebGL) are not available. Turn on hardware acceleration in your browser settings, update your browser, or try another one.</p></div></main>';
+  sorry("The game can't start because 3D graphics (WebGL) are not available. Turn on hardware acceleration in your browser settings, update your browser, or try another one.");
   throw error;
 }
 const board = document.createElement("div");
@@ -70,7 +73,17 @@ const AUTO_DELAY = 5;
 /** Whether the wave about to start was not the player's doing. */
 let unasked = false;
 /** Fills the data layer (`docs/data-layer.md`); nothing leaves the device. */
-const telemetry = new Telemetry(() => ({ game, run, quality: level }));
+const telemetry = harmless(new Telemetry(() => ({ game, run, quality: level })));
+/** Whether the first picture was drawn, and whether the game had to stop for good. */
+let ready = false;
+let gone = false;
+// Only what breaks in the game itself, not in an extension of the browser.
+addEventListener("error", (e) => {
+  if (!e.filename.startsWith(location.origin)) return;
+  telemetry.error(e.error ?? e.message);
+  if (!ready && !gone) giveUp();
+});
+addEventListener("unhandledrejection", (e) => String(e.reason?.stack).includes(location.origin) && telemetry.error(e.reason));
 
 const screens = new Screens(app, {
   start: (difficulty) => {
@@ -136,9 +149,16 @@ function go(next: Run) {
   enter();
 }
 
-/** Shows whatever the run stands at. */
+/** Shows whatever the run stands at. A wave under way waits until the player is ready. */
 function enter() {
   if (run!.phase !== "mission") return screens.show("run", run);
+  open();
+  if (game.state.status !== "wave") return;
+  paused = true;
+  hud.toast(touching() ? "Paused. Tap ▶ to continue" : "Paused. Press Space to continue", false, Infinity);
+}
+
+function open() {
   const mission = missionOf(run!);
   if (game?.mission.id === mission.id && journal && game.state.status !== "won" && game.state.status !== "lost") return play();
   const saved = loadJournal();
@@ -223,14 +243,13 @@ function pick(next: Tool | undefined) {
 
 function command(c: Command) {
   const tick = game.state.tick;
-  const before = noteBefore(game, c);
+  telemetry.before(c);
   const result = game.command(c);
   if (result.ok && journal) {
     journal.entries.push([tick, c]);
     keep();
   }
-  const event = result.ok ? commandEvent(game, c, before) : refusalEvent(game, c, result.reason);
-  if (event) telemetry.tell(...event);
+  telemetry.after(c, result.ok ? undefined : result.reason);
   if (!result.ok) hud.refuse(result.reason);
   refresh();
   return result;
@@ -288,6 +307,7 @@ function show() {
 
 function pause() {
   paused = !paused;
+  if (!paused) hud.quiet();
   telemetry.pause(paused);
 }
 
@@ -332,7 +352,7 @@ function tap(at: Point | undefined) {
   const cell = snap(map, at, (p) => !refusal(t, p), t === "drill" ? 1.5 : undefined);
   const why = refusal(t, cell);
   if (why) {
-    telemetry.tell(...refusalEvent(game, t === "drill" ? { type: "drill", ...cell } : { type: "build", tower: t, ...cell }, why));
+    telemetry.after(t === "drill" ? { type: "drill", ...cell } : { type: "build", tower: t, ...cell }, why);
     hud.refuse(why);
   }
   else if (same(cell, hover)) return place(cell);
@@ -395,8 +415,6 @@ function steer(dt: number) {
 }
 
 let last = performance.now();
-/** Whether the first picture was drawn. */
-let ready = false;
 const pace = new Pace();
 /** The last sign of the player; without one a resting board draws fewer frames. */
 let touched = last;
@@ -406,9 +424,30 @@ const resting = (now: number) => !document.hasFocus() || (screens.open && (!show
 const rates: number[] = [];
 const meter = app.appendChild(Object.assign(document.createElement("div"), { className: "fps", hidden: !query.has("fps") }));
 
+/** A single picture may fail and the next one go well; after this many in a row nothing moves any more. */
+const FAILURES = 5;
+let failed = 0;
 function frame(now: number) {
+  if (gone) return;
   requestAnimationFrame(frame);
   if (!pace.due(now, resting(now) ? IDLE_RATE : PLAY_RATE)) return;
+  try {
+    draw(now);
+    failed = 0;
+  } catch (error) {
+    if (++failed === FAILURES) giveUp();
+    throw error;
+  }
+}
+
+/** The run is stored after every step and a mission every few seconds, so a reload goes on from there. */
+function giveUp() {
+  gone = true;
+  sorry("Something went wrong. Reload the page to continue your run.", '<div class="main-ways"><button class="go" data-a="reload">Reload</button></div>');
+  app.querySelector("button")!.onclick = () => location.reload();
+}
+
+function draw(now: number) {
   const real = Math.min(0.1, (now - last) / 1000);
   if (!meter.hidden) {
     rates.push(now - last);

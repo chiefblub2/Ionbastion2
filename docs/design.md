@@ -91,7 +91,7 @@ Not included: multiplayer, editor, campaign, permanent progression, music.
 - [x] 4 Content: six towers, eight aliens and the mites they carry, the Hive Matriarch, four maps
 - [x] 5 Xeno systems: mutations with forecast, genomes, Splice Lab, 18 hybrids with their own looks
 - [x] 6 Run: act map, relics, camps, save and resume inside a wave, result
-- [ ] 7 Polish: sound effects, hints in the first mission and bot balance are done; open is play feedback
+- [x] 7 Polish: sound effects, hints in the first mission, bot balance, play feedback
 - [x] 8 Phones: touch, sideways missions, upright menus
 - [x] 9 Second act
 - [x] 10 Clearer for new players, after a first user test: one resource, drills and adaptation that explain themselves, one step at a time after a mission
