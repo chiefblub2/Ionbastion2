@@ -1,6 +1,7 @@
 import { AmbientLight, Box3, Color, DataUtils, DirectionalLight, HalfFloatType, PerspectiveCamera, Scene, Vector3, WebGLRenderTarget } from "three";
 import type { Genes } from "../sim/mutation";
 import type { TowerKind } from "../sim/types";
+import { framing } from "./framing";
 import { createModel } from "./models";
 import { QUALITY, loadQuality } from "./quality";
 import { device } from "./stage";
@@ -8,6 +9,8 @@ import { WORLD, useSkins } from "./surface";
 
 const icons = new Map<string, string>();
 const SIZE = 192;
+/** Size of the trial picture that tells how large a model looks. */
+const TRIAL = 96;
 const keyOf = (kind: TowerKind | "drill", { genome, second = false, twin }: Genes = {}) => `${kind}-${genome}-${second}-${twin}`;
 
 /** Pictures of the real models, drawn when first asked for, by the renderer of the board: a second one would need its own copy of every surface. */
@@ -18,10 +21,12 @@ export function modelIcons(wanted: [kind: TowerKind | "drill", genes?: Genes][])
     useSkins(renderer, QUALITY[loadQuality()].skins);
     const target = new WebGLRenderTarget(SIZE, SIZE, { type: HalfFloatType, samples: 4 });
     const pixels = new Uint16Array(SIZE * SIZE * 4);
+    const trial = new WebGLRenderTarget(TRIAL, TRIAL, { type: HalfFloatType });
+    const rough = new Uint16Array(TRIAL * TRIAL * 4);
     const canvas = document.createElement("canvas");
     canvas.width = canvas.height = SIZE;
     const paper = canvas.getContext("2d")!;
-    const camera = new PerspectiveCamera(24, 1, 0.1, 20);
+    const camera = new PerspectiveCamera(36, 1, 0.1, 20);
     const clear = renderer.getClearColor(new Color());
     const alpha = renderer.getClearAlpha();
     const glow = WORLD.uSpan.value.clone();
@@ -37,11 +42,19 @@ export function modelIcons(wanted: [kind: TowerKind | "drill", genes?: Genes][])
       const rim = new DirectionalLight(0x6fc8ff, 5);
       rim.position.set(3, 2, -3);
       const { root, head } = createModel(kind, 1, genes);
-      head.rotation.y = kind === "railgun" ? 0.35 : -0.5;
+      head.rotation.y = -0.5;
       scene.add(key, rim, new AmbientLight(0xbfd8e0, 2.4), root);
       const c = new Box3().setFromObject(root).getCenter(new Vector3());
       camera.position.set(c.x + 1.4, c.y + 1.5, c.z + 2.4);
       camera.lookAt(c);
+      camera.clearViewOffset();
+      renderer.setRenderTarget(trial);
+      renderer.clear();
+      renderer.render(scene, camera);
+      renderer.readRenderTargetPixels(trial, 0, 0, TRIAL, TRIAL, rough);
+      // Rows come bottom first.
+      const cut = framing(Array.from({ length: TRIAL * TRIAL }, (_, i) => Math.min(1, DataUtils.fromHalfFloat(rough[((TRIAL - 1 - Math.floor(i / TRIAL)) * TRIAL + (i % TRIAL)) * 4 + 3]))), TRIAL);
+      camera.setViewOffset(TRIAL, TRIAL, cut.x, cut.y, cut.side, cut.side);
       renderer.setRenderTarget(target);
       renderer.clear();
       renderer.render(scene, camera);
@@ -54,6 +67,7 @@ export function modelIcons(wanted: [kind: TowerKind | "drill", genes?: Genes][])
     WORLD.uSpan.value.copy(glow);
     WORLD.uVeil.value.x = veil;
     target.dispose();
+    trial.dispose();
   }
   return (kind: TowerKind | "drill", genes?: Genes) => icons.get(keyOf(kind, genes))!;
 }

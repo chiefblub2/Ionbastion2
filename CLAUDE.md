@@ -13,7 +13,7 @@ npx vite-node scripts/balance.ts                 # the same for single missions 
 npx vite-node scripts/wave-lists.ts -- 1-34      # how hard each wave list and special wave is; `act2`, `act3` for the later acts; about a minute, start several ranges at once
 # with `npm run dev` running (headless Chrome, software WebGL):
 npx vite-node scripts/playtest.ts                # real mouse and keyboard plays a whole run through the interface, all acts at once, a good minute
-npx vite-node scripts/phone.ts -- mission 874     # touch input and layout on phones: `mission` or `menus`, sizes 667, 874, 956 and 402 (menus upright); about 30 s each
+npx vite-node scripts/phone.ts -- mission 874     # touch input and layout on phones: `mission` or `menus`, sizes 667, 874 (three heights, cutout left, right and unknown), 956 and 402 (menus upright); about 30 s each
 npx vite-node scripts/golden.ts                  # fingerprint of the first act: save it before a change of the rules, diff it after
 npx vite-node scripts/screens.ts -- map camp     # run screens, hybrids and mutants into shots/, checks overflow
 npx vite-node scripts/shots.ts -- high board     # screenshots into shots/, names in SHOTS; about 20 s each
@@ -84,6 +84,7 @@ Run `npm test` and `npm run build` before every push. Every push to `main` deplo
 - `render/ground.ts` paints the whole ground of a mission once (colour, slopes, own light) and gathers its light into a small picture that every material reads (`WORLD.uGlow`, `atmosphere` in `surface.ts`, which also adds mist). `render/terrain.ts` holds the heights and shows the pictures.
 - The nest is a wound in the ground: `nestOf` in `terrain.ts` says where, the terrain digs its throat, `ground.ts` spreads its flesh and `createNest` builds the maw.
 - Shadows are not redrawn in every picture: `Stage.render` asks for them in every second one while something moves, in every tenth otherwise.
+- Pictures of towers (`render/icons.ts`) are framed by what is visible in a small trial picture (`framing.ts`), so all look equally large.
 - What stands far outside the board gets a simple model (`far` in `scenery.ts`), and the ground mesh is fine only on and around the board (`lines` in `terrain.ts`).
 - The hive (`hive` in `BiomeLook`): the ground shader lays plates of bone on flesh and turns the way into a gullet; its pieces and the ribs around the board are in `render/hive.ts`. `PIECES` in `scenery.ts` lists the models of every landscape. `?mission=gullet` shows it.
 - Ore is drawn with `GLASS` (`surface.ts`), glass with light inside; `matrix` in `scenery.ts` is what it grows from in each landscape. It must stay easy to find at the normal zoom.
@@ -100,7 +101,8 @@ Run `npm test` and `npm run build` before every push. Every push to `main` deplo
 - Three states, decided by the same media queries in `ui/device.ts` and `ui/phone.css`: compact (sideways and at most 540 pixels high: the interface in two columns, `Hud.insets` tells the camera where the board goes), upright (menus in one column, a mission waits behind a request to turn), and everything else (desktop layout, also tablets).
 - `touching()` follows the last pointer used, independent of the layout. Texts say "tap" then, keys are hidden, and anything with a `title` explains itself on tap.
 - `touch.ts` is the pure part (taps, moves, zooms, snapping to a cell), `input.ts` binds mouse and fingers to the board. Fingers build in two steps: the first tap shows the tower, the second or the check mark builds. A gesture never builds.
-- Buttons are at least 44 pixels in compact and upright layouts; distances to the screen edge include `--sl`, `--sr`, `--st`, `--sb` (notch and home bar). After interface changes run `phone.ts`.
+- In the compact layout `render/frame.ts` computes the camera from the space between the columns (`Hud.insets`), so the whole board just fits. A wider column makes the board smaller.
+- Buttons are at least 44 pixels in compact and upright layouts; distances to the screen edge include `--sl`, `--sr`, `--st`, `--sb` (notch and home bar). iPhones report the camera cutout on both sides; `watchNotch` names the real one (`data-notch`) and the other keeps a slim edge. After interface changes run `phone.ts`.
 
 ## Offline
 

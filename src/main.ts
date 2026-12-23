@@ -23,7 +23,7 @@ import { dropJournal, loadJournal, loadRecord, loadRun, readFlag, saveJournal, s
 import { Game, STEP } from "./sim/game";
 import { genesOf, towerFactor } from "./sim/mutation";
 import type { Command, Drill, Point, Tower } from "./sim/types";
-import { CALM, UPRIGHT, explainOnTap, touching } from "./ui/device";
+import { CALM, UPRIGHT, explainOnTap, touching, watchNotch } from "./ui/device";
 import { wayInto } from "./run/sample";
 import { Hud, TOOLS, type Tool } from "./ui/hud";
 import { Screens } from "./ui/screens";
@@ -399,6 +399,7 @@ explainOnTap(app);
 if (run) saveRun((run = count(run)));
 load(new Game(single ?? ACTS[(run?.act ?? 1) - 1].missions[0]));
 new ResizeObserver(fit).observe(board);
+watchNotch(fit);
 // Safari zooms the page with two fingers unless every such gesture is refused.
 for (const type of ["gesturestart", "gesturechange"]) addEventListener(type, (e) => e.preventDefault(), { passive: false });
 // Phones take the graphics chip away from pages in the background; starting over is the reliable way back.

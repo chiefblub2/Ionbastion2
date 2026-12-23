@@ -13,8 +13,8 @@ import { launch } from "./browser";
  * hides the board, something overflows, a button is too small or a gesture builds by accident. Pictures go to `shots/phone-*`.
  */
 type Hook = { __xeno: { game: Game; view: BoardView; command: (c: Command) => unknown; go: (run: Run) => void } };
-/** Width, height, and what the notch takes at each side. */
-const SIZES: [number, number, number][] = [[667, 375, 0], [874, 340, 59], [956, 440, 62]];
+/** Width, height, what the notch takes at each side, how far the phone is turned (none: unknown), and the smallest a cell may be: width in front, height on average. */
+const SIZES: [number, number, number, number | undefined, number, number][] = [[667, 375, 0, 90, 20, 17], [874, 340, 59, 90, 25.5, 21], [874, 378, 62, -90, 25.5, 21], [874, 377, 62, undefined, 23.5, 20], [956, 440, 62, 90, 30, 24.5]];
 const browser = await launch();
 const errors: string[] = [];
 mkdirSync("shots", { recursive: true });
@@ -39,13 +39,14 @@ function screens() {
   return out;
 }
 
-async function open(width: number, height: number, notch: number) {
+async function open(width: number, height: number, notch: number, angle?: number) {
   const context = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true });
   context.setDefaultTimeout(15000);
   const page = await context.newPage();
+  await page.addInitScript((angle) => Object.defineProperty(window, "orientation", { get: () => (innerWidth > innerHeight ? angle : 0) }), angle ?? 0);
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
-  await page.goto("http://localhost:4180/?quality=low");
+  await page.goto("http://localhost:4180/?quality=low", { timeout: 60000 });
   await page.waitForFunction("window.__xeno");
   // Software WebGL is slow: a picture is drawn only when one is taken.
   await page.evaluate(() => {
@@ -57,7 +58,7 @@ async function open(width: number, height: number, notch: number) {
       if (w.__draw > 0 && w.__draw--) render.call(this, dt);
     };
   });
-  if (notch) await page.addStyleTag({ content: `:root { --sl: ${notch}px !important; --sr: ${notch}px !important; --sb: 21px !important; }` });
+  if (notch) await page.addStyleTag({ content: `:root { --notch-l: ${notch}px !important; --notch-r: ${notch}px !important; --sb: 21px !important; }` });
   await page.evaluate(() => dispatchEvent(new Event("resize")));
   return page;
 }
@@ -74,15 +75,39 @@ const flaws = (page: Page) =>
     ];
   });
 
+/** What overlaps or is cut off in the tower tiles, and gaps in the box of buttons. */
+const tiles = (page: Page) =>
+  page.evaluate(() => {
+    const out: string[] = [];
+    const box = (e: Element) => {
+      // The text itself, not the cell of the grid around it.
+      const range = document.createRange();
+      range.selectNodeContents(e);
+      return (e.tagName === "IMG" ? e : range).getBoundingClientRect();
+    };
+    for (const tool of document.querySelectorAll(".tool")) {
+      const parts = [...tool.querySelectorAll("img, b, small, .mark")].map((e) => ({ is: e.className || e.tagName, r: box(e) }));
+      const t = tool.getBoundingClientRect();
+      for (const [i, { is, r }] of parts.entries()) {
+        if (r.left < t.left - 0.5 || r.right > t.right + 0.5 || r.top < t.top - 1 || r.bottom > t.bottom + 1) out.push(`${tool.className}: ${is} leaves the tile`);
+        for (const o of parts.slice(i + 1)) if (Math.min(r.right, o.r.right) - Math.max(r.left, o.r.left) > 0.5 && Math.min(r.bottom, o.r.bottom) - Math.max(r.top, o.r.top) > 2.5) out.push(`${tool.className}: ${is} covers ${o.is}`);
+      }
+    }
+    const controls = document.querySelector(".controls")!.getBoundingClientRect();
+    const filled = [...document.querySelectorAll(".controls > button")].map((b) => b.getBoundingClientRect()).reduce((sum, r) => sum + r.width * r.height, 0);
+    if (filled < controls.width * controls.height * 0.8) out.push("the box of buttons has a gap");
+    return out;
+  });
+
 async function picture(page: Page, name: string) {
   await page.evaluate(() => void ((window as never as { __draw: number }).__draw = 2));
   await page.waitForFunction("window.__draw === 0");
   await page.screenshot({ path: `shots/phone-${name}.png` });
 }
 
-async function mission(width: number, height: number, notch: number) {
+async function mission(width: number, height: number, notch: number, angle: number | undefined, wide: number, tall: number) {
   const size = `${width}x${height}`;
-  const page = await open(width, height, notch);
+  const page = await open(width, height, notch, angle);
   const shot = (name: string) => picture(page, `${size}-${name}`);
   await page.tap('[data-a="new"]');
   // Always the same board.
@@ -113,14 +138,22 @@ async function mission(width: number, height: number, notch: number) {
   const cell = (Math.max(...xs) - Math.min(...xs)) / 20;
   console.log(size, `cell ${cell.toFixed(1)} px, board ${xs.map(Math.round)} / ${ys.map(Math.round)}, free ${free.map(Math.round)}`);
   assert.ok(Math.min(...xs) >= free[0] - 2 && Math.max(...xs) <= free[1] + 2, "the columns hide a part of the board");
-  assert.ok(Math.min(...ys) >= -2 && Math.max(...ys) <= height + 2, "the board leaves the screen");
+  assert.ok(Math.min(...ys) >= 4 && Math.max(...ys) <= height - (notch ? 21 : 0) - 4, "the board leaves the screen");
+  assert.ok(Math.abs(Math.min(...xs) - free[0] - (free[1] - Math.max(...xs))) < 2, "the board is not centred between the columns");
+  const row = (Math.max(...ys) - Math.min(...ys)) / 13;
+  assert.ok(cell >= wide && row >= tall, `cells of ${cell.toFixed(1)} by ${row.toFixed(1)} px are too small`);
+  if (notch) {
+    const room = await page.evaluate(() => [document.querySelector(".top")!.getBoundingClientRect().left, innerWidth - document.querySelector(".bottom")!.getBoundingClientRect().right]);
+    assert.deepEqual(room.map(Math.round), [angle === -90 ? 34 : notch + 6, angle === 90 ? 34 : notch + 6], "the columns do not mind the cutout");
+  }
+  assert.deepEqual(await tiles(page), []);
   await shot("start");
   assert.deepEqual(await flaws(page), []);
 
   await page.tap('[data-tool="railgun"]');
   await tap(spots[0]);
   assert.equal((await state()).towers.length, 0, "the first tap already built");
-  assert.ok(await page.locator(".confirm").isVisible());
+  await page.locator(".confirm").waitFor({ timeout: 4000 });
   await shot("place");
   await tap(spots[0]);
   assert.equal((await state()).towers.length, 1, "the second tap does not build");
@@ -150,6 +183,7 @@ async function mission(width: number, height: number, notch: number) {
   assert.ok(Math.abs(moved.x - after.x + 40) < 6, "one finger does not pan the zoomed board");
   assert.equal((await state()).towers.length, 2, "a gesture built a tower");
   assert.ok(!(await page.locator(".confirm").isVisible()));
+  assert.deepEqual(await tiles(page), []);
   await shot("zoom");
   await page.tap('[data-a="whole"]');
   await page.waitForTimeout(900);
@@ -160,7 +194,7 @@ async function mission(width: number, height: number, notch: number) {
   await tap(spots[2]);
   await page.tap(".confirm");
   await tap(spots[2]);
-  assert.ok(await page.locator(".card").isVisible());
+  await page.locator(".card").waitFor({ timeout: 4000 });
   assert.deepEqual(await flaws(page), []);
   const buttons = await page.locator(".card .acts button").all();
   for (const b of buttons) assert.ok((await b.boundingBox())!.y + 44 <= height - (notch ? 21 : 0), "a button of the card lies below the screen");
@@ -171,11 +205,11 @@ async function mission(width: number, height: number, notch: number) {
   assert.equal((await state()).towers.at(-1)!.level, 2);
   await page.tap('[data-a="close"]');
   await page.tap(".wave");
-  assert.ok(await page.locator(".forecast").isVisible());
+  await page.locator(".forecast").waitFor({ timeout: 4000 });
   await shot("forecast");
   await page.tap('[data-a="more"]');
   assert.ok(!(await page.locator(".forecast").isVisible()));
-  assert.ok(await page.locator('[data-a="menu"] >> nth=0').isVisible());
+  await page.locator('[data-a="menu"] >> nth=0').waitFor({ timeout: 4000 });
   assert.deepEqual(await flaws(page), []);
   await shot("more");
   await tap({ x: 18, y: 1 });
@@ -188,8 +222,8 @@ async function mission(width: number, height: number, notch: number) {
   const { tick } = await state();
   await page.waitForTimeout(400);
   assert.equal((await state()).tick, tick, "the mission runs on while the phone is upright");
-  assert.ok(await page.locator(".turn").isVisible());
-  if (width === 874) await picture(page, "upright-mission");
+  await page.locator(".turn").waitFor({ timeout: 4000 });
+  if (height === 340) await picture(page, "upright-mission");
   await page.setViewportSize({ width, height });
   await page.waitForFunction((t) => (window as never as Hook).__xeno.game.state.tick > t, tick);
 
@@ -199,6 +233,7 @@ async function mission(width: number, height: number, notch: number) {
   const news = (await page.locator(".news").boundingBox())!;
   const between = await page.evaluate(() => [document.querySelector(".top")!.getBoundingClientRect().right, document.querySelector(".bottom")!.getBoundingClientRect().left]);
   assert.ok(news.x >= between[0] && news.x + news.width <= between[1] && news.height < height * 0.5, "the news cover the columns or half of the board");
+  assert.deepEqual(await tiles(page), []);
   await shot("news");
   await page.tap('[data-a="more"]');
   assert.deepEqual(await flaws(page), []);
@@ -214,7 +249,7 @@ async function mission(width: number, height: number, notch: number) {
     for (let i = 5 * 20 + 6; ; i++) if (!game.blocked(i % 20, Math.floor(i / 20))) return command({ type: "build", tower: "acid", x: i % 20, y: Math.floor(i / 20) }) && { x: i % 20, y: Math.floor(i / 20) };
   });
   await tap(spot as { x: number; y: number });
-  assert.ok(await page.locator(".card .verdict").isVisible());
+  await page.locator(".card .verdict").waitFor({ timeout: 4000 });
   assert.ok(!(await page.locator(".news").isVisible()));
   assert.deepEqual(await flaws(page), []);
   for (const b of await page.locator(".card .acts button").all()) assert.ok((await b.boundingBox())!.y + 44 <= height - (notch ? 21 : 0), "a button of the full card lies below the screen");
@@ -223,9 +258,9 @@ async function mission(width: number, height: number, notch: number) {
   console.log("ok", size, "mission");
 }
 
-async function menus(width: number, height: number, notch: number) {
+async function menus(width: number, height: number, notch: number, angle?: number) {
   const size = `${width}x${height}`;
-  const page = await open(width, height, notch);
+  const page = await open(width, height, notch, angle);
   for (const [name, run] of Object.entries(screens())) {
     if (run) await page.evaluate((run) => (window as never as Hook).__xeno.go(run), run);
     await page.waitForTimeout(100);
@@ -270,7 +305,7 @@ async function menus(width: number, height: number, notch: number) {
 /** `-- mission` or `-- menus` runs one half, a number like `874` one size. */
 const [what = "", only = ""] = [/^[a-z]+$/, /^\d+$/].map((r) => process.argv.slice(2).find((a) => r.test(a)));
 const sizes = SIZES.filter(([w]) => !only || w === Number(only));
-const jobs = [...(what === "menus" ? [] : sizes.map((s) => () => mission(...s))), ...(what === "mission" ? [] : [...sizes, ...(only && only !== "402" ? [] : [[402, 740, 0] as const])].map((s) => () => menus(...(s as [number, number, number]))))];
+const jobs = [...(what === "menus" ? [] : sizes.map((s) => () => mission(...s))), ...(what === "mission" ? [] : [...sizes, ...(only && only !== "402" ? [] : [[402, 740, 0] as const])].map((s) => () => menus(...(s as unknown as [number, number, number, number | undefined]))))];
 const failed: unknown[] = [];
 // Three at a time: software WebGL is hungry.
 await Promise.all([0, 1, 2].map(async () => { for (let job = jobs.shift(); job; job = jobs.shift()) await job().catch((e) => failed.push(e)); }));

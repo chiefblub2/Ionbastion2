@@ -1,3 +1,5 @@
+import { notchSide } from "./notch";
+
 /** A phone held sideways: the interface moves into two columns beside the board. `phone.css` uses the same queries. */
 export const COMPACT = matchMedia("(orientation: landscape) and (max-height: 540px)");
 /** A phone held upright: menus work, missions wait. */
@@ -11,6 +13,24 @@ const mark = (touch: boolean) => root.classList.toggle("touch", touch);
 mark(matchMedia("(pointer: coarse)").matches);
 // Devices with both follow whatever was used last.
 addEventListener("pointerdown", (e) => mark(e.pointerType !== "mouse"), { capture: true, passive: true });
+
+/**
+ * iPhones report the room for the camera cutout on both sides, though it is only on one: `data-notch` names that
+ * side, and `phone.css` keeps a slim edge on the other. `changed` runs when the phone was turned.
+ */
+export function watchNotch(changed: () => void) {
+  const sync = () => {
+    // Deprecated, but the one iPhones always answer correctly.
+    const side = notchSide((window as Window & { orientation?: number }).orientation ?? screen.orientation?.angle);
+    if (side === root.dataset.notch) return;
+    if (side) root.dataset.notch = side;
+    else delete root.dataset.notch;
+    changed();
+  };
+  screen.orientation?.addEventListener("change", sync);
+  addEventListener("orientationchange", sync);
+  sync();
+}
 
 /** Whether the player uses fingers: texts say "tap" and keys are not mentioned. */
 export const touching = () => root.classList.contains("touch");

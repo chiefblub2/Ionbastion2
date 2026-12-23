@@ -1,8 +1,10 @@
-:root { --sl: env(safe-area-inset-left, 0px); --sr: env(safe-area-inset-right, 0px); --st: env(safe-area-inset-top, 0px); --sb: env(safe-area-inset-bottom, 0px); }
+:root { --notch-l: env(safe-area-inset-left, 0px); --notch-r: env(safe-area-inset-right, 0px); --sl: var(--notch-l); --sr: var(--notch-r); --st: env(safe-area-inset-top, 0px); --sb: env(safe-area-inset-bottom, 0px); }
+/* The side without the camera cutout only has to clear the round corner of the screen (`watchNotch` in device.ts). */
+:root[data-notch="left"] { --sr: min(28px, var(--notch-r)); } :root[data-notch="right"] { --sl: min(28px, var(--notch-l)); }
 
 /* A phone held sideways: the board between two columns. Same query as COMPACT in device.ts. */
 @media (orientation: landscape) and (max-height: 540px) {
-  .top { inset: calc(6px + var(--st)) auto auto calc(6px + var(--sl)); width: 100px; display: flex; flex-direction: column; align-items: stretch; gap: 6px; }
+  .top { inset: calc(6px + var(--st)) auto auto calc(6px + var(--sl)); width: 94px; display: flex; flex-direction: column; align-items: stretch; gap: 6px; }
   .stats { flex-direction: column; justify-self: auto; padding: 4px 0; }
   .stat { grid-template-columns: 12px auto; padding: 2px 10px; min-width: 0; } .stat + .stat { border: 0; }
   .stat b { font-size: 17px; } .stat span { display: none; } .stat i { width: 9px; height: 9px; }
@@ -11,22 +13,24 @@
   .next { display: none; }
   .show-forecast .next { display: block; position: absolute; left: calc(100% + 8px); top: 84px; width: 300px; max-width: 55vw; padding: 10px 14px; text-align: left; background: #0b1a20; border: 1px solid var(--ion); border-radius: 4px; z-index: 2; }
   .show-forecast .forecast, .show-forecast .swarm-now { justify-content: flex-start; } .wave .swarm-now { flex-direction: column; gap: 2px; } .swarm-now small { display: block; color: var(--dim); }
-  .mods { left: calc(114px + var(--sl)); right: calc(160px + var(--sr)); top: calc(6px + var(--st)); max-width: none; max-height: calc(100% - 12px - var(--st) - var(--sb)); padding: 8px 12px; gap: 10px 18px; flex-wrap: wrap; font-size: 13px; } .mods section { flex: 1 1 170px; min-width: 0; } .mods h3 { font-size: 13px; margin-bottom: 3px; } .mods ul { gap: 5px; } .mods small { font-size: 12px; }
-  .controls { justify-self: auto; display: grid; grid-template-columns: 1fr 1fr; padding: 2px; gap: 2px; }
-  .controls button { min-width: 0; height: 44px; padding: 0; }
-  .more, .touch .zoomed .whole { display: block; font-size: 19px; } .controls > button:nth-child(3):nth-last-child(3) { grid-column: auto; }
+  .mods { left: calc(108px + var(--sl)); right: calc(160px + var(--sr)); top: calc(6px + var(--st)); max-width: none; max-height: calc(100% - 12px - var(--st) - var(--sb)); padding: 8px 12px; gap: 10px 18px; flex-wrap: wrap; font-size: 13px; } .mods section { flex: 1 1 170px; min-width: 0; } .mods h3 { font-size: 13px; margin-bottom: 3px; } .mods ul { gap: 5px; } .mods small { font-size: 12px; }
+  .controls { justify-self: auto; display: grid; grid-template-columns: 1fr 1fr; padding: 1px; gap: 2px; }
+  .controls > button { min-width: 0; height: 44px; padding: 0; background: rgb(255 255 255 / 0.05); } .controls > button.active { background: rgb(89 217 255 / 0.16); }
+  .more, .touch .zoomed .whole { display: block; font-size: 19px; } .more { grid-column: 1 / -1; } .touch .zoomed .more { grid-column: auto; }
   .extras { display: none; }
   .show-more .extras { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; position: absolute; left: calc(100% + 8px); bottom: 0; width: 290px; padding: 8px; background: #0b1a20; border: 1px solid var(--ion); border-radius: 4px; }
-  .show-more .extras button { background: rgb(255 255 255 / 0.05); }
+  .show-more .extras button { height: 44px; padding: 0; background: rgb(255 255 255 / 0.05); }
 
   .bottom { inset: calc(6px + var(--st)) calc(6px + var(--sr)) calc(6px + var(--sb)) auto; width: 146px; flex-direction: column; align-items: stretch; justify-content: space-between; gap: 6px; }
   .tools { flex: 1; min-height: 0; padding: 3px; display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 1fr; gap: 2px; }
-  .tool { width: auto; min-height: 44px; padding: 0; align-content: center; grid-template-columns: auto auto; align-items: center; justify-content: center; }
-  .tool img { width: 44px; height: 44px; margin: -4px; } .tool span { display: none; } .tool b { font-size: 15px; }
+  /* Icon and price side by side, a resistance above the price, the name below. */
+  .tool { width: auto; min-width: 0; min-height: 44px; padding: 0; align-content: center; align-items: center; justify-content: center; grid-template-columns: 36px 29px; column-gap: 2px; }
+  .tool img { width: 36px; height: 36px; grid-area: 1 / 1 / 3 / 2; } .tool span { display: none; } .tool b { font-size: 15px; line-height: 1; grid-area: 1 / 2 / 3 / 3; } .tool .mark ~ b { grid-area: 2 / 2; align-self: start; }
+  .tool small { display: block; grid-area: 3 / 1 / 4 / -1; font-size: 11.5px; line-height: 13px; white-space: nowrap; } .tool.poor small { opacity: 0.6; }
   .tool.drill { grid-column: 1 / -1; margin: 0; } .tool.drill::before { left: 8px; right: 8px; top: -1px; bottom: auto; border: 0; border-top: 1px solid var(--line); }
-  .mark { top: 3px; right: 4px; font-size: 11px; } .tool.drill .mark { position: static; order: 3; font-size: 13px; margin-left: 8px; } .tool.drill { grid-template-columns: auto auto auto; }
+  .tool .mark { position: static; grid-area: 1 / 2; align-self: end; margin-bottom: 2px; font-size: 11px; } .tool.drill { grid-template-columns: 36px auto auto; column-gap: 8px; } .tool.drill .mark { grid-area: 1 / 3 / 3 / 4; align-self: center; margin: 0; font-size: 13px; } .tool.drill b { grid-area: 1 / 2 / 3 / 3; align-self: center; }
   .learning { margin: 4px 6px 0; } .learns { margin: 6px 0 0; }
-  .guide.news { gap: 2px; padding: 6px 12px; max-width: calc(100vw - 316px - var(--sl) - var(--sr)); } .news h3 { font-size: 14px; } .news p { font-size: 13px; } .side img { width: 30px; height: 30px; } .side b { font-size: 13px; }
+  .guide.news { gap: 2px; padding: 6px 12px; max-width: calc(100vw - 264px - var(--sl) - var(--sr)); } .news h3 { font-size: 14px; } .news p { font-size: 13px; } .side img { width: 30px; height: 30px; } .side b { font-size: 13px; }
   .card .verdict { padding: 3px 6px; margin-bottom: 3px; line-height: 1.15; font-size: 12px; } .labels span { font-size: 12px; padding: 0 5px; }
   .go { height: 46px; padding: 0 8px; justify-content: center; font-size: 16px; }
   .go.early { font-size: 14px; line-height: 1.15; }
@@ -42,11 +46,13 @@
   .seg { grid-template-columns: 1fr; flex: none; margin-bottom: 6px; } .seg button { height: 44px; padding: 0; } .seg button:not(.on) { display: none; } .seg .on::before { content: "Target: "; color: var(--dim); }
   .acts { gap: 6px; flex: none; } .act { padding: 0 4px; min-height: 44px; line-height: 1.15; } .card > .act { margin-bottom: 6px; flex: none; } .acts b { display: block; }
 
+  /* Centred over the board, not over the screen. */
+  .boss, .guide, .toast { left: calc(50% + (var(--sl) - var(--sr) - 52px) / 2); }
   .boss { top: calc(6px + var(--st)); width: min(320px, 36vw); padding: 3px 10px 7px; font-size: 13px; } .boss i { height: 5px; margin-top: 2px; }
   .toast { bottom: calc(10px + var(--sb)); padding: 6px 14px; font-size: 14px; white-space: nowrap; }
-  .guide { top: calc(6px + var(--st)); bottom: auto; width: max-content; max-width: calc(100vw - 320px - var(--sl) - var(--sr)); padding: 6px 12px; font-size: 14px; pointer-events: none; } .guide:not([hidden]) ~ .toast { bottom: calc(10px + var(--sb)); }
+  .guide { top: calc(6px + var(--st)); bottom: auto; width: max-content; max-width: calc(100vw - 268px - var(--sl) - var(--sr)); padding: 6px 12px; font-size: 14px; pointer-events: none; } .guide:not([hidden]) ~ .toast { bottom: calc(10px + var(--sb)); }
   .end .panel { padding: 18px 30px 22px; } .end h1 { font-size: 30px; } .end p { margin-bottom: 14px; }
-  .fps { left: calc(116px + var(--sl)); bottom: 6px; }
+  .fps { left: calc(110px + var(--sl)); bottom: 6px; }
 
   .screen { padding: calc(6px + var(--st)) calc(10px + var(--sr)) calc(6px + var(--sb)) calc(10px + var(--sl)); }
   .screen h1 { font-size: 24px; } .screen h3 { font-size: 13px; margin-bottom: 2px; }

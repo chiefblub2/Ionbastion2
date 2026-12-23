@@ -49,7 +49,7 @@ kbd { font: 600 11px/1 "Chakra Petch", monospace; color: var(--dim); }
 .tool { position: relative; width: 104px; padding: 4px 6px 8px; display: grid; justify-items: center; border-radius: 3px; border: 1px solid transparent; }
 .tool kbd { position: absolute; top: 8px; left: 8px; }
 .tool img { width: 72px; height: 72px; }
-.tool span { font-weight: 600; }
+.tool span { font-weight: 600; } .tool small { display: none; }
 .tool b { color: var(--ore); font-variant-numeric: tabular-nums; }
 .tool:hover { background: rgb(255 255 255 / 0.06); }
 .tool.active { border-color: var(--ion); background: rgb(89 217 255 / 0.14); }

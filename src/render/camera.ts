@@ -1,16 +1,14 @@
 import { PerspectiveCamera, Plane, Raycaster, Vector2, Vector3 } from "three";
 import { CALM } from "../ui/device";
+import { frame, type Insets } from "./frame";
 
 const GROUND = new Plane(new Vector3(0, 1, 0), 0);
 const MIN_ZOOM = 0.28;
 const MAX_ZOOM = 1.15;
 
-/** Pixels at the sides that belong to the interface; `tight` lets the board fill the rest. */
-export interface Insets {
-  left: number;
-  right: number;
-  tight: boolean;
-}
+/** Pitch and field of view for the whole board. Beside the columns of a phone it is seen from higher up, which uses more of the screen. */
+const WIDE = { pitch: 1.02, fov: 32 };
+const TIGHT = { pitch: 1.12, fov: 28 };
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 
@@ -23,21 +21,27 @@ export class BoardCamera {
   private shake = 0;
   /** How far the view looks below the middle of the board, so a toolbar at the bottom hides none of it. */
   private low = 1;
+  private pitch = WIDE.pitch;
 
   constructor(private board: { width: number; height: number }) {}
 
-  resize(width: number, height: number, { left, right, tight }: Insets = { left: 0, right: 0, tight: false }) {
+  /** `free`: a phone keeps the board between the columns of the interface; without it the board has the whole screen. */
+  resize(width: number, height: number, free?: Insets) {
+    const { pitch, fov } = free ? TIGHT : WIDE;
+    this.pitch = pitch;
+    this.camera.fov = fov;
     this.camera.aspect = width / height;
-    // The board is centred between the columns of the interface.
-    if (left || right) this.camera.setViewOffset(width, height, (right - left) / 2, 0, width, height);
+    if (free) this.camera.setViewOffset(width, height, (free.right - free.left) / 2, 0, width, height);
     else this.camera.clearViewOffset();
     this.camera.updateProjectionMatrix();
-    const v = Math.tan((this.camera.fov * Math.PI) / 360);
-    this.low = tight ? 0.25 : 1;
-    if (tight) {
-      this.fit = Math.max((this.board.width / 2 + 0.3) / (v * ((width - left - right) / height)) + 3.2, (this.board.height * 0.46) / v + 2.6);
+    if (free) {
+      const { distance, low } = frame(this.board, width, height, free, pitch, fov);
+      this.fit = distance;
+      this.low = low;
       return;
     }
+    const v = Math.tan((fov * Math.PI) / 360);
+    this.low = 1;
     // The whole board plus the interface around it fits at zoom 1.
     this.fit = Math.max((this.board.width / 2 + 0.6) / (v * this.camera.aspect) + 4.5, (this.board.height * 0.56) / v + 3);
   }
@@ -115,7 +119,7 @@ export class BoardCamera {
   private place(shakeX = 0, shakeZ = 0) {
     const { x, z, yaw, zoom } = this.now;
     // Close up the view drops lower, for a look along the path.
-    const pitch = 0.66 + 0.36 * clamp((zoom - 0.28) / 0.6, 0, 1);
+    const pitch = 0.66 + (this.pitch - 0.66) * clamp((zoom - 0.28) / 0.6, 0, 1);
     const d = this.fit * zoom;
     const target = new Vector3(x + shakeX, 0, z + this.low * zoom + shakeZ);
     this.camera.position.set(target.x + Math.sin(yaw) * Math.cos(pitch) * d, Math.sin(pitch) * d, target.z + Math.cos(yaw) * Math.cos(pitch) * d);

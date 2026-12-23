@@ -149,7 +149,7 @@ export class Hud {
           const role = t === "drill" ? "Mines ore during waves. Place it on an ore crystal" : TOWERS[t].role;
           const verdict = t === "drill" ? undefined : verdictOf(game.mission, t);
           const mark = t === "drill" ? '<em class="mark good">+Ore</em>' : verdict ? `<em class="mark ${verdict.factor < 1 ? "bad" : "good"}">${verdict.short}</em>` : "";
-          return `<button class="tool ${t}" data-tool="${t}" title="${role}${verdict ? `. ${verdict.text}` : ""}">${mark}<kbd>${i + 1}</kbd><img src="${icon(t)}" alt=""><span>${name}</span><b data-t="price-${t}"></b></button>`;
+          return `<button class="tool ${t}" data-tool="${t}" title="${role}${verdict ? `. ${verdict.text}` : ""}">${mark}<kbd>${i + 1}</kbd><img src="${icon(t)}" alt=""><span>${name}</span><small>${t === "drill" ? "Drill" : TOWERS[t].name}</small><b data-t="price-${t}"></b></button>`;
         }).join("")}</div>
         <button class="go" data-a="wave"><span data-t="go"></span><kbd>N</kbd></button>
       </footer>
@@ -425,11 +425,12 @@ export class Hud {
     this.root.classList.toggle("show-mods");
   }
 
-  /** Where the interface covers the sides of the board. */
+  /** What the two columns of the compact layout take from the board, a small gap included. */
   insets() {
-    const tight = COMPACT.matches && !this.root.hidden;
-    if (!tight) return { left: 0, right: 0, tight };
-    return { left: el(this.root, ".top").getBoundingClientRect().right, right: innerWidth - el(this.root, ".bottom").getBoundingClientRect().left, tight };
+    if (!COMPACT.matches || this.root.hidden) return undefined;
+    const left = el(this.root, ".top").getBoundingClientRect();
+    const right = el(this.root, ".bottom").getBoundingClientRect();
+    return { left: left.right + 3, right: innerWidth - right.left + 3, top: right.top, bottom: innerHeight - right.bottom };
   }
 
   hide(hidden: boolean) {
