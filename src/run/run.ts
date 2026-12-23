@@ -1,8 +1,8 @@
 import { RUN } from "../content/act";
-import { CRADLE, CRUCIBLE, GATE, LANDFALL, REACH, SLAG, SPAN, YARD } from "../content/maps";
+import { CORTEX, CRADLE, CRUCIBLE, GATE, GULLET, LANDFALL, MARROW, OSSUARY, REACH, SLAG, SPAN, YARD } from "../content/maps";
 import { ACTS } from "../content/missions";
 import { ANSWER, MAX_MUTATION, MUTATIONS, MUTATION_KINDS, wildsOf } from "../content/mutations";
-import { RELICS, RELIC_KINDS, STRONG_RELICS, modsOf } from "../content/relics";
+import { RELICS, RELIC_KINDS, modsOf, strongAfter } from "../content/relics";
 import { vary } from "../content/vary";
 import { streamOf } from "../sim/rng";
 import type { DamageType, GameMap, Genome, Mission, MutationKind, RelicKind, State, Swarm, TowerKind } from "../sim/types";
@@ -25,7 +25,7 @@ export interface MissionLog {
 export interface Run {
   v: 1;
   seed: number;
-  /** 1 or 2. */
+  /** From 1 on. */
   act: number;
   /** Position in the act; `lane` once a stop of the column is chosen. */
   column: number;
@@ -37,6 +37,8 @@ export interface Run {
   hybrids: Partial<Record<TowerKind, Genome>>;
   /** Towers whose genome is at level II; absent until there is one. */
   potent?: TowerKind[];
+  /** Second genomes; absent until there is one. */
+  twins?: Partial<Record<TowerKind, Genome>>;
   swarm: Swarm;
   /** The swarm's answer to the last mission; it takes hold in the next one. */
   adapting?: MutationKind;
@@ -56,6 +58,7 @@ export interface Run {
 const PLACES: { first: GameMap; middle: GameMap[]; last: GameMap }[] = [
   { first: LANDFALL, middle: [REACH, YARD], last: CRADLE },
   { first: GATE, middle: [SLAG, SPAN], last: CRUCIBLE },
+  { first: GULLET, middle: [MARROW, OSSUARY], last: CORTEX },
 ];
 /** Randomness of the first act keeps its names, so runs from before the second act go on unchanged. */
 const purpose = (name: string, act: number) => (act === 1 ? name : `${name}-${act}`);
@@ -143,6 +146,7 @@ export function missionOf(run: Run): Mission {
     swarm: run.swarm,
     hybrids: run.hybrids,
     ...(run.potent && { potent: run.potent }),
+    ...(run.twins && { twins: run.twins }),
     mods,
     toughness: (stage.toughness ?? 1) * (stop.elite ? RUN.elite.toughness : 1),
   };
@@ -176,7 +180,7 @@ export function finishMission(run: Run, end: Outcome): Run {
   const genomes = { ...run.genomes };
   for (const g of Object.keys(harvest) as Genome[]) genomes[g] += harvest[g]!;
   const random = streamOf(run.seed, purpose("relics", run.act), run.column);
-  const left = (boss ? STRONG_RELICS : RELIC_KINDS).filter((r) => !run.relics.includes(r));
+  const left = (boss ? strongAfter(run.act) : RELIC_KINDS).filter((r) => !run.relics.includes(r));
   const offers = Array.from({ length: RUN.offers }, () => left.splice(Math.floor(random() * left.length), 1)[0]);
   const core = boss ? end.core + Math.round((run.maxCore - end.core) * RUN.actRepair) : end.core;
   return { ...next, core, phase: boss ? "act" : "reward", genomes, harvest, adapting: ANSWER[mostDealt(end.dealt)], dealt: { ...end.dealt }, offers };
@@ -197,10 +201,22 @@ const used = (run: Run, job: "repair" | "splice") => (run.campUsed && run.campUs
 
 export const canRepair = (run: Run) => run.phase === "camp" && run.core < run.maxCore && (!run.campUsed || (crew(run) && run.campUsed === "splice"));
 
-/** What a tower's next step with a genome costs: taking it on, or raising the one it has to level II. Nothing when there is no step left. */
+export type Step = "mutate" | "replace" | "upgrade" | "add" | "swap";
+/** A tower's next step with a genome: taking it on, raising its own to level II, or, from the third act on, carrying it beside its own. */
+export function stepOf(run: Run, tower: TowerKind, genome: Genome): Step | undefined {
+  const own = run.hybrids[tower];
+  if (!own) return "mutate";
+  if (own === genome) return run.act > 1 && !run.potent?.includes(tower) ? "upgrade" : undefined;
+  if (run.act < 3) return "replace";
+  const twin = run.twins?.[tower];
+  return twin === genome ? undefined : twin ? "swap" : "add";
+}
+const PRICE: Record<Step, number> = { mutate: RUN.spliceGenomes, replace: RUN.spliceGenomes, upgrade: RUN.second, add: RUN.twin, swap: RUN.twin };
+
+/** What that step costs; nothing when there is none left. */
 export function splicePrice(run: Run, tower: TowerKind, genome: Genome) {
-  if (run.hybrids[tower] !== genome) return RUN.spliceGenomes;
-  return run.act > 1 && !run.potent?.includes(tower) ? RUN.second : undefined;
+  const step = stepOf(run, tower, genome);
+  return step && PRICE[step];
 }
 
 export const canSplice = (run: Run, tower: TowerKind, genome: Genome) =>
@@ -208,13 +224,14 @@ export const canSplice = (run: Run, tower: TowerKind, genome: Genome) =>
 
 export function splice(run: Run, tower: TowerKind, genome: Genome): Run {
   if (!canSplice(run, tower, genome)) return run;
+  const step = stepOf(run, tower, genome);
+  const paid: Run = { ...run, campUsed: used(run, "splice"), genomes: { ...run.genomes, [genome]: run.genomes[genome] - splicePrice(run, tower, genome)! } };
+  if (step === "add" || step === "swap") return { ...paid, twins: { ...run.twins, [tower]: genome } };
   // A new genome starts at level I.
   const others = (run.potent ?? []).filter((t) => t !== tower);
-  const potent = run.hybrids[tower] === genome ? [...others, tower] : others;
+  const potent = step === "upgrade" ? [...others, tower] : others;
   return {
-    ...run,
-    campUsed: used(run, "splice"),
-    genomes: { ...run.genomes, [genome]: run.genomes[genome] - splicePrice(run, tower, genome)! },
+    ...paid,
     hybrids: { ...run.hybrids, [tower]: genome },
     ...((run.potent || potent.length) && { potent }),
   };

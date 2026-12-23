@@ -18,6 +18,8 @@ interface RelicDef {
   mods?: (m: Mods) => void;
   /** Offered only between two acts; changes a rule instead of a value. */
   strong?: boolean;
+  /** Only after this act and later ones; after the first when absent. */
+  after?: number;
   /** Raises the core's maximum and repairs as much. */
   core?: number;
 }
@@ -44,10 +46,15 @@ export const RELICS: Record<RelicKind, RelicDef> = {
   light: { name: "Last Light", text: "Once per mission, a fatal hit leaves the core at 1 HP and freezes all aliens for 5 s. Does not work against bosses", strong: true, mods: (m) => (m.light = 5) },
   freeze: { name: "Deep Freeze", text: "Slowed aliens take 25% more damage", strong: true, mods: (m) => (m.freeze = 0.25) },
   veterans: { name: "Veteran Crews", text: "New towers start at level II for the level I price", strong: true, mods: (m) => (m.start = 2) },
+  bypass: { name: "Nerve Bypass", text: "Towers on raised cells ignore all resistances", strong: true, after: 2, mods: (m) => (m.bypass = true) },
+  finisher: { name: "Finishing Shot", text: "Aliens below 15% HP die at once. Does not work against bosses", strong: true, after: 2, mods: (m) => (m.finish = 0.15) },
+  barrier: { name: "Core Shield", text: "The first 4 aliens that reach the core each mission deal no damage. Does not work against bosses", strong: true, after: 2, mods: (m) => (m.barrier = 4) },
+  bounty: { name: "Bounty Contract", text: "Kills give 60% more ore", strong: true, after: 2, mods: (m) => (m.bounty = 1.6) },
 };
 const ALL = Object.keys(RELICS) as RelicKind[];
 export const RELIC_KINDS = ALL.filter((r) => !RELICS[r].strong);
-export const STRONG_RELICS = ALL.filter((r) => RELICS[r].strong);
+/** The strong relics offered after an act. */
+export const strongAfter = (act: number) => ALL.filter((r) => RELICS[r].strong && (RELICS[r].after ?? 1) <= act);
 
 export function modsOf(relics: RelicKind[]): Mods {
   const m: Mods = { ...BASE_MODS, damage: { ...BASE_MODS.damage } };

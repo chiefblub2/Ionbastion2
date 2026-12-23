@@ -2,8 +2,8 @@ import { RUN } from "../content/act";
 import { expect, test } from "vitest";
 import { GENOME_KINDS, HYBRIDS } from "../content/genomes";
 import { REACH } from "../content/maps";
-import { ANSWER, MAX_MUTATION, MUTATIONS, MUTATION_KINDS, RESIST_CAP } from "../content/mutations";
-import { BASE_MODS, RELICS, RELIC_KINDS, STRONG_RELICS, modsOf } from "../content/relics";
+import { ANSWER, HYBRID_PIERCE, MAX_MUTATION, MUTATIONS, MUTATION_KINDS, RESIST_CAP } from "../content/mutations";
+import { BASE_MODS, RELICS, RELIC_KINDS, modsOf, strongAfter } from "../content/relics";
 import { ACTS } from "../content/missions";
 import { TOWER_KINDS } from "../content/towers";
 import { vary } from "../content/vary";
@@ -46,7 +46,7 @@ test("resistance is capped, every mutation has a weak side, hybrids cut through"
     if (!m.resists) continue;
     expect(damageFactor(worst, m.resists)).toBeGreaterThanOrEqual(1 - RESIST_CAP);
     expect(damageFactor({ [kind]: 1 }, m.weakTo!)).toBeGreaterThan(1);
-    expect(damageFactor({ [kind]: 1 }, m.resists, true)).toBeGreaterThan(damageFactor({ [kind]: 1 }, m.resists));
+    expect(damageFactor({ [kind]: 1 }, m.resists, HYBRID_PIERCE)).toBeGreaterThan(damageFactor({ [kind]: 1 }, m.resists));
   }
 });
 
@@ -125,7 +125,7 @@ function paper(run: Run, until: (r: Run) => boolean = () => false): Run {
   return run;
 }
 
-test("a run has two acts, and only the second brings new mutations", () => {
+test("a run has three acts, and only the later ones bring new mutations", () => {
   for (const seed of [1, 2, 3]) {
     const end = paper(newRun(seed));
     expect(end).toMatchObject({ act: ACTS.length, phase: "won" });
@@ -143,7 +143,7 @@ test("runs from before the second act go on in the first", () => {
   expect(parseRun(JSON.stringify({ ...old, xenite: 12 }))).toEqual({ ...old, act: 1 });
   const act = paper(newRun(4), (r) => r.phase === "act");
   expect(parseRun(JSON.stringify(act))).toEqual(act);
-  expect(parseRun(JSON.stringify({ ...act, act: 3 }))).toBeUndefined();
+  expect(parseRun(JSON.stringify({ ...act, act: ACTS.length + 1 }))).toBeUndefined();
 });
 
 test("the Field Crew does both jobs of a camp, each repair once", () => {
@@ -160,7 +160,7 @@ test("offers never repeat an owned relic, and every relic changes something", ()
   const run = finishMission({ ...choose(newRun(9), 0), relics: RELIC_KINDS.slice(0, 6) }, outcome("shock"));
   expect(new Set(run.offers).size).toBe(run.offers.length);
   expect(run.offers.some((r) => run.relics.includes(r))).toBe(false);
-  for (const r of [...RELIC_KINDS, ...STRONG_RELICS.filter((r) => r !== "crew")]) expect(RELICS[r].core || JSON.stringify(modsOf([r])) !== JSON.stringify(BASE_MODS), r).toBeTruthy();
+  for (const r of [...RELIC_KINDS, ...strongAfter(9).filter((r) => r !== "crew")]) expect(RELICS[r].core || JSON.stringify(modsOf([r])) !== JSON.stringify(BASE_MODS), r).toBeTruthy();
   const at = { kind: "railgun", level: 1, x: 6, y: 2 } as const;
   expect(towerStats({ map: REACH, mods: modsOf(["tungsten"]) }, at).damage).toBeGreaterThan(towerStats({ map: REACH }, at).damage);
 });

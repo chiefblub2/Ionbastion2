@@ -2,14 +2,14 @@ import assert from "node:assert/strict";
 import type { Game } from "../src/sim/game";
 import type { BoardView } from "../src/render/view";
 import type { Run } from "../src/run/run";
-import { secondAct } from "../src/run/sample";
+import { wayInto } from "../src/run/sample";
 import { launch } from "./browser";
 
 /** Plays a whole run through the interface with real mouse and keyboard input (`npm run dev` running). Fails on any page error. Prints how long every step took. */
 type Hook = { __xeno: { game: Game; view: BoardView } };
 const browser = await launch();
-// Both acts at once, each in a window of its own. The second starts as a run that has just beaten the first.
-await Promise.all([colony(await open()), rifts(await open(secondAct(5)))]);
+// All acts at once, each in a window of its own. The later ones start as runs that have just beaten the boss before.
+await Promise.all([colony(await open()), rifts(await open(wayInto(2, 5))), hive(await open(wayInto(3, 5)))]);
 await browser.close();
 
 /** A window with the game and everything a player does in it. */
@@ -66,7 +66,8 @@ async function open(run?: Run) {
     since = Date.now();
   };
   const visible = (q: string) => page.locator(q).isVisible();
-  const hint = () => page.locator(".guide:not(.news)").innerText();
+  /** Waits for a hint; it follows the next picture, which may take a while with three windows at work. */
+  const hint = (text: RegExp) => page.waitForFunction((t) => new RegExp(t).test((document.querySelector(".guide:not(.news)") as HTMLElement | null)?.innerText ?? ""), text.source);
   /** Looks through what a mission brought, one step after the other, up to the relics. */
   const toRelics = async () => {
     while (await visible('[data-a="step"]')) await page.click('[data-a="step"]');
@@ -88,7 +89,7 @@ async function open(run?: Run) {
 async function colony({ page, errors, reload, state, click, find, step, visible, hint, toRelics, end }: Awaited<ReturnType<typeof open>>) {
   await page.click('[data-a="start"]');
   await page.waitForTimeout(400);
-  assert.match(await hint(), /Railgun/);
+  await hint(/Railgun/);
   step("a run starts with a hint");
   await page.click('[data-tool="railgun"]');
   const spot = await find("free");
@@ -101,7 +102,7 @@ async function colony({ page, errors, reload, state, click, find, step, visible,
   assert.match(await page.locator(".toast").innerText(), /can't build/);
   await page.keyboard.press("Escape");
   step("the path refuses a tower and says why");
-  assert.match(await hint(), /Start the wave/);
+  await hint(/Start the wave/);
   await page.keyboard.press("7");
   await page.waitForTimeout(150);
   assert.equal(await page.locator(".labels span").count(), (await state()).deposits.length);
@@ -308,9 +309,76 @@ async function rifts({ page, errors, reload, state, click, find, step, visible, 
     }
       await end("won");
   }
+  assert.match(await page.locator("main h1").innerText(), /tyrant defeated/i);
+  await toRelics();
+  await page.click(".strong .relic >> nth=0");
+  assert.match(await page.locator(".act-name").innerText(), /Act III/i);
+  step("the second boss opens the third act");
+  assert.deepEqual(errors, []);
+}
+
+async function hive({ page, errors, reload, state, click, step, visible, toRelics, end }: Awaited<ReturnType<typeof open>>) {
+  await page.click('[data-a="resume"]');
+  await toRelics();
+  await page.click(".relic >> nth=0");
+  await page.click('[data-choose="0"]');
+  await page.keyboard.press("1");
+  const nerve = await page.evaluate(() => {
+    const { game } = (window as never as Hook).__xeno;
+    const { map } = game.mission;
+    return map.cells.map((c, i) => ({ c, x: i % map.width, y: Math.floor(i / map.width) })).filter((p) => p.c === "nerve" && p.x > 4 && p.x < 14 && p.y > 2)[0];
+  });
+  await click(nerve);
+  await click(nerve);
+  assert.equal((await state()).towers.length, 1);
+  assert.match(await page.locator(".card .cell").innerText(), /ignores all alien resistances/);
+  await page.keyboard.press("Escape");
+  step("a tower on a nerve cell says what it gains");
+  await end("won");
+  await toRelics();
+  await page.click(".relic >> nth=0");
+  await page.click('[data-choose="0"]');
+  await end("won");
+  await toRelics();
+  await page.click(".relic >> nth=0");
+  await page.click('[data-choose="0"]');
+  await page.evaluate(() => {
+    const run = JSON.parse(localStorage.getItem("xeno:run")!);
+    Object.assign(run, { hybrids: { railgun: "chitin" }, potent: [], twins: {}, genomes: { chitin: 0, spore: 9, synapse: 0 } });
+    localStorage.setItem("xeno:run", JSON.stringify(run));
+  });
+  await reload();
+  await page.click('[data-a="resume"]');
+  await page.click("[data-genome]:has(b:text-is('9'))");
+  assert.match(await page.locator('[data-splice="railgun"]').innerText(), /^Add/);
+  await page.click('[data-splice="railgun"]');
+  assert.match(await page.locator(".splice.own").innerText(), /second genome/);
+  await page.click('[data-a="leave"]');
+  step("a camp in the hive adds a second genome");
+  await page.click('[data-choose="0"]');
+  await page.keyboard.press("i");
+  assert.equal(await page.locator(".mods .hybrid small").count(), 2);
+  await page.keyboard.press("Escape");
+  await end("won");
+  await toRelics();
+  await page.click(".relic >> nth=0");
+  await page.click('[data-choose="0"]');
+  await page.click('[data-a="leave"]');
+  await page.click('[data-choose="0"]');
+  // The boss in the phase in which it turns resistant.
+  await page.keyboard.press("n");
+  await page.evaluate(() => {
+    const { game } = (window as never as Hook).__xeno;
+    const s = game.state;
+    s.spawns = [];
+    s.aliens = [{ id: 9999, kind: "hivemind", hp: 5e5, maxHp: 1e6, distance: 4, pace: 1, act: 9, adapt: 0.1, hurt: { shock: 5 } }];
+  });
+  await page.waitForFunction(() => /shock damage/.test(document.querySelector(".boss .guard")?.textContent ?? ""));
+  step("the boss bar shows what the Hive Mind resists");
+  await end("won");
   assert.match(await page.locator("main h1").innerText(), /victory/i);
-  assert.equal(await page.locator(".log td:first-child").count(), 8);
-  step("the second boss wins the run");
+  assert.equal(await page.locator(".log td:first-child").count(), 12);
+  step("the third boss wins the run");
   await page.click('[data-a="start"]');
   assert.ok(!(await visible(".guide:not(.news)")));
   await end("lost");

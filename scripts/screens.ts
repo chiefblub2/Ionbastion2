@@ -1,6 +1,6 @@
 import { launch } from "./browser";
 import { type Outcome, type Run, choose, finishMission, leaveCamp, newRun, splice, takeRelic } from "../src/run/run";
-import { onPaper, secondAct } from "../src/run/sample";
+import { onPaper, wayInto } from "../src/run/sample";
 
 /** Pictures of every screen of a run into `shots/` (`npm run dev` running), and a check that nothing overflows sideways. `-- map camp` picks some. */
 const won = (dealt: Partial<Outcome["dealt"]>): Outcome => ({ status: "won", core: 14, kills: 118, mined: 640, dealt: { kinetic: 0, thermal: 0, shock: 0, acid: 0, ...dealt } });
@@ -17,12 +17,20 @@ run = { ...choose(run, 1), hybrids: { railgun: "chitin", mortar: "spore", arc: "
 states.hybrids = run;
 states.mutants = { ...run, swarm: { plating: 2, frenzy: 1, regrowth: 1, mucus: 1 } };
 states["mutants-heat"] = { ...run, swarm: { heatscale: 2, insulation: 2 } };
-states.act = secondAct(5);
+states.act = wayInto(2, 5);
 const rifts = takeRelic(states.act, states.act.offers[0]);
 states["map-rifts"] = rifts;
 states.boss = onPaper(rifts, (r) => r.column === 5 && r.phase === "map");
 states["camp-crew"] = { ...onPaper(rifts, (r) => r.phase === "camp"), relics: ["crew", "optics"], core: 9, genomes: { chitin: 3, spore: 2, synapse: 2 } };
 states["camp-second"] = { ...onPaper(rifts, (r) => r.phase === "camp"), hybrids: { railgun: "chitin", mortar: "chitin", arc: "synapse", flak: "spore" }, potent: ["mortar"], campUsed: "splice", genomes: { chitin: 5, spore: 2, synapse: 3 } };
+states["act-3"] = wayInto(3, 5);
+const hive = takeRelic(states["act-3"], states["act-3"].offers[0]);
+states["map-hive"] = onPaper(hive, (r) => r.column === 1);
+states["boss-hive"] = onPaper(hive, (r) => r.column === 5 && r.phase === "map");
+states["camp-twin"] = { ...onPaper(hive, (r) => r.phase === "camp"), hybrids: { railgun: "chitin", mortar: "chitin", arc: "synapse", flak: "spore", cryo: "spore" }, potent: ["mortar", "arc"], twins: { arc: "spore", railgun: "synapse" }, genomes: { chitin: 4, spore: 7, synapse: 5 } };
+states.hive = states["hive-boss"] = { ...states["boss-hive"], column: 5, lane: 0, phase: "mission", swarm: {} };
+states["hive-mutants"] = { ...states.hive, swarm: { coldblood: 2, bloodlust: 2 } };
+states.twins = { ...states.hive, hybrids: { railgun: "chitin", mortar: "spore", arc: "synapse", acid: "chitin", flak: "spore", cryo: "synapse" }, potent: ["railgun", "mortar", "arc", "acid", "flak", "cryo"], twins: { railgun: "synapse", mortar: "chitin", arc: "spore", acid: "spore", flak: "synapse", cryo: "chitin" } };
 states.won = onPaper(rifts, (r) => r.phase === "won");
 states.rifts = states["rift-boss"] = { ...states.boss, column: 5, lane: 0, phase: "mission", swarm: { carapace: 2, overbrood: 1 } };
 states.second = { ...states.rifts, hybrids: { railgun: "chitin", mortar: "spore", arc: "synapse", acid: "chitin", flak: "spore", cryo: "synapse" }, potent: ["railgun", "mortar", "arc", "acid", "flak", "cryo"] };
@@ -40,6 +48,10 @@ INJECT["rift-boss"] = line('["tyrant"]', 1, "0.34, 0.2");
 INJECT["level-4"] = `["railgun", "mortar", "arc", "acid", "flak", "cryo"].forEach((kind, i) => { for (const level of [3, 4]) game.state.towers.push({ id: 100 + i * 9 + level, kind, x: 6 + i * 1.4, y: 3 + level * 1.1, level, cooldown: 0, spent: 0, priority: "first", damageDealt: 0, kills: 0 }); }); view.camera.look(0, 1, 0.36, 0.1);`;
 
 INJECT.second = INJECT["level-4"];
+INJECT.twins = INJECT["level-4"];
+INJECT.hive = line('["ravager", "shade", "carrier", "binder", "gnawer"]', 1.1, "0.3, 0");
+INJECT["hive-mutants"] = INJECT.hive;
+INJECT["hive-boss"] = line('["hivemind"]', 1, "0.34, 0.2").replace("act: 1", 'act: 99, adapt: 99, guard: "kinetic", hp: 5e5');
 
 const only = process.argv.slice(2).filter((a) => a !== "--");
 const browser = await launch();

@@ -333,18 +333,19 @@ const MOVE: Record<Motion, { head: string; body: string }> = {
   none: { head: "", body: "" },
   // Living tissue swells and glows in a slow beat; what is still metal keeps its shape.
   pulse: { head: "", body: "transformed += normal * .009 * sin(uTime * 2.6 + position.y * 9.) * step(surf.x, .01);" },
-  // `anim`: stride phase, stride strength, bite strength, death progress.
+  // `anim`: stride phase, stride strength, bite strength, death progress (negative: half there, without falling).
   limb: {
     head: "attribute vec4 limb; attribute vec4 anim; attribute vec3 flash; varying vec3 vFlash; varying float vDeath;",
     body: /* glsl */ `
-      vFlash = flash; vDeath = anim.w;
+      vFlash = flash; vDeath = abs(anim.w);
+      float sink = max(0., anim.w);
       float stride = anim.x + limb.x;
       transformed.x += sin(stride) * limb.y * anim.y;
       transformed.y += max(0., cos(stride)) * limb.z * anim.y;
       transformed.z += limb.w * (.35 + .65 * abs(sin(uTime * 14.))) * anim.z;
       transformed.y += sin(anim.x * 2.) * .012 * anim.y * step(limb.z, .0001);
-      transformed.y *= 1. - .75 * anim.w;
-      transformed.xz *= 1. + .35 * anim.w;`,
+      transformed.y *= 1. - .75 * sink;
+      transformed.xz *= 1. + .35 * sink;`,
   },
   sway: {
     head: "",

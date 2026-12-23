@@ -1,6 +1,7 @@
 import { MUTATIONS, RESIST, WEAKNESS } from "../content/mutations";
 import { SPECIALS } from "../content/missions";
-import type { AlienDef, Attack, Graft, Mission, MutationKind, TowerDef, TowerLevel } from "../sim/types";
+import { RAISED_RANGE, VENT_PACE } from "../content/economy";
+import type { AlienDef, Attack, CellKind, DamageType, Graft, Mission, Mods, MutationKind, TowerDef, TowerLevel } from "../sim/types";
 
 /** Every text about values comes from the data, so it can never promise something else. */
 export const num = (v: number) => String(Math.round(v * 10) / 10);
@@ -47,6 +48,9 @@ export function alienTraits(def: AlienDef): string[] {
   if (def.crust) out.push(`blocks the first ${def.crust} hits`);
   if (def.flare) out.push("stuns nearby towers on death");
   if (def.warm && !def.phases) out.push("immune to slow");
+  if (def.fury) out.push(`up to ${percent(def.fury)} faster as it loses HP`);
+  if (def.veil) out.push(`takes ${percent(def.veil)} less damage unless slowed or stunned`);
+  if (def.link) out.push(`nearby aliens share ${percent(def.link.share)} of the damage they take`);
   if (def.shield) out.push(`nearby aliens take ${percent(def.shield.share)} less damage`);
   return out;
 }
@@ -80,12 +84,22 @@ export function mutationParts(kind: MutationKind, level: number) {
   if (m.armor) parts.push(`+${num(m.armor * level)} armor`);
   if (m.more) parts.push(`${signed(m.more * level)} aliens`);
   if (m.speed) parts.push(`${signed(m.speed * level)} speed`);
+  if (m.thaw) parts.push(`Slows and stuns are ${percent(m.thaw * level)} weaker`);
+  if (m.rush) parts.push(`${signed(m.rush * level)} speed below 50% HP`);
   if (m.hp) parts.push(`${signed(m.hp * level)} HP`);
   if (m.weakTo) parts.push(`${percent(WEAKNESS * level)} weaker to ${m.weakTo} damage`);
   return parts;
 }
 export const mutationText = (kind: MutationKind, level: number) => mutationParts(kind, level).join(", ");
 export const mutationName = (kind: MutationKind, level: number) => `${MUTATIONS[kind].name} ${roman(level)}`;
+
+/** What the cell under a tower gives it. */
+export function cellText(cell: CellKind, { ground = 1, bypass }: Partial<Mods> = {}) {
+  if (cell === "nerve") return "Nerve cell: ignores all alien resistances";
+  if (cell === "vent") return `Heat vent: fires ${num((1 / (1 - (1 - VENT_PACE) * ground) - 1) * 100)}% faster`;
+  if (cell === "raised") return `Raised cell: +${num(RAISED_RANGE * ground)} range${bypass ? ", ignores all alien resistances" : ""}`;
+}
+export const adaptText = (type: DamageType) => `The Hive Mind is now resistant to ${type} damage`;
 
 export function graftText(g: Graft) {
   switch (g.kind) {

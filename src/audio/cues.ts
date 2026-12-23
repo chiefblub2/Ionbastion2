@@ -14,6 +14,7 @@ const BODY: Record<AlienKind, SoundId> = {
   gnawer: "death-medium", mender: "death-medium", burrower: "death-medium",
   broodsac: "death-large", bulwark: "death-large", matriarch: "death-boss",
   cinderling: "death-ember", emberwing: "death-ember", ashweaver: "death-medium", slagback: "death-slag", tyrant: "death-boss",
+  ravager: "death-bone", shade: "death-bone", carrier: "death-large", binder: "death-bone", hivemind: "death-boss",
 };
 const SHOT: Record<TowerKind, SoundId> = { railgun: "rail", mortar: "launch", arc: "arc", acid: "spray", flak: "burst", cryo: "frost" };
 
@@ -37,9 +38,11 @@ const CUES: { [T in GameEvent["type"]]: (e: Of<T>, game: Game) => Cue[] } = {
   frost: (e, g) => shot(g, e.tower),
   blast: (e) => [{ id: "blast", at: e.at, speed: Math.min(1.15, Math.max(0.8, 1.35 - e.radius * 0.25)) }],
   spores: (e) => [{ id: "spores", at: e.at }],
-  death: (e) => [{ id: BODY[e.kind], at: e.at, speed: e.kind === "mite" ? 1.25 : e.kind === "tyrant" ? 0.85 : 1 }],
+  death: (e) => [{ id: BODY[e.kind], at: e.at, speed: ({ mite: 1.25, shade: 1.15, tyrant: 0.85, hivemind: 0.78 } as Partial<Record<AlienKind, number>>)[e.kind] ?? 1 }],
   brood: (e) => [{ id: "brood", at: e.at }],
   phase: () => [{ id: "phase" }],
+  adapt: (e) => [{ id: "adapt", at: e.at }],
+  shielded: (e) => [{ id: "barrier", at: e.at }],
   screech: (e) => [{ id: "screech", at: e.at }],
   heat: (e) => [{ id: "heat", at: e.at }],
   flare: (e) => [{ id: "flare", at: e.at }],

@@ -1,10 +1,12 @@
 import { Mesh, MeshLambertMaterial, Vector2, Vector3 } from "three";
 import { ALIENS } from "../content/aliens";
 import { TOWERS } from "../content/towers";
-import { burrowOf, isBelow, phaseOf } from "../sim/aliens";
+import { burrowOf, isBelow, phaseOf, veilOn } from "../sim/aliens";
+import { dist, pointAt } from "../sim/path";
 import { towerStats } from "../sim/combat";
 import { STEP, type Game } from "../sim/game";
 import { drillMaxHp } from "../sim/mining";
+import { genesOf } from "../sim/mutation";
 import type { Alien, AlienKind, Drill, GameEvent, GameMap, Point, Tower, TowerKind } from "../sim/types";
 import { FLIGHT, type Pose, STRIDE, Swarm } from "./aliens";
 import { type BiomeLook, lookOf } from "./biome";
@@ -171,8 +173,7 @@ export class BoardView {
 
   /** The model of a tower with the genome it has in this mission. */
   private model(kind: TowerKind | "drill", level: number) {
-    const { hybrids, potent } = this.game.mission;
-    return kind === "drill" ? createModel(kind, level) : createModel(kind, level, hybrids?.[kind], potent?.includes(kind));
+    return kind === "drill" ? createModel(kind, level) : createModel(kind, level, genesOf(this.game.mission, kind));
   }
 
   private unit(id: number, kind: TowerKind | "drill", level: number, at: Point) {
@@ -287,6 +288,14 @@ export class BoardView {
           this.fx.screech(this.toWorld(e.at, 0.3), e.radius);
           this.camera.kick(1);
           break;
+        case "adapt": {
+          const at = this.body(e.alien);
+          if (at) this.fx.adapt(at, FX[e.damage]);
+          break;
+        }
+        case "shielded":
+          this.fx.shielded(this.toWorld(e.at, 0.35));
+          break;
         case "phase": {
           const at = this.body(e.alien);
           if (at) this.fx.screech(at, 1.6);
@@ -342,6 +351,22 @@ export class BoardView {
   private body(id: number) {
     const p = this.poses.get(id);
     return p && new Vector3(p.x, p.y + (ALIENS[p.kind].layer === "air" ? 0 : ALIENS[p.kind].size * 0.75), p.z);
+  }
+
+  /** Threads from a Binder to whoever shares damage with it. Needs the positions of all of them. */
+  private tether(binder: Alien, dt: number) {
+    const s = this.game.state;
+    const from = this.body(binder.id);
+    if (!from) return;
+    from.y += 0.4;
+    const at = pointAt(this.map, binder.distance);
+    for (const a of s.aliens) {
+      // A new thread just before the last one fades.
+      const beat = this.time / 0.28 + hash01(a.id, binder.id);
+      if (Math.floor(beat) === Math.floor(beat - dt / 0.28) || ALIENS[a.kind].link || ALIENS[a.kind].phases || dist(at, pointAt(this.map, a.distance)) > ALIENS[binder.kind].link!.radius) continue;
+      const to = this.body(a.id);
+      if (to) this.fx.thread(from, to);
+    }
   }
 
   /** How much the way turns ahead. */
@@ -412,12 +437,14 @@ export class BoardView {
     for (const alien of s.aliens) {
       const pose = this.pose(alien, alpha, dt);
       this.poses.set(alien.id, pose);
-      this.swarm.put(alien.kind, pose);
+      // Unheld, a Shade is only half there.
+      this.swarm.put(alien.kind, veilOn(alien) ? { ...pose, death: -0.3 } : pose);
       if (dt && (alien.crack || alien.stun) && hash01(s.tick, alien.id) < 0.12) {
         const at = this.body(alien.id);
         if (at) this.fx.mark(at, alien.stun && alien.stun.left > 0 ? 0xc58bff : 0xffb35a);
       }
       const def = ALIENS[alien.kind];
+      if (alien.guard && dt && hash01(s.tick, alien.id, 7) < 0.6) this.fx.guard(new Vector3(pose.x, -PATH_DEPTH + 0.1, pose.z), FX[alien.guard]);
       const hidden = isBelow(alien);
       if (hidden && dt && hash01(s.tick, alien.id) < 0.35) this.fx.dirt(new Vector3(pose.x, -PATH_DEPTH + 0.05, pose.z));
       const crust = alien.crust && alien.crust / (def.crust ?? phaseOf(alien)?.crust?.hits ?? alien.crust);
@@ -425,6 +452,7 @@ export class BoardView {
       if (def.shield && dt && hash01(s.tick, alien.id) < 0.3) this.fx.veil(new Vector3(pose.x, -PATH_DEPTH + 0.1, pose.z), def.shield.radius);
       if (def.phases && def.warm && dt && hash01(s.tick, alien.id, 5) < 0.4) this.fx.furnace(new Vector3(pose.x, pose.y + 1.4, pose.z));
     }
+    if (dt) for (const alien of s.aliens) if (ALIENS[alien.kind].link) this.tether(alien, dt);
     for (const id of this.flashes.keys()) if (!this.poses.has(id)) this.flashes.delete(id);
     for (const id of this.bites.keys()) if (!this.poses.has(id)) this.bites.delete(id);
     // The last death ends the wave and stops its clock, so bodies go on in real time then, like the effects.

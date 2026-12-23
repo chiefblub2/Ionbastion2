@@ -2,11 +2,11 @@ import { MUTATIONS } from "../content/mutations";
 import { TOWERS, TOWER_KINDS } from "../content/towers";
 import { towerFactor } from "../sim/mutation";
 import { DAMAGE_TYPES } from "../run/run";
-import type { Mission, State, TowerKind } from "../sim/types";
+import type { Mission, Point, State, TowerKind } from "../sim/types";
 import { mutationName, signed } from "./facts";
 
 /** What decides how well a tower does against a swarm. */
-export type Front = Pick<Mission, "swarm" | "hybrids" | "mods">;
+export type Front = Pick<Mission, "swarm" | "hybrids" | "mods"> & { map?: Mission["map"] };
 
 export interface Verdict {
   factor: number;
@@ -16,10 +16,10 @@ export interface Verdict {
   text: string;
 }
 
-/** What the swarm makes of a tower's damage; nothing when it takes it like any other. */
-export function verdictOf(front: Front, kind: TowerKind): Verdict | undefined {
+/** What the swarm makes of a tower's damage, on its cell when it stands; nothing when it takes it like any other. */
+export function verdictOf(front: Front, kind: TowerKind, at?: Point): Verdict | undefined {
   const { type } = TOWERS[kind];
-  const factor = towerFactor(front, kind);
+  const factor = towerFactor(front, { kind, ...(at && { x: at.x, y: at.y }) });
   if (!type || Math.abs(factor - 1) < 0.005) return;
   const swarm = Object.entries(front.swarm ?? {}) as [keyof typeof MUTATIONS, number][];
   const why = swarm.filter(([k]) => MUTATIONS[k][factor < 1 ? "resists" : "weakTo"] === type).map(([k, level]) => mutationName(k, level));

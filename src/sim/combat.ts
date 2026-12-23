@@ -2,9 +2,9 @@ import { ALIENS } from "../content/aliens";
 import { RAISED_RANGE, VENT_PACE } from "../content/economy";
 import { TOWERS } from "../content/towers";
 import { BASE_MODS } from "../content/relics";
-import { armorOf, canHit, phaseOf, shieldOn, silence, spawn } from "./aliens";
+import { armorOf, canHit, linkedTo, phaseOf, shieldOn, silence, spawn, veilOn } from "./aliens";
 import type { Game } from "./game";
-import { damageFactor, graftOf, infect } from "./mutation";
+import { damageFactor, graftsOf, infect, pierceOf, swarmChill } from "./mutation";
 import { dist, pointAt } from "./path";
 import type { Alien, Attack, DamageType, Mission, Point, Tower, TowerLevel } from "./types";
 
@@ -36,10 +36,12 @@ interface Hit {
   overTime?: boolean;
   /** From an alien that burst: it sets off no further bursts. */
   echo?: boolean;
+  /** Passed on by a Binder: resistances and armor have had their say. */
+  shared?: boolean;
 }
 
 /** The single way to hurt an alien. */
-export function damage(game: Game, alien: Alien, { amount, type, source, overTime, echo }: Hit) {
+export function damage(game: Game, alien: Alien, { amount, type, source, overTime, echo, shared }: Hit) {
   if (alien.hp <= 0) return;
   const s = game.state;
   const { swarm, map, mods = BASE_MODS } = game.mission;
@@ -52,16 +54,25 @@ export function damage(game: Game, alien: Alien, { amount, type, source, overTim
   }
   const before = phaseOf(alien);
   const tower = s.towers.find((t) => t.id === source);
-  const hybrid = !!tower && !!graftOf(game.mission, tower.kind);
-  const factor = damageFactor(swarm, type, hybrid, mods.kindred ? 1 : undefined);
-  amount *= factor * (1 + (alien.crack?.share ?? 0)) * (1 + (alien.slow ? (mods.freeze ?? 0) + (alien.slow.expose ?? 0) : 0)) * (1 - shieldOn(game, alien));
-  const dealt = Math.min(alien.hp, overTime ? amount : Math.max(amount * ARMOR_FLOOR, amount - armorOf(alien, swarm)));
+  const pierce = tower ? pierceOf(game.mission, tower) : 0;
+  const factor = shared ? 1 : damageFactor(swarm, type, pierce) * (alien.guard === type ? 1 - (before?.adapt?.share ?? 0) * (1 - pierce) : 1);
+  if (!shared) amount *= factor * (1 + (alien.crack?.share ?? 0)) * (1 + (alien.slow ? (mods.freeze ?? 0) + (alien.slow.expose ?? 0) : 0)) * (1 - shieldOn(game, alien)) * (1 - veilOn(alien));
+  if (!overTime) amount = Math.max(amount * ARMOR_FLOOR, amount - armorOf(alien, swarm));
+  const { others, share } = shared ? { others: [], share: 0 } : linkedTo(game, alien);
+  if (others.length) {
+    const part = (amount * share) / others.length;
+    amount *= 1 - share;
+    for (const other of others) damage(game, other, { amount: part, type, source, overTime: true, echo, shared: true });
+  }
+  let dealt = Math.min(alien.hp, amount);
   const at = pointAt(map, alien.distance);
+  const def = ALIENS[alien.kind];
+  if (mods.finish && !def.phases && alien.hp - dealt < alien.maxHp * mods.finish) dealt = alien.hp;
   alien.hp -= dealt;
+  if (before?.adapt) alien.hurt = { ...alien.hurt, [type]: (alien.hurt?.[type] ?? 0) + dealt };
   s.dealt[type] += dealt;
   if (tower) tower.damageDealt += dealt;
   if (!overTime) game.emit({ type: "hit", alien: alien.id, at, amount: dealt, damage: type, factor });
-  const def = ALIENS[alien.kind];
   if (alien.hp > 0) {
     const after = phaseOf(alien);
     if (after && after !== before) game.emit({ type: "phase", alien: alien.id, phase: def.phases!.indexOf(after) + 1 });
@@ -69,9 +80,10 @@ export function damage(game: Game, alien: Alien, { amount, type, source, overTim
   }
   if (tower) tower.kills++;
   s.kills++;
-  s.ore += def.bounty;
-  s.income.kills += def.bounty;
-  game.emit({ type: "death", alien: alien.id, kind: alien.kind, at, damage: type, bounty: def.bounty });
+  const bounty = Math.round(def.bounty * (mods.bounty ?? 1));
+  s.ore += bounty;
+  s.income.kills += bounty;
+  game.emit({ type: "death", alien: alien.id, kind: alien.kind, at, damage: type, bounty });
   for (let i = 0; i < (def.split?.count ?? 0); i++) spawn(game, def.split!.alien, alien.distance + 0.25 - i * 0.16);
   if (def.flare) {
     silence(game, at, def.flare.radius, def.flare.time);
@@ -136,10 +148,10 @@ export function attack(game: Game, dt: number) {
     if (!target) continue;
     tower.cooldown = stats.interval;
     tower.aim = at(target);
-    const graft = graftOf(game.mission, tower.kind);
+    const stun = graftsOf(game.mission, tower.kind).find((g) => g.kind === "stun");
     const { twice } = game.mission.mods ?? {};
-    if (graft?.kind === "stun" || twice) tower.shots = (tower.shots ?? 0) + 1;
-    if (graft?.kind === "stun") tower.charged = tower.shots! % graft.every === 0;
+    if (stun || twice) tower.shots = (tower.shots ?? 0) + 1;
+    if (stun) tower.charged = tower.shots! % stun.every === 0;
     fire(game, tower, stats, target, at);
     if (twice && tower.shots! % twice === 0) fire(game, tower, stats, target, at);
   }
@@ -203,7 +215,9 @@ const FIRE: Fire = {
     game.emit({ type: "frost", tower: tower.id, radius: stats.range });
     for (const alien of around(game, tower, tower, stats.range, at)) {
       // Bosses shrug off half of it.
-      const factor = ALIENS[alien.kind].phases ? 1 - (1 - spec.factor) / 2 : spec.factor;
+      const full = ALIENS[alien.kind].phases ? 1 - (1 - spec.factor) / 2 : spec.factor;
+      const chill = swarmChill(game.mission.swarm);
+      const factor = chill === 1 ? full : 1 - (1 - full) * chill;
       if (!ALIENS[alien.kind].warm && (!alien.slow || alien.slow.factor >= factor)) alien.slow = { factor, left: spec.duration, expose: spec.expose };
       infect(game.mission, tower, alien);
     }

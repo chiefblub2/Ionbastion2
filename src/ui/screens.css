@@ -37,10 +37,11 @@
 .stop:only-child { max-width: 860px; }
 .stop.elite { border-color: rgb(255 90 102 / 0.55); }
 .stop h2 { font-size: 26px; } .stop header { display: flex; gap: 18px; width: 100%; justify-content: space-between; } .stop header p { color: var(--dim); margin-top: 4px; }
+.stop .sides { margin-bottom: 8px; }
 .stop-body { display: grid; gap: 14px; flex: 1; width: 100%; align-content: start; }
 .aliens { display: flex; flex-wrap: wrap; gap: 2px 14px; }
 .sketch { flex: none; width: 168px; } .sketch polyline { fill: none; stroke: #a43a86; stroke-width: 0.8; stroke-linejoin: round; stroke-linecap: round; }
-.sketch .ore { fill: var(--ore); } .sketch .nest { fill: #ff4fb0; } .sketch .core { fill: var(--ion); } .sketch.ember polyline { stroke: #8f2f33; } .sketch.ember .nest { fill: #ff4a30; }
+.sketch .ore { fill: var(--ore); } .sketch .nest { fill: #ff4fb0; } .sketch .core { fill: var(--ion); } .sketch.ember polyline { stroke: #8f2f33; } .sketch.ember .nest { fill: #ff4a30; } .sketch.hive polyline { stroke: #a8323c; } .sketch.hive .nest { fill: #ff3a4a; }
 .swarm { list-style: none; margin: 0; padding: 0; display: grid; gap: 7px 18px; } .stop .swarm { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); } .swarm li { display: grid; align-content: start; } .swarm b { font-weight: 600; } .swarm span { color: var(--dim); font-size: 14px; }
 .swarm .up b { color: #ff9fd0; } .swarm em { font-style: normal; color: var(--warm); }
 
@@ -69,10 +70,13 @@
 .wave .swarm-now { display: flex; flex-wrap: wrap; max-width: 520px; gap: 0 14px; justify-content: center; font-size: 13px; color: #ff9fd0; margin-top: 3px; } .swarm-now:empty { display: none !important; } .swarm-now span { cursor: help; }
 .guide { position: absolute; left: 50%; bottom: 182px; translate: -50% 0; max-width: 480px; padding: 11px 18px; border-color: var(--ion); text-align: center; font-size: 16px; } .guide[hidden] { display: none; }
 .guide:not([hidden]) ~ .toast { bottom: 252px; }
-.graft { color: var(--g) !important; margin-bottom: 10px; }
+.graft { color: var(--g) !important; margin-bottom: 10px; } .cell { color: var(--warm) !important; margin-bottom: 10px; }
 .act-name { font-size: 26px; } .act-name small { font-size: 14px; font-weight: 600; letter-spacing: 0.08em; color: var(--warm); margin-right: 8px; }
 .next-act { border-color: #ff7a3a; } .next-act b { color: #ffb27a; }
 .strong .relic { border-color: #ffb45a; } .strong .relic b { color: #ffc77a; }
 .log .act-row th { color: var(--warm); padding-top: 10px; }
 @media (max-width: 900px) { .stops { flex-direction: column; align-items: center; } .camp, .splices, .choices { grid-template-columns: 1fr; } .track { font-size: 12px; } }
 @media (max-height: 800px) { .page { padding: 12px 0; gap: 14px; } .stop { padding: 14px 20px 16px; gap: 10px; } .stop h2 { font-size: 23px; } .stop-body { gap: 9px; } .sketch { width: 128px; } .stop .go { height: 48px; } .log th, .log td { padding-top: 5px; padding-bottom: 5px; } .screen { padding-bottom: 14px; } .screen h1 { font-size: 32px; } .lead { margin-top: -8px; } .screen.title h1 { font-size: clamp(90px, 15vw, 150px); } .lab { padding: 12px 18px; gap: 9px; } .splice { grid-template-columns: 64px 1fr; padding: 7px 12px; } .splice .act, .splice strong { margin-top: 5px; padding: 6px 8px; } .splice img { width: 64px; height: 64px; } }
+/* However long a card or a camp gets, the way on stays in sight. */
+.page > .go { position: sticky; bottom: 0; z-index: 1; }
+@media (max-height: 800px) { .stop .go { order: 1; } .stop-body { order: 2; } }

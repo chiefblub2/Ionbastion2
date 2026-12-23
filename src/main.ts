@@ -7,7 +7,7 @@ import "./ui/phone.css";
 import { bindBoard } from "./input";
 import { snap } from "./touch";
 import { Sound } from "./audio/sound";
-import { ACTS, DRAFTS } from "./content/missions";
+import { ACTS } from "./content/missions";
 import { TOWER_KINDS } from "./content/towers";
 import { modelIcons } from "./render/icons";
 import { IDLE_RATE, PLAY_RATE, Pace } from "./render/pace";
@@ -15,15 +15,15 @@ import { QUALITY, type QualityLevel, loadQuality, saveQuality } from "./render/q
 import { device } from "./render/stage";
 import { BoardView } from "./render/view";
 import { drillPrice, drillRate } from "./sim/mining";
-import { earlyText, incomeText } from "./ui/facts";
+import { adaptText, earlyText, incomeText } from "./ui/facts";
 import { type Journal, newJournal, replay } from "./run/journal";
 import { type Run, actOf, choose, finishMission, leaveCamp, missionOf, newRun, newsOf, repair, splice, stopOf, takeRelic } from "./run/run";
 import { loadJournal, loadRun, readFlag, saveJournal, saveRun, writeFlag } from "./run/storage";
 import { Game, STEP } from "./sim/game";
-import { towerFactor } from "./sim/mutation";
+import { genesOf, towerFactor } from "./sim/mutation";
 import type { Command, Drill, Point, Tower } from "./sim/types";
 import { CALM, UPRIGHT, explainOnTap, touching } from "./ui/device";
-import { secondAct } from "./run/sample";
+import { wayInto } from "./run/sample";
 import { Hud, TOOLS, type Tool } from "./ui/hud";
 import { Screens } from "./ui/screens";
 
@@ -40,7 +40,7 @@ app.append(board);
 
 const query = new URLSearchParams(location.search);
 /** `?mission=<id>` opens one mission outside any run, for scripts and testing. */
-const single = [...ACTS.flatMap((a) => a.missions), ...DRAFTS].find((m) => m.id === query.get("mission"));
+const single = ACTS.flatMap((a) => a.missions).find((m) => m.id === query.get("mission"));
 const sound = new Sound();
 let run = loadRun();
 let journal: Journal | undefined;
@@ -72,7 +72,7 @@ const screens = new Screens(app, {
   repair: () => go(repair(run!)),
   leave: () => go(leaveCamp(run!)),
   title: () => title(),
-}, (kind, genome, second) => modelIcons(TOWER_KINDS.map((k) => [k, genome, second]))(kind, genome, second));
+}, (kind, genes) => modelIcons(TOWER_KINDS.map((k) => [k, genes]))(kind, genes));
 
 function go(next: Run) {
   run = next;
@@ -190,8 +190,7 @@ function show() {
       show();
     },
   }, (tool) => {
-    const { hybrids, potent } = game.mission;
-    const look = (t: Tool): Parameters<typeof modelIcons>[0][number] => (t === "drill" ? [t] : [t, hybrids?.[t], potent?.includes(t)]);
+    const look = (t: Tool): Parameters<typeof modelIcons>[0][number] => (t === "drill" ? [t] : [t, genesOf(game.mission, t)]);
     return modelIcons(TOOLS.map(look))(...look(tool));
   }, journal && run ? {
     guide: guided(),
@@ -338,7 +337,9 @@ function frame(now: number) {
   for (const e of events) {
     if (e.type === "mine") hud.float(view.project(e.at, 0.9), `+${e.amount}`, "ore");
     if (e.type === "hit" && e.factor < 1) resisted(e.at);
-    if (e.type === "spray" && towerFactor(game.mission, "acid") < 1) resisted(e.to);
+    if (e.type === "spray" && towerFactor(game.mission, game.state.towers.find((t) => t.id === e.tower)!) < 1) resisted(e.to);
+    if (e.type === "adapt") hud.toast(adaptText(e.damage), true, 3000);
+    if (e.type === "shielded") hud.toast(`Core Shield: ${e.left} left`, false, 2600);
     if (e.type === "early") hud.toast(earlyText(e), false, 3600);
     if (e.type === "wave-clear") hud.toast(incomeText(e), false, 3600);
     if (e.type === "drill-lost") {
@@ -383,9 +384,10 @@ board.querySelector("canvas")!.addEventListener("webglcontextrestored", () => {
   keep();
   location.reload();
 });
-if (query.get("act") === "2") {
-  // Testing: a run as the second act usually finds it. Kept out of the way of the player's own run until a choice is made.
-  run = secondAct(Number(query.get("seed") ?? 1));
+const act = Number(query.get("act"));
+if (act > 1 && ACTS[act - 1]) {
+  // Testing: a run as this act usually finds it. Kept out of the way of the player's own run until a choice is made.
+  run = wayInto(act, Number(query.get("seed") ?? 1));
   screens.show("run", run);
   hud.hide(true);
 } else if (!single) title();

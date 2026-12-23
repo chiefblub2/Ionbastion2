@@ -8,11 +8,11 @@ Notes for agents working on ION BASTION 2: XENO. Design and progress: `docs/desi
 npm run dev      # game on :4180
 npm test         # unit tests
 npm run build    # tsc --noEmit && vite build
-npx vite-node scripts/run-balance.ts -- 40       # bot plays whole runs with different plans, about a minute; `-- 1-40 smart` plays those seeds with that plan only (start several at once); `act2` starts at the way into the second act
+npx vite-node scripts/run-balance.ts -- 40       # bot plays whole runs with different plans, about a minute; `-- 1-40 smart` plays those seeds with that plan only (start several at once); `act2` and `act3` start at the way into that act
 npx vite-node scripts/balance.ts                 # the same for single missions without mutations
-npx vite-node scripts/wave-lists.ts -- 1-34      # how hard each wave list and special wave is; `act2` for the second act; about a minute, start several ranges at once
+npx vite-node scripts/wave-lists.ts -- 1-34      # how hard each wave list and special wave is; `act2`, `act3` for the later acts; about a minute, start several ranges at once
 # with `npm run dev` running (headless Chrome, software WebGL):
-npx vite-node scripts/playtest.ts                # real mouse and keyboard plays a whole run through the interface, both acts at once, a good minute
+npx vite-node scripts/playtest.ts                # real mouse and keyboard plays a whole run through the interface, all acts at once, a good minute
 npx vite-node scripts/phone.ts -- mission 874     # touch input and layout on phones: `mission` or `menus`, sizes 667, 874, 956 and 402 (menus upright); about 30 s each
 npx vite-node scripts/golden.ts                  # fingerprint of the first act: save it before a change of the rules, diff it after
 npx vite-node scripts/screens.ts -- map camp     # run screens, hybrids and mutants into shots/, checks overflow
@@ -23,7 +23,7 @@ npx vite-node scripts/sound-check.ts             # a battle through the real mix
 # /sounds.html plays every sound and that battle (development only)
 ```
 
-URL switches: `?mission=<id>` (one mission outside a run), `?act=2` (a prepared run at the way into the second act, `&seed=<n>`; it replaces the stored run with the first choice), `?quality=low|medium|high`, `?fps` or the `F` key (frame meter). The page exposes `window.__xeno` (`game`, `view`) for scripts.
+URL switches: `?mission=<id>` (one mission outside a run), `?act=2`, `?act=3` (a prepared run at the way into that act, `&seed=<n>`; it replaces the stored run with the first choice), `?quality=low|medium|high`, `?fps` or the `F` key (frame meter). The page exposes `window.__xeno` (`game`, `view`) for scripts.
 
 Run `npm test` and `npm run build` before every push. Every push to `main` deploys to GitHub Pages (`.github/workflows/pages.yml`, base path from `VITE_BASE`). `three` stays below 0.188 until `postprocessing` supports it.
 
@@ -38,6 +38,8 @@ Run `npm test` and `npm run build` before every push. Every push to `main` deplo
 - `deepen` in `sim/mining.ts` opens more of a deposit per drill level (`DRILL[].depth`, `Deposit.depth`); whatever makes drills faster must open as much, or it only empties deposits sooner.
 - What the swarm makes of a damage type is `damageFactor` / `towerFactor` in `sim/mutation.ts`. The interface shows it only through `ui/swarm.ts` (`verdictOf`, `towersHtml`, `damageBar`), so no place can say something else.
 - `wave` may come early (`canCallEarly`): it settles the bonus of the wave under way and lets both walk at once. `State.wave` is always the last one started. Auto-start (`main.ts`) sends the same command, so journals know nothing about it.
+- What a tower cuts through depends on its genome and its cell (`pierceOf`: nerve cells, the Nerve Bypass on raised cells), so ask `towerFactor` with the tower's position when it stands.
+- `veilOn` (Shade), `linkedTo` (Binder: shares are passed on with `shared` and never spread again) and `Alien.guard` (Hive Mind) all act inside `damage`.
 - What can be hit goes through `canHit` (layer, underground); armor through `armorOf`.
 - Everything is English: code, comments, docs and player-facing text.
 - Tests assert rules and relations, not tuning numbers.
@@ -54,18 +56,19 @@ Run `npm test` and `npm run build` before every push. Every push to `main` deplo
 
 - `src/run/run.ts` is pure: every step takes a `Run` and returns the next one. The stops of an act (`actOf(seed, act)`) follow from the seed and are never stored. `content/act.ts` holds the tuning, `ACTS` in `content/missions.ts` the acts.
 - Runs from before the second act must go on: the first act keeps the names of its random streams (`purpose`) and its mission ids, draws only from `wildsOf(1)` and `RELIC_KINDS`, and new state fields stay absent until needed. `scripts/golden.ts` shows any drift.
-- `run/sample.ts` plays runs on paper for `?act=2` and the scripts.
+- `run/sample.ts` plays runs on paper for `?act=…` and the scripts.
 - `run/waves.ts` picks the wave list of a stop and puts the special wave in (`SPECIALS`). The lists of a mission (`others` in `content/missions.ts`) keep the same health wave by wave (`waves.test.ts`). `Run.first` marks the first run on a device: usual waves and hints in its first mission.
 - `Run.potent` / `Mission.potent` are the towers whose genome is at level II. Read a tower's genome through `graftOf`, never `HYBRIDS` directly.
 - A mission gets everything from the run through optional `Mission` fields (`swarm`, `hybrids`, `mods`, `coreLeft`, `toughness`); the simulation knows nothing about runs.
 - `sim/mutation.ts` turns mutations into factors and applies a hybrid's genome. `MUTATIONS`, `HYBRIDS` and `RELICS` are data.
 - `run/journal.ts`: commands with their tick rebuild a mission after a reload; a differing hash starts it over. Changing the rules therefore resets open missions, not runs.
-- Strong relics (`strong`, offered only between the acts) are optional fields of `Mods`; the Field Crew is the only one that lives in the run itself.
+- From the third act on a camp adds another genome as a second one (`Run.twins`, `Mission.twins`, level I) instead of replacing the first; `stepOf` in `run.ts` names the step. Ask `graftsOf` for all effects of a tower and `genesOf` for its look; `graftOf` is only the first.
+- Strong relics (`strong`, offered only between the acts, `after` the boss that brings them) are optional fields of `Mods`; the Field Crew is the only one that lives in the run itself.
 - Levels come from the data up to `topLevel(mission)`: `LEVELS`, or `Mission.maxLevel`.
 - `ui/screens.ts` draws everything outside a mission. After a mission it shows one thing at a time (`rewardSteps`); the steps are display only, the run knows just `reward` or `act`. `newsOf` in `run.ts` says where a new mutation comes from.
 - `ui/guide.ts` gives the hints of the first mission, one thought at a time, and names the button each is about.
 - Runs stored before Xenite was removed still load; `parseRun` drops it.
-- Balance goal: a mixed defense wins far more runs than any single damage type, and neither drills first nor no drills is best. Of the runs that reach the second act the mixed one wins about half.
+- Balance goal: a mixed defense wins far more runs than any single damage type, and neither drills first nor no drills is best. Of the runs that reach a later act the mixed one wins about half of that act.
 
 ## Rendering
 

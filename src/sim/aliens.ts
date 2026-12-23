@@ -1,8 +1,8 @@
 import { ALIENS } from "../content/aliens";
 import type { Game } from "./game";
-import { swarmArmor, swarmHp, swarmRegrow, swarmSpeed } from "./mutation";
+import { swarmArmor, swarmHp, swarmRegrow, swarmRush, swarmSpeed } from "./mutation";
 import { dist, pathLength, pointAt } from "./path";
-import type { Alien, AlienKind, BossPhase, Drill, Layer, Point, Swarm } from "./types";
+import type { Alien, AlienKind, BossPhase, DamageType, Drill, Layer, Point, Swarm } from "./types";
 
 export function spawn(game: Game, kind: AlienKind, distance = 0) {
   const s = game.state;
@@ -48,16 +48,36 @@ export function shieldOn(game: Game, alien: Alien) {
   return share;
 }
 
+/** Share of the damage a Shade shrugs off while nothing holds it. */
+export const veilOn = (alien: Alien) => (alien.slow || (alien.stun?.left ?? 0) > 0 ? 0 : (ALIENS[alien.kind].veil ?? 0));
+
+const NONE = { others: [] as Alien[], share: 0 };
+/** Whom a Binder nearby makes take a share of the damage. Binders and bosses stay out of it, so killing the Binder first always pays. */
+export function linkedTo(game: Game, alien: Alien) {
+  const { link: own, phases } = ALIENS[alien.kind];
+  const binders = game.state.aliens.filter((a) => a.hp > 0 && ALIENS[a.kind].link);
+  if (!binders.length || own || phases) return NONE;
+  const { map } = game.mission;
+  const at = pointAt(map, alien.distance);
+  const binder = binders.find((b) => dist(at, pointAt(map, b.distance)) <= ALIENS[b.kind].link!.radius);
+  if (!binder) return NONE;
+  const { radius, share } = ALIENS[binder.kind].link!;
+  const center = pointAt(map, binder.distance);
+  const others = game.state.aliens.filter((a) => a !== alien && a.hp > 0 && !a.crust && !ALIENS[a.kind].link && !ALIENS[a.kind].phases && !isBelow(a) && dist(center, pointAt(map, a.distance)) <= radius);
+  return { others, share };
+}
+
 export function moveAliens(game: Game, dt: number) {
   const s = game.state;
   const map = game.mission.map;
   const end = pathLength(map);
   const speed = swarmSpeed(game.mission.swarm);
   const regrow = swarmRegrow(game.mission.swarm);
+  const rush = swarmRush(game.mission.swarm);
   for (const alien of [...s.aliens]) {
     const def = ALIENS[alien.kind];
     const phase = phaseOf(alien);
-    alien.pace = (phase?.speed ?? 1) * speed;
+    alien.pace = (phase?.speed ?? 1) * speed * (1 + (def.fury ?? 0) * (1 - alien.hp / alien.maxHp)) * (alien.hp * 2 < alien.maxHp ? rush : 1);
     if (alien.slow) {
       alien.pace *= alien.slow.factor;
       alien.slow.left -= dt;
@@ -82,6 +102,12 @@ export function moveAliens(game: Game, dt: number) {
     alien.distance += def.speed * alien.pace * dt;
     if (alien.distance < end) continue;
     alien.hp = 0;
+    const { barrier } = game.mission.mods ?? {};
+    if (barrier && !def.phases && (s.stopped ?? 0) < barrier) {
+      s.stopped = (s.stopped ?? 0) + 1;
+      game.emit({ type: "shielded", at: pointAt(map, end), left: barrier - s.stopped });
+      continue;
+    }
     const amount = Math.min(def.leak, s.core);
     s.core -= amount;
     const { light } = game.mission.mods ?? {};
@@ -151,6 +177,22 @@ function rage(game: Game, alien: Alien, phase: BossPhase, dt: number) {
       delete alien.regrow;
     }
   } else if (!phase.crust) delete alien.crust;
+  if (phase.adapt) {
+    alien.adapt = (alien.adapt ?? phase.adapt.every / 2) - dt;
+    if (alien.adapt <= 0) {
+      alien.adapt = phase.adapt.every;
+      const [top] = (Object.entries(alien.hurt ?? {}) as [DamageType, number][]).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
+      delete alien.hurt;
+      if (top && top[0] !== alien.guard) {
+        alien.guard = top[0];
+        game.emit({ type: "adapt", alien: alien.id, at, damage: top[0] });
+      }
+    }
+  } else if (alien.guard || alien.adapt !== undefined) {
+    delete alien.guard;
+    delete alien.adapt;
+    delete alien.hurt;
+  }
   if (phase.heat) {
     const { radius, time, every, burn } = phase.heat;
     alien.heat = (alien.heat ?? every / 2) - dt;

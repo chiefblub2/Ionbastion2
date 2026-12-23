@@ -1,5 +1,6 @@
 import { Color, Group, Mesh } from "three";
 import { GENOMES } from "../content/genomes";
+import type { Genes } from "../sim/mutation";
 import type { Genome, TowerKind } from "../sim/types";
 import { ACID, COPPER, DARK, EMBER, FROST, ION, LAMP, ORANGE, STEEL, VOLT } from "./palette";
 import { shared } from "./shared";
@@ -362,12 +363,13 @@ function overgrown(coat: Finish, genome: Genome): Finish {
   return { color: color.getHex(), rough: genome === "chitin" ? 0.4 : 0.28, skin: genome === "chitin" ? "chitin" : "flesh" };
 }
 
-export function createModel(kind: TowerKind | "drill", level: number, genome?: Genome, second = false): Model {
-  const key = `${kind}-${level}-${genome}-${second}`;
+export function createModel(kind: TowerKind | "drill", level: number, { genome, second = false, twin }: Genes = {}): Model {
+  const key = `${kind}-${level}-${genome}-${second}-${twin}`;
   let d = cache.get(key);
   if (!d) {
     const design = DESIGNS[kind](level, genome ? overgrown(COAT[kind], genome) : COAT[kind]);
     if (genome && kind !== "drill") grow(design, kind, genome, level + (second ? 2 : 0));
+    if (genome && twin && kind !== "drill") grow(design, kind, twin, 1, true);
     d = { ...design, base: shared(design.base.build()), head: shared(design.head.build()), barrel: shared(design.barrel.build()) };
     cache.set(key, d);
   }

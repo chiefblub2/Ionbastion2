@@ -85,6 +85,6 @@
 /* The way on stays in reach however long the page is: deploying above the details, moving on in a bar at the bottom. */
 @media (max-height: 540px), (max-width: 600px) {
   .stop .go { order: 1; height: 46px; justify-content: center; } .stop-body { order: 2; }
-  .page > .go { position: sticky; bottom: 0; z-index: 1; flex: none; width: 100%; height: 46px; justify-content: center; box-shadow: 0 0 0 6px #0a171c; }
+  .page > .go { position: sticky; bottom: 0; z-index: 1; flex: none; width: 100%; height: 46px; justify-content: center; box-shadow: 0 0 0 6px #0a171c, 0 calc(6px + var(--sb)) 0 6px #0a171c; }
 }
 .touch .act { min-height: 44px; }

@@ -6,6 +6,7 @@ import { RELICS } from "../content/relics";
 import { ALIENS } from "../content/aliens";
 import { TOWERS, TOWER_KINDS } from "../content/towers";
 import { alienTraits, graftText, mutationName, mutationText } from "./facts";
+import { bossText } from "./screens";
 import { verdictOf } from "./swarm";
 
 const swarm = Object.fromEntries(MUTATION_KINDS.map((k, i) => [k, 1 + (i % 2)]));
@@ -17,7 +18,7 @@ const sentences = [
   ...Object.values(HYBRIDS).flatMap((h) => Object.values(h).map((g) => graftText(second(g)))),
   ...Object.values(SPECIALS).map((s) => s.text),
   ...Object.values(ALIENS).flatMap(alienTraits),
-  ...ACTS.map((a) => a.boss),
+  ...ACTS.flatMap((a, i) => [bossText(i + 1), ...a.news]),
   ...MUTATION_KINDS.flatMap((k) => Array.from({ length: MAX_MUTATION }, (_, i) => mutationText(k, i + 1))),
   ...TOWER_KINDS.map((k) => verdictOf({ swarm }, k)?.text ?? ""),
 ];

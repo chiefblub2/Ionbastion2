@@ -15,17 +15,18 @@
 - **Position:** bends, chokepoints and a few raised cells (more range) make cells differ. The build preview shows range and covered path.
 - **Mining:** drills stand on deposits and work only during waves; every deposit is finite. Each drill level digs faster and reaches deeper, so it opens more of the deposit instead of only emptying it sooner; what is open stays open, also after a sale. Rich deposits lie near the path. Some aliens bite drills in passing; damaged drills can be repaired.
 - **Ore** pays for towers, upgrades and drills and lasts one mission. Kills pay little. It is the only thing drills bring, and it is useful at once.
-- **Genomes** stay with the run and pay for hybrids. In the second act more of the same genome raises a hybrid to level II; another genome starts at level I again.
+- **Genomes** stay with the run and pay for hybrids. In the second act more of the same genome raises a hybrid to level II; another genome starts at level I again. In the third act a tower carries two genomes at once.
 - **Damage types:** Kinetic, Thermal, Shock, Acid.
 - **Mutation:** the interface shows what the swarm is learning while the player deals the damage, and the next mutation before the route choice. Resistances are capped, and every mutation has a weakness.
 - **Run:** core damage carries over between missions; a loss ends the run.
 
-## Two acts
+## Three acts
 
 1. **The Colony:** overgrown colony, four missions, the Hive Matriarch.
 2. **Ember Rifts:** burning ground with heat vents (a tower on one fires faster), four missions, the Pyre Tyrant.
+3. **The Hive:** a trench of flesh between plates of bone, with nerve cells (a tower on one ignores alien resistances), four missions, the Hive Mind.
 
-Between them the core gets back part of what it lost, the player takes one of three strong relics, and towers and drills open level four. Strong relics change a rule instead of a value.
+Between them the core gets back part of what it lost, the player takes one of three strong relics, and with the second act towers and drills open level four. Strong relics change a rule instead of a value.
 
 New in the rifts:
 
@@ -39,6 +40,18 @@ New in the rifts:
 | Carapace | mutation: armor for every alien |
 | Overbrood | mutation: more, but weaker aliens |
 
+New in the hive:
+
+| | |
+| --- | --- |
+| Ravager | gets faster as it loses HP |
+| Shade | takes much less damage unless slowed or stunned |
+| Hive Carrier | flyer that drops Mites when it dies |
+| Binder | aliens near it share the damage they take until it dies |
+| Hive Mind | armor and brood, then resistance to whatever damage type hurt it most, then speed and stunned towers |
+| Cold Blood | mutation: slows and stuns are weaker |
+| Bloodlust | mutation: aliens below half their HP are faster |
+
 ## Content
 
 | Area | Scope |
@@ -46,14 +59,14 @@ New in the rifts:
 | Each act | 4 missions (two normal, one normal or elite, a boss) with two camps in between |
 | Towers | Railgun, Mortar, Arc Coil, Acid Sprayer, Flak, Cryo Field; three levels each, a fourth in the second act |
 | Mining | one drill with as many levels; ore deposits, the richest beside the path |
-| Aliens | runner, swarm, tank, flyer, splitter, healer, burrower, gnawer; four more in the second act |
-| Bosses | Hive Matriarch and Pyre Tyrant: three phases each, lay brood, carry the run's mutations |
-| Mutations | 6: one per damage type, plus speed and regeneration; two more in the second act |
+| Aliens | runner, swarm, tank, flyer, splitter, healer, burrower, gnawer; four more in each later act |
+| Bosses | Hive Matriarch, Pyre Tyrant and Hive Mind: three phases each, lay brood, carry the run's mutations |
+| Mutations | 6: one per damage type, plus speed and regeneration; two more in each later act |
 | Genomes | Chitin, Spore, Synapse: 6 × 3 = 18 hybrids |
-| Relics | 12, and 9 strong ones |
-| Terrain | two biomes, four maps each |
+| Relics | 12, and 9 strong ones; 4 more after the second boss |
+| Terrain | three biomes, four maps each |
 
-Not included: act III, multiplayer, editor, campaign, permanent progression, music.
+Not included: multiplayer, editor, campaign, permanent progression, music.
 
 ## Progress
 
@@ -68,6 +81,7 @@ Not included: act III, multiplayer, editor, campaign, permanent progression, mus
 - [x] 9 Second act
 - [x] 10 Clearer for new players, after a first user test: one resource, drills and adaptation that explain themselves, one step at a time after a mission
 - [x] 11 Variety: wave lists, special waves, mutation level II, stronger Flak and Cryo Field
+- [x] 12 Third act
 
 Measured on the author's computer: 120 FPS on every quality level. The laptop ran hot at that rate, so the game draws at most 60 frames per second, and 30 while it rests (menu, pause, quiet build phase, window in the background).
 
@@ -84,7 +98,7 @@ Measured on the author's computer: 120 FPS on every quality level. The laptop ra
 - Each stop adds its own wild mutation, so the route decides part of what the swarm becomes and which genomes it leaves.
 - Hybrids ignore part of the swarm's resistances.
 - The second act draws its randomness from streams of its own, so runs and open missions from before it go on unchanged.
-- Balance of the second act: of the bot runs that reach it, a mixed defense wins about half and a single damage type almost never.
+- Balance of the second act: of the bot runs that reach it, a mixed defense wins about half and a single damage type almost never. The third act follows the same rule; a mixed defense wins about a quarter of all whole runs.
 - The look is dark and cinematic, and still all code: surfaces and ground are painted once by the graphics card, so the picture costs about as much as before the overhaul.
 - Shots light up the ground and every body near them through one small picture of all lights. Real point lights cost every pixel on the screen, lit or not.
 - One renderer serves the whole session. A new one per mission or quality change stayed in memory, held by the shared materials.

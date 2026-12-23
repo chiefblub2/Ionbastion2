@@ -14,6 +14,9 @@ export interface MutationDef {
   /** Per level: armor for everyone, and share of additional aliens. */
   armor?: number;
   more?: number;
+  /** Per level: share by which slows and stuns are weaker, and speed gained below half health. */
+  thaw?: number;
+  rush?: number;
   /** The act it first appears in; the first when absent. */
   act?: number;
 }
@@ -37,6 +40,8 @@ export const MUTATIONS: Record<MutationKind, MutationDef> = {
   regrowth: { name: "Regrowth", genome: "chitin", regrow: 0.012, speed: -0.06 },
   carapace: { name: "Carapace", genome: "chitin", armor: 3, speed: -0.05, act: 2 },
   overbrood: { name: "Overbrood", genome: "spore", more: 0.25, hp: -0.12, act: 2 },
+  coldblood: { name: "Cold Blood", genome: "synapse", thaw: 0.2, hp: -0.06, act: 3 },
+  bloodlust: { name: "Bloodlust", genome: "chitin", rush: 0.18, hp: -0.06, act: 3 },
 };
 export const MUTATION_KINDS = Object.keys(MUTATIONS) as MutationKind[];
 /** The mutations that grow in the wild of an act. */

@@ -1,5 +1,6 @@
 import { AmbientLight, Box3, Color, DataUtils, DirectionalLight, HalfFloatType, PerspectiveCamera, Scene, Vector3, WebGLRenderTarget } from "three";
-import type { Genome, TowerKind } from "../sim/types";
+import type { Genes } from "../sim/mutation";
+import type { TowerKind } from "../sim/types";
 import { createModel } from "./models";
 import { QUALITY, loadQuality } from "./quality";
 import { device } from "./stage";
@@ -7,10 +8,10 @@ import { WORLD, useSkins } from "./surface";
 
 const icons = new Map<string, string>();
 const SIZE = 192;
-const keyOf = (kind: TowerKind | "drill", genome?: Genome, second = false) => `${kind}-${genome}-${second}`;
+const keyOf = (kind: TowerKind | "drill", { genome, second = false, twin }: Genes = {}) => `${kind}-${genome}-${second}-${twin}`;
 
 /** Pictures of the real models, drawn when first asked for, by the renderer of the board: a second one would need its own copy of every surface. */
-export function modelIcons(wanted: [kind: TowerKind | "drill", genome?: Genome, second?: boolean][]) {
+export function modelIcons(wanted: [kind: TowerKind | "drill", genes?: Genes][]) {
   const missing = wanted.filter((w) => !icons.has(keyOf(...w)));
   if (missing.length) {
     const renderer = device();
@@ -29,13 +30,13 @@ export function modelIcons(wanted: [kind: TowerKind | "drill", genome?: Genome, 
     WORLD.uSpan.value.set(1, 1, 0, 0);
     WORLD.uVeil.value.x = 0;
     renderer.setClearColor(0, 0);
-    for (const [kind, genome, second] of missing) {
+    for (const [kind, genes] of missing) {
       const scene = new Scene();
       const key = new DirectionalLight(0xffe6c8, 5);
       key.position.set(-2, 4, 3);
       const rim = new DirectionalLight(0x6fc8ff, 5);
       rim.position.set(3, 2, -3);
-      const { root, head } = createModel(kind, 1, genome, second);
+      const { root, head } = createModel(kind, 1, genes);
       head.rotation.y = kind === "railgun" ? 0.35 : -0.5;
       scene.add(key, rim, new AmbientLight(0xbfd8e0, 2.4), root);
       const c = new Box3().setFromObject(root).getCenter(new Vector3());
@@ -46,7 +47,7 @@ export function modelIcons(wanted: [kind: TowerKind | "drill", genome?: Genome, 
       renderer.render(scene, camera);
       renderer.readRenderTargetPixels(target, 0, 0, SIZE, SIZE, pixels);
       paper.putImageData(develop(pixels), 0, 0);
-      icons.set(keyOf(kind, genome, second), canvas.toDataURL());
+      icons.set(keyOf(kind, genes), canvas.toDataURL());
     }
     renderer.setRenderTarget(null);
     renderer.setClearColor(clear, alpha);
@@ -54,7 +55,7 @@ export function modelIcons(wanted: [kind: TowerKind | "drill", genome?: Genome, 
     WORLD.uVeil.value.x = veil;
     target.dispose();
   }
-  return (kind: TowerKind | "drill", genome?: Genome, second?: boolean) => icons.get(keyOf(kind, genome, second))!;
+  return (kind: TowerKind | "drill", genes?: Genes) => icons.get(keyOf(kind, genes))!;
 }
 
 /** Linear light, bottom row first, to a picture for the page. */

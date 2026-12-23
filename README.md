@@ -2,7 +2,7 @@
 
 A single-player roguelite tower defense in 3D, in the browser. The aliens become resistant to the damage type you use most, and the genomes they drop let you mutate your own towers.
 
-> Early development: one complete act is playable (a vertical slice). See [docs/design.md](docs/design.md) for the design and progress.
+> In development: a complete run of three acts is playable. See [docs/design.md](docs/design.md) for the design and progress.
 
 **Play it:** https://chiefblub2.github.io/Ionbastion2/ (desktop browser with WebGL 2)
 
@@ -21,7 +21,7 @@ npm run build    # production build to dist/
 
 1. Hold the Ion Core through four missions. Build beside the path, drill ore, spend it.
 2. After each mission the aliens become resistant to the damage type you used most. The act map shows what comes next.
-3. Mutated aliens drop genomes. In a camp, repair the core or use genomes to mutate towers. In the second act, mutated towers can be raised to mutation II.
+3. Mutated aliens drop genomes. In a camp, repair the core or use genomes to mutate towers. In the second act, mutated towers can be raised to mutation II, in the third they can take a second genome.
 4. Core damage stays with you. If the core falls, the run is over.
 
 The waves differ from run to run. From the second mission on, one of them is special, for example all flying; the mission card says which.

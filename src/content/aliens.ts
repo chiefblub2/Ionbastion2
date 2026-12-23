@@ -53,4 +53,22 @@ export const ALIENS: Record<AlienKind, AlienDef> = {
       { below: 0.33, speed: 1.5, armor: 0, brood: { alien: "cinderling", count: 4, every: 7 }, heat: { radius: 3, time: 2.4, every: 8, burn: 45 } },
     ],
   },
+  ravager: { name: "Ravager", hp: 190, speed: 0.8, layer: ground, leak: 2, bounty: 8, size: 0.38, fury: 1.3 },
+  shade: { name: "Shade", hp: 85, speed: 1, layer: ground, leak: 2, bounty: 7, size: 0.31, veil: 0.6 },
+  carrier: { name: "Hive Carrier", hp: 260, speed: 0.72, layer: "air", leak: 3, bounty: 9, size: 0.5, split: { alien: "mite", count: 7 } },
+  binder: { name: "Binder", hp: 170, speed: 0.78, layer: ground, leak: 1, bounty: 10, size: 0.35, link: { radius: 1.9, share: 0.5 } },
+  hivemind: {
+    name: "Hive Mind",
+    hp: 2100,
+    speed: 0.34,
+    layer: ground,
+    leak: 99,
+    bounty: 300,
+    size: 0.95,
+    phases: [
+      { below: 1, speed: 1, armor: 14, brood: { alien: "mite", count: 6, every: 7 } },
+      { below: 0.7, speed: 1.1, armor: 6, brood: { alien: "shade", count: 2, every: 9 }, adapt: { every: 6, share: 0.75 } },
+      { below: 0.33, speed: 1.6, armor: 0, brood: { alien: "ravager", count: 2, every: 9 }, screech: { radius: 3.2, time: 2.6, every: 8 } },
+    ],
+  },
 };

@@ -272,6 +272,19 @@ export const RECIPES = {
     versions: 1, level: -1, bus: "big", gap: 1, top: 6000,
     make: (r) => mix(3.4, [thump(80, 30, 0.4, 3), 1.1], [explosion(r, 1.1), 0.6], [horn(r, 73.4, 3.2, 1.3), 0.6, 0.06], [horn(r, 110, 3.1, 1.2), 0.5, 0.06], [ring(3, 293.7, BODY.crystal, 0.8, r), 0.3, 0.05]),
   },
+  // The Hive: dry bone around wet flesh, nerves that hum.
+  "death-bone": {
+    versions: 4, level: -9, bus: "body", gap: 0.05, top: 5600,
+    make: (r) => mix(1.1, [crack(r, 0.014, 420), 0.8], [crunch(r, 300, 1700, 0.06), 1], [ring(0.3, 205 + r() * 60, BODY.stone, 0.04, r), 0.6, 0.02], [thump(110, 40, 0.1, 3), 0.9], [squelch(r, 900, 170, 0.13), 0.9, 0.05]),
+  },
+  adapt: {
+    versions: 2, level: -3, bus: "big", gap: 0.6, top: 5200,
+    make: (r) => mix(2.2, [shape(growl(1.8, (t) => 46 + 30 * Math.min(1, t / 0.9), [240, 520, 1100], 17, r), swell(0.25, 0.9, 0.35)), 1], [thump(74, 34, 0.24, 3), 0.9, 0.55], [ring(1.6, 146.8, BODY.crystal, 0.5, r), 0.35, 0.55], [squelch(r, 700, 130, 0.3), 0.6, 0.1]),
+  },
+  barrier: {
+    versions: 2, level: -5, bus: "big", gap: 0.15, top: 6000,
+    make: (r) => mix(1.5, [thump(96, 38, 0.16, 3), 1], [crack(r, 0.01, 700), 0.6], [ring(1.3, 220, BODY.crystal, 0.35, r), 0.5], [air(r, 1500, 200, 0.14), 0.6, 0.02]),
+  },
 } satisfies Record<string, Recipe>;
 
 export type SoundId = keyof typeof RECIPES;

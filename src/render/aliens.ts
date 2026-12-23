@@ -378,10 +378,197 @@ function tyrant() {
   return p.build();
 }
 
-const BODIES: Record<AlienKind, () => BufferGeometry> = { skitter, mite, gnawer, bulwark, drifter, broodsac, mender, burrower, matriarch, cinderling, slagback, emberwing, ashweaver, tyrant };
+/** Everything born in the hive is pale: bone over raw flesh, so it stands out in the dark trench. */
+const PALE = { color: 0xb8a593, metal: 0, rough: 0.46, skin: "chitin" as const };
+const RAW = { ...FLESH, color: 0x9a4450 };
+const walk = (i: number, side: number, s: number, from: number, to: number): Weights => (v) => {
+  const w = Math.min(1, Math.max(0, (Math.abs(v.z) - from) / (to - from)));
+  return [i * 2.1 + (side > 0 ? Math.PI : 0), 0.15 * s * w, 0.14 * s * w, 0];
+};
+
+/** A lean hunter leaning on two scythes, open red veins along its flanks. */
+function ravager() {
+  const p = new Parts();
+  const vein = hue(0xff2636, 1.7);
+  for (const side of [-1, 1]) {
+    [-0.04, -0.24].forEach((x, i) => jointed(p, [[x, 0.3, side * 0.1], [x - 0.1, 0.5, side * 0.27], [x - 0.02 - i * 0.12, 0, side * 0.36]], 0.06, PALE, walk(i + 1, side, 0.9, 0.1, 0.3), PALE));
+    // Scythes: a long arm folded high, its blade striking down in front.
+    const arm = walk(0, side, 1, 0.1, 0.3);
+    p.add(limb([[0.2, 0.36, side * 0.11], [0.2, 0.55, side * 0.24], [0.34, 0.68, side * 0.29]], 0.066, 0.05, 6, 7), PALE, { limb: arm });
+    p.add(ball(0.06, 8), PALE, { at: [0.34, 0.68, side * 0.29], limb: arm });
+    p.add(limb([[0.33, 0.7, side * 0.29], [0.56, 0.6, side * 0.32], [0.66, 0.3, side * 0.3], [0.6, 0, side * 0.27]], 0.055, 0.003, 6, 11), BONE, { limb: arm, scale: [1, 1, 1] });
+    for (let i = 0; i < 3; i++) p.add(limb([[0.16 - i * 0.14, 0.3, side * 0.14], [0.1 - i * 0.14, 0.36, side * 0.15], [0.02 - i * 0.14, 0.31, side * 0.13]], 0.022, 0.012, 5, 6), vein);
+  }
+  p.add(ball(0.17, 14), RAW, { at: [0.12, 0.36, 0], scale: [1.35, 0.85, 0.9], rot: [0, 0, 0.25] });
+  p.add(ball(0.13, 12), RAW, { at: [-0.18, 0.3, 0], scale: [1.6, 0.72, 0.78] });
+  // Ribs close around the raw chest.
+  for (let i = 0; i < 5; i++) for (const side of [-1, 1]) p.add(limb([[0.24 - i * 0.09, 0.49 - i * 0.02, side * 0.02], [0.27 - i * 0.09, 0.38, side * (0.175 - i * 0.01)], [0.29 - i * 0.09, 0.24, side * 0.07]], 0.03, 0.012, 5, 8), PALE);
+  // Vertebrae stand out along the back and run into a whip of a tail.
+  for (let i = 0; i < 8; i++) {
+    const x = 0.28 - i * 0.095;
+    const y = 0.5 - i * i * 0.0032 - i * 0.012;
+    p.add(ball(0.075 - i * 0.004, 8), PALE, { at: [x, y, 0], scale: [0.62, 0.8, 1.15] });
+    p.add(limb([[x, y + 0.03, 0], [x - 0.05, y + 0.14 - i * 0.008, 0], [x - 0.13, y + 0.18 - i * 0.012, 0]], 0.026, 0.002, 5, 4), BONE);
+  }
+  p.add(limb([[-0.36, 0.28, 0], [-0.58, 0.3, 0], [-0.8, 0.42, 0]], 0.05, 0.004, 6, 8), PALE);
+  // A long skull, jaws wide open.
+  p.add(limb([[0.24, 0.42, 0], [0.34, 0.45, 0], [0.42, 0.42, 0]], 0.085, 0.07, 8, 6), RAW);
+  p.add(ball(0.1, 14), PALE, { at: [0.5, 0.43, 0], scale: [1.75, 0.62, 0.95], rot: [0, 0, -0.18] });
+  p.add(ball(0.055, 10), hue(0xff2636, 1.1), { at: [0.55, 0.36, 0], scale: [1.4, 0.6, 1] });
+  for (const side of [-1, 1]) {
+    p.add(ball(0.02, 6), hue(0xff5a4a, 2.6), { at: [0.58, 0.455, side * 0.062] });
+    p.add(limb([[0.44, 0.36, side * 0.06], [0.58, 0.3, side * 0.075], [0.69, 0.33, side * 0.02]], 0.026, 0.004, 5, 7), BONE, { limb: (v) => [0, 0, 0, side * 0.24 * Math.max(0, v.x - 0.44)] });
+  }
+  return p.build();
+}
+
+/** A tall cloaked thing: long tatters around a cold light. */
+function shade() {
+  const p = new Parts();
+  const cloak = { color: 0x9aa6bd, metal: 0.05, rough: 0.3, skin: "chitin" as const };
+  const dim = { ...cloak, color: 0x66708f };
+  const cold = hue(0x9fd0ff, 2);
+  for (const side of [-1, 1]) [0.08, -0.08].forEach((x, i) => p.add(limb([[x, 0.3, side * 0.05], [x + 0.05 - i * 0.1, 0.2, side * 0.17], [x + 0.08 - i * 0.16, 0, side * 0.2]], 0.026, 0.003, 5, 7), dim, { limb: walk(i, side, 0.8, 0.05, 0.18) }));
+  p.add(ball(0.075, 12), cold, { at: [0.02, 0.4, 0], scale: [0.85, 1.5, 0.85] });
+  // Tatters hang from the shoulders and sway with the steps.
+  for (let i = 0; i < 13; i++) {
+    const a = 0.65 + (i / 12) * 4.98;
+    const [c, s] = [Math.cos(a), Math.sin(a)];
+    const long = 0.13 + ((i * 7) % 5) * 0.022;
+    p.add(limb([[c * 0.05, 0.66, s * 0.05], [c * 0.13, 0.52, s * 0.13], [c * 0.17 - 0.04, 0.34, s * 0.18], [c * 0.21 - 0.1, long, s * 0.21]], 0.05, 0.004, 5, 9), i % 2 ? cloak : dim, { limb: (v) => [i * 1.3, 0, 0.09 * Math.max(0, 0.6 - v.y), 0] });
+  }
+  // Arms folded in front, blades for hands.
+  for (const side of [-1, 1]) {
+    p.add(limb([[0.03, 0.62, side * 0.1], [0.16, 0.5, side * 0.19], [0.26, 0.56, side * 0.1]], 0.032, 0.02, 5, 8), cloak);
+    p.add(limb([[0.25, 0.56, side * 0.1], [0.36, 0.52, side * 0.06], [0.4, 0.36, side * 0.05]], 0.03, 0.002, 5, 8), BONE);
+  }
+  // A hood drawn back to a point; three eyes in the dark below it.
+  p.add(ball(0.1, 14), dim, { at: [0.05, 0.75, 0], scale: [1.1, 0.95, 0.9] });
+  p.add(limb([[0.12, 0.82, 0], [-0.02, 0.88, 0], [-0.2, 0.92, 0], [-0.34, 0.86, 0]], 0.1, 0.004, 8, 9), cloak);
+  for (const side of [-1, 1]) p.add(limb([[0.14, 0.86, side * 0.02], [0.16, 0.76, side * 0.085], [0.1, 0.64, side * 0.07]], 0.03, 0.012, 5, 8), cloak);
+  for (const [y, z] of [[0.785, 0], [0.745, 0.038], [0.745, -0.038]]) p.add(ball(0.018, 7), cold, { at: [0.155, y, z] });
+  return p.build();
+}
+
+/** A swollen flyer with its young hanging in clear sacs below it. */
+function carrier() {
+  const p = new Parts();
+  const beat = (v: { z: number }): [number, number, number, number] => [0, 0, 0.3 * Math.max(0, Math.abs(v.z) - 0.2), 0];
+  const membrane = { ...FLESH, color: 0xa8606a };
+  p.add(ball(0.25, 18), PALE, { at: [-0.04, 0.03, 0], scale: [1.7, 0.66, 1] });
+  p.add(ball(0.23, 16), RAW, { at: [-0.05, -0.05, 0], scale: [1.6, 0.62, 0.95] });
+  for (let i = 0; i < 6; i++) p.add(ball(0.24, 12), PALE, { at: [0.26 - i * 0.12, 0.07, 0], scale: [0.2, 0.68 - Math.abs(i - 2) * 0.05, 1.02 - Math.abs(i - 2) * 0.09], rot: [0, 0, 0.22] });
+  // Seven young, one per sac.
+  for (let i = 0; i < 7; i++) {
+    const x = 0.2 - Math.floor(i / 2) * 0.17;
+    const z = i === 6 ? 0 : (i % 2 ? 1 : -1) * 0.12;
+    const y = -0.2 - (i % 3) * 0.035;
+    p.add(limb([[x, -0.08, z * 0.8], [x - 0.01, y * 0.6, z], [x, y, z]], 0.03, 0.016, 5, 4), RAW);
+    p.add(ball(0.068, 10), hue(0xffa23c, 0.75), { at: [x, y - 0.05, z], scale: [0.92, 1.25, 0.92] });
+    p.add(ball(0.03, 7), SHELL, { at: [x + 0.045, y - 0.06, z * 1.25], scale: [1, 1.3, 1] });
+  }
+  for (const side of [-1, 1]) {
+    // Two pairs of stubby wings, stretched between fingers of bone.
+    for (const [x0, reach, long] of [[0.16, 0.5, 0.3], [-0.2, 0.4, 0.24]]) {
+      p.add(limb([[x0, 0.07, side * 0.2], [x0 + 0.07, 0.12, side * (0.2 + reach * 0.5)], [x0 - 0.05, 0.08, side * (0.2 + reach)]], 0.032, 0.008, 5, 8), BONE, { limb: beat });
+      for (let k = 0; k < 5; k++) {
+        const t = k / 5;
+        const z = side * (0.23 + reach * t);
+        p.add(ball(1, 8), membrane, { at: [x0 - long * (0.42 - t * 0.12), 0.08, z], scale: [long * (0.62 - t * 0.32), 0.012, reach * 0.14], limb: beat });
+        p.add(limb([[x0 + 0.05 - t * 0.05, 0.1, z], [x0 - long * 0.5, 0.09, z + side * 0.02], [x0 - long * (1.1 - t * 0.45), 0.06, z + side * 0.05]], 0.013, 0.003, 4, 5), BONE, { limb: beat });
+      }
+    }
+    for (const [dx, dy] of [[0.43, 0.05], [0.4, 0.1]]) p.add(ball(0.022, 6), hue(0xffc05a, 2.2), { at: [dx, dy, side * 0.08] });
+    p.add(limb([[0.4, -0.02, side * 0.06], [0.52, -0.07, side * 0.1], [0.58, -0.05, side * 0.02]], 0.03, 0.004, 5, 7), BONE);
+    p.add(limb([[-0.4, 0.02, side * 0.05], [-0.62, 0.05, side * 0.12], [-0.84, -0.02, side * 0.08]], 0.035, 0.003, 5, 8), RAW);
+  }
+  p.add(ball(0.11, 12), PALE, { at: [0.35, 0.04, 0], scale: [1.1, 0.8, 1.1] });
+  return p.build();
+}
+
+/** A squat body under a crown of nerves, each ending in a light: the threads to the others start here. */
+function binder() {
+  const p = new Parts();
+  const nerve = hue(0xb9a2ff, 1.9);
+  for (const side of [-1, 1]) [0.18, 0, -0.18].forEach((x, i) => jointed(p, [[x, 0.2, side * 0.12], [x * 1.4, 0.32, side * 0.32], [x * 1.9, 0, side * 0.42]], 0.045, PALE, walk(i, side, 0.75, 0.12, 0.34)));
+  p.add(ball(0.2, 16), PALE, { at: [0, 0.22, 0], scale: [1.35, 0.62, 1.05] });
+  p.add(ball(0.17, 16), { ...RAW, color: 0x8f5a86 }, { at: [-0.03, 0.31, 0], scale: [1.15, 0.8, 1] });
+  // Folds of a bare brain on its back.
+  for (let i = 0; i < 9; i++) {
+    const a = i * 2.4;
+    const r = 0.05 + (i % 3) * 0.045;
+    p.add(ring(0.045, 0.02, 10), { ...RAW, color: 0xb27aa4 }, { at: [-0.03 + Math.cos(a) * r, 0.44 - r * 0.45, Math.sin(a) * r], rot: [1.57 + Math.sin(a) * r * 3, 0, a] });
+  }
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * 6.283 + 0.52;
+    const [c, s] = [Math.cos(a), Math.sin(a)];
+    const sway: Weights = (v) => [i * 1.05, 0, 0.12 * Math.max(0, v.y - 0.35), 0];
+    p.add(limb([[-0.03 + c * 0.13, 0.33, s * 0.13], [-0.03 + c * 0.24, 0.5, s * 0.24], [-0.03 + c * 0.21, 0.68, s * 0.21], [-0.03 + c * 0.3, 0.82, s * 0.3]], 0.034, 0.012, 6, 11), PALE, { limb: sway });
+    p.add(limb([[-0.03 + c * 0.15, 0.36, s * 0.15], [-0.03 + c * 0.265, 0.5, s * 0.265], [-0.03 + c * 0.23, 0.68, s * 0.23]], 0.01, 0.008, 4, 8), nerve, { limb: sway });
+    p.add(ball(0.042, 9), nerve, { at: [-0.03 + c * 0.3, 0.83, s * 0.3], limb: sway });
+  }
+  p.add(ball(0.095, 12), PALE, { at: [0.29, 0.23, 0], scale: [1.15, 0.75, 1.05] });
+  for (const side of [-1, 1]) {
+    p.add(ball(0.02, 6), nerve, { at: [0.385, 0.255, side * 0.045] });
+    p.add(limb([[0.34, 0.18, side * 0.05], [0.44, 0.14, side * 0.08], [0.5, 0.15, side * 0.015]], 0.022, 0.003, 5, 6), BONE, { limb: (v) => [0, 0, 0, side * 0.24 * Math.max(0, v.x - 0.34)] });
+  }
+  return p.build();
+}
+
+/** The boss of the hive: a bare brain the size of a tower, carried by a mask of bone on eight pillars. */
+function hivemind() {
+  const p = new Parts();
+  const grey = { ...FLESH, color: 0xb07a8e, rough: 0.28 };
+  const deep = hue(0xb48cff, 1.5);
+  const spark = hue(0xe2d4ff, 2.6);
+  for (const side of [-1, 1]) [0.5, 0.2, -0.12, -0.44].forEach((x, i) => jointed(p, [[x, 0.55, side * 0.3], [x * 1.3, 0.98, side * 0.72], [x * 1.9, 0, side * (1 - Math.abs(x) * 0.2)]], 0.12, PALE, walk(i, side, 1, 0.3, 0.85), BONE));
+  // Underside of raw flesh with feelers, a rim of bone plates, and the brain above it.
+  p.add(ball(0.5, 22), RAW, { at: [-0.08, 0.6, 0], scale: [1.45, 0.62, 1] });
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * 6.283;
+    const [c, s] = [Math.cos(a), Math.sin(a)];
+    p.add(slab([[-0.13, -0.16], [0.13, -0.16], [0.16, 0.05], [0, 0.24], [-0.16, 0.05]], 0.09, 0.025), i % 2 ? PALE : BONE, { at: [-0.08 + c * 0.72, 0.68, s * 0.5], rot: [0, Math.PI / 2 - Math.atan2(s * 1.4, c), 0] });
+    if (i % 2) p.add(limb([[-0.08 + c * 0.5, 0.42, s * 0.34], [-0.08 + c * 0.6, 0.24, s * 0.42], [-0.08 + c * 0.52, 0.08, s * 0.44]], 0.035, 0.004, 5, 7), RAW, { limb: (v) => [i, 0, 0.14 * Math.max(0, 0.45 - v.y), 0] });
+  }
+  p.add(ball(0.56, 26), deep, { at: [-0.1, 0.9, 0], scale: [1.18, 0.82, 0.84] });
+  // Two halves of folds; light runs in the gaps between them.
+  for (let i = 0; i < 62; i++) {
+    const y = 0.97 - (i / 62) * 1.02;
+    const r = Math.sqrt(Math.max(0, 1 - y * y));
+    const a = i * 2.4;
+    const z = Math.sin(a) * r;
+    if (Math.abs(z) < 0.1) continue;
+    p.add(ring(0.085 + (i % 3) * 0.012, 0.045, 11), grey, { at: [-0.1 + Math.cos(a) * r * 0.68, 0.9 + y * 0.47, z * 0.49], rot: [1.57 + z * 1.25, 0, i * 1.3], scale: [1.35, 0.85, 1] });
+    p.add(ball(0.055, 8), grey, { at: [-0.1 + Math.cos(a) * r * 0.69, 0.9 + y * 0.475, z * 0.5], scale: [1.2, 0.9, 1.1] });
+  }
+  // Nerves rise out of the folds and wave.
+  for (let i = 0; i < 9; i++) {
+    const a = i * 2.4 + 0.4;
+    const r = 0.16 + (i % 3) * 0.14;
+    const [x, z] = [-0.12 + Math.cos(a) * r, Math.sin(a) * r * 0.8];
+    const h = 1.62 + ((i * 5) % 4) * 0.1;
+    const sway: Weights = (v) => [i * 1.7, 0, 0.12 * Math.max(0, v.y - 1.2), 0];
+    p.add(limb([[x, 1.2, z], [x * 1.3, 1.42, z * 1.4], [x * 1.2 - 0.06, h, z * 1.5]], 0.045, 0.012, 6, 9), PALE, { limb: sway });
+    p.add(ball(0.05, 9), spark, { at: [x * 1.2 - 0.06, h + 0.03, z * 1.5], limb: sway });
+  }
+  // The mask: a long skull with a cluster of eyes and jaws that hang low.
+  p.add(ball(0.32, 18), BONE, { at: [0.72, 0.72, 0], scale: [1.05, 1.05, 0.98], rot: [0, 0, -0.25] });
+  p.add(ball(0.15, 12), hue(0xff3a5a, 1.2), { at: [0.93, 0.52, 0], scale: [0.8, 0.8, 1.05] });
+  for (const side of [-1, 1]) {
+    for (const [dx, dy, dz, r] of [[1.03, 0.82, 0.09, 0.05], [0.99, 0.94, 0.13, 0.034], [0.98, 0.78, 0.2, 0.034], [0.93, 0.92, 0.23, 0.026]]) p.add(ball(r, 9), spark, { at: [dx, dy, side * dz] });
+    p.add(limb([[0.86, 0.56, side * 0.22], [1.12, 0.44, side * 0.34], [1.32, 0.3, side * 0.2], [1.36, 0.2, side * 0.04]], 0.085, 0.008, 7, 11), BONE, { limb: (v) => [0, 0, 0, side * 0.3 * Math.max(0, v.x - 0.88)] });
+    p.add(limb([[0.6, 0.96, side * 0.24], [0.62, 1.28, side * 0.46], [0.88, 1.5, side * 0.5]], 0.08, 0.006, 7, 10), PALE);
+    // Thick cords feed the brain from the flanks.
+    for (const x of [0.25, -0.1, -0.45]) p.add(limb([[x, 0.6, side * 0.46], [x - 0.04, 0.86, side * 0.6], [x - 0.08, 1.12, side * 0.36]], 0.05, 0.035, 6, 8), RAW);
+  }
+  for (const z of [-0.12, 0, 0.12]) p.add(limb([[-0.75, 0.6, z], [-1.1, 0.5, z * 2.2], [-1.45, 0.16, z * 3]], 0.09, 0.008, 6, 9), RAW, { limb: (v) => [z * 9, 0, 0.12 * Math.max(0, -0.8 - v.x), 0] });
+  return p.build();
+}
+
+const BODIES: Record<AlienKind, () => BufferGeometry> = { skitter, mite, gnawer, bulwark, drifter, broodsac, mender, burrower, matriarch, cinderling, slagback, emberwing, ashweaver, tyrant, ravager, shade, carrier, binder, hivemind };
 
 /** Stride per cell walked; flyers beat their wings with time instead. */
-export const STRIDE: Record<AlienKind, number> = { skitter: 15, mite: 22, gnawer: 10, bulwark: 9, drifter: 9, broodsac: 12, mender: 11, burrower: 9, matriarch: 7, cinderling: 13, slagback: 8, emberwing: 12, ashweaver: 10, tyrant: 6 };
+export const STRIDE: Record<AlienKind, number> = { skitter: 15, mite: 22, gnawer: 10, bulwark: 9, drifter: 9, broodsac: 12, mender: 11, burrower: 9, matriarch: 7, cinderling: 13, slagback: 8, emberwing: 12, ashweaver: 10, tyrant: 6, ravager: 9, shade: 11, carrier: 7, binder: 11, hivemind: 6 };
 /** Height of a flyer's body over the path. */
 export const FLIGHT = 1.05;
 

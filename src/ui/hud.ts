@@ -9,9 +9,9 @@ import { towerStats } from "../sim/combat";
 import { type Game, canCallEarly, earlyBonus, sellValue, topLevel } from "../sim/game";
 import { waveOf } from "../sim/mutation";
 import { depositAt, drillMaxHp, drillPrice, drillRate, repairPrice, opens } from "../sim/mining";
-import type { AlienKind, Command, Drill, MutationKind, Point, Priority, Refusal, RelicKind, Tower, TowerKind } from "../sim/types";
-import { graftOf } from "../sim/mutation";
-import { alienTraits, drillText, graftText, mutationName, mutationParts, mutationText, perMinute, specialText, targetText, towerRows } from "./facts";
+import type { AlienKind, Command, Drill, Genome, MutationKind, Point, Priority, Refusal, RelicKind, Tower, TowerKind } from "../sim/types";
+import { genesOf, graftsOf } from "../sim/mutation";
+import { alienTraits, cellText, drillText, graftText, mutationName, mutationParts, mutationText, perMinute, specialText, targetText, towerRows } from "./facts";
 import { COMPACT, touching } from "./device";
 import { type Hint, type Seen, guideOf } from "./guide";
 import { damageBar, sharesOf, towersHtml, verdictOf } from "./swarm";
@@ -132,7 +132,7 @@ export class Hud {
           </div>
         </div>
       </header>
-      <div class="panel boss" hidden><div><b data-t="boss"></b><span data-t="boss-phase"></span></div><i></i></div>
+      <div class="panel boss" hidden><div><b data-t="boss"></b><span data-t="boss-phase"></span></div><p class="guard"></p><i></i></div>
       <aside class="panel card" hidden></aside>
       <div class="floats"></div>
       <button class="confirm" data-a="place" aria-label="Build here" hidden>✓</button>
@@ -203,14 +203,14 @@ export class Hud {
 
   /** Everything that changes this mission: mutations of the aliens, mutated towers, relics. Empty groups are left out. */
   private modsHtml() {
-    const { swarm = {}, hybrids = {}, potent, specials = [] } = this.game.mission;
+    const { swarm = {}, hybrids = {}, specials = [] } = this.game.mission;
     const group = (title: string, items: string[], after = "") => (items.length ? `<section><h3>${title}</h3><ul>${items.join("")}</ul>${after}</section>` : "");
     return (
       group("Aliens", MUTATION_KINDS.filter((k) => swarm[k]).map((k) => `<li><b>${mutationText(k, swarm[k]!)}</b><small>${mutationName(k, swarm[k]!)}</small></li>`), towersHtml(this.game.mission, this.icon)) +
       group("Special waves", specials.map((w) => `<li><b>${specialText(w)}</b></li>`)) +
       group("Towers", TOWER_KINDS.filter((k) => hybrids[k]).map((k) => {
-        const graft = graftOf(this.game.mission, k)!;
-        return `<li class="hybrid"><img src="${this.icon(k)}" alt=""><b>${graft.name}${potent?.includes(k) ? " · mutation II" : ""}</b><small>${graftText(graft)}</small></li>`;
+        const grafts = graftsOf(this.game.mission, k);
+        return `<li class="hybrid"><img src="${this.icon(k)}" alt=""><b>${grafts[0].name}${genesOf(this.game.mission, k).second ? " · mutation II" : ""}</b>${grafts.map((g) => `<small>${graftText(g)}</small>`).join("")}</li>`;
       })) +
       group("Relics", (this.run.relics ?? []).map((r) => `<li><b>${RELICS[r].name}</b><small>${RELICS[r].text}</small></li>`))
     );
@@ -294,6 +294,9 @@ export class Hud {
       const { name, phases } = ALIENS[boss.kind];
       this.text("boss", name);
       this.text("boss-phase", `Phase ${phases!.indexOf(phaseOf(boss)!) + 1} of ${phases!.length}`);
+      const guard = el(bar, ".guard");
+      guard.hidden = !boss.guard;
+      if (boss.guard) this.html("guard", guard, `Resistant to <b class="dmg ${boss.guard}">${boss.guard} damage</b>`);
       bar.style.setProperty("--below", `${Math.round(el(this.root, ".wave").getBoundingClientRect().bottom) + 10}px`);
       el(bar, "i").style.setProperty("--share", String(Math.max(0, boss.hp / boss.maxHp)));
     }
@@ -359,17 +362,22 @@ export class Hud {
     let extra = "";
     let graftNote = "";
     let verdictNote = "";
+    let cellNote = "";
     if ("kind" in unit) {
       const def = TOWERS[unit.kind];
       const now = towerStats(mission, unit);
       const up = unit.level < top ? towerStats(mission, { ...unit, level: unit.level + 1 }) : undefined;
       const genome = mission.hybrids?.[unit.kind];
-      const graft = genome && graftOf(mission, unit.kind);
+      const { second, twin } = genesOf(mission, unit.kind);
+      const [graft, other] = graftsOf(mission, unit.kind);
       title = graft?.name ?? def.name;
       sub = `${def.type ? `<span class="type ${def.type}">${def.type} damage</span> · ` : ""}${targetText(def)}${unit.stunned ? " · stunned" : ""}`;
-      if (graft) graftNote = `<p class="graft" style="--g:${GENOMES[genome].color}">${mission.potent?.includes(unit.kind) ? "Mutation II: " : ""}${graftText(graft)}</p>`;
+      const note = (g: Genome, text: string) => `<p class="graft" style="--g:${GENOMES[g].color}">${text}</p>`;
+      if (graft) graftNote = note(genome!, `${second ? "Mutation II: " : ""}${graftText(graft)}`) + (other ? note(twin!, graftText(other)) : "");
+      const cell = cellText(mission.map.cells[unit.y * mission.map.width + unit.x], mission.mods);
+      if (cell) cellNote = `<p class="cell">${cell}</p>`;
       cost = up?.cost;
-      const verdict = verdictOf(mission, unit.kind);
+      const verdict = verdictOf(mission, unit.kind, unit);
       if (verdict) verdictNote = `<p class="verdict ${verdict.factor < 1 ? "bad" : "good"}">${verdict.text}</p>`;
       const later = new Map(up ? towerRows(up, verdict?.factor) : []);
       const current = towerRows(now, verdict?.factor);
@@ -397,7 +405,7 @@ export class Hud {
       "card",
       card,
       `<div class="card-head"><h2>${title}</h2><span class="pips">${pips}</span><button data-a="close" aria-label="Close">✕</button></div>
-       <p>${sub}</p><div class="values">${verdictNote}<ul>${rows}</ul>${graftNote}</div>${extra}
+       <p>${sub}</p><div class="values">${verdictNote}${cellNote}<ul>${rows}</ul>${graftNote}</div>${extra}
        <div class="acts">${cost === undefined ? `<span class="max">Max level</span>` : `<button class="act main${state.ore < cost ? " poor" : ""}" data-a="upgrade" data-id="${unit.id}">Upgrade <b>${cost}</b></button>`}
        <button class="act" data-a="sell" data-id="${unit.id}">Sell <b>+${sellValue(mission, unit.spent)}</b></button></div>`,
     );

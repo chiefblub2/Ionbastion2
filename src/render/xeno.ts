@@ -5,19 +5,19 @@ import { MUTATION_KINDS } from "../content/mutations";
 import type { Genome, MutationKind, Swarm, TowerKind } from "../sim/types";
 import { BONE, FLESH } from "./palette";
 import type { Design } from "./models";
-import { type Finish, Parts, ball, limb, ring, slab, turned } from "./surface";
+import { type Finish, Parts, ball, gem, limb, ring, slab, turned } from "./surface";
 
 type Spot = [number, number, number];
 
-/** Lets a genome take over a tower: roots around its foot, organs on its back, and something that holds the barrel. More of it with every level. */
-export function grow({ base, head, barrel, headY, barrelAt, muzzle }: Design, kind: TowerKind, genome: Genome, level: number) {
+/** Lets a genome take over a tower: roots around its foot, organs on its back, and something that holds the barrel. More of it with every level. `guest`: a second genome, which finds the roots of the first. */
+export function grow({ base, head, barrel, headY, barrelAt, muzzle }: Design, kind: TowerKind, genome: Genome, level: number, guest = false) {
   const glow: Finish = { color: new Color(GENOMES[genome].color).getHex(), rough: 0.2, glow: genome === "spore" ? 0.8 : 1.4 };
   const skin: Finish = { ...FLESH, color: 0x52265a };
   const horn: Finish = { ...BONE, color: 0xd9c19c };
   const tall = kind === "arc" || kind === "cryo";
   const at = (a: number, r: number, y: number): Spot => [Math.cos(a) * r, y, Math.sin(a) * r];
   // Roots reach over the ground and grip the foot.
-  for (let i = 0; i < 6 + level; i++) {
+  if (!guest) for (let i = 0; i < 6 + level; i++) {
     const a = (i / (6 + level)) * 6.283 + 0.3;
     base.add(limb([at(a + 0.35, 0.78, -0.03), at(a + 0.15, 0.6, 0.06), at(a, 0.46, 0.15), at(a - 0.3, 0.3, 0.22 + (i % 3) * 0.06)], 0.05, 0.022, 6, 9), skin);
   }
@@ -96,6 +96,14 @@ const MARKS: Record<MutationKind, (p: Parts, at: [number, number, number], s: nu
   overbrood: (p, [x, y, z], s, i) => {
     for (let k = 0; k < 4; k++) p.add(ball(0.075 + ((i + k) % 3) * 0.02, 7), { color: 0xffb14a, rough: 0.25, glow: 0.7 }, { at: [x + Math.cos(k * 1.7) * 0.1 * s, y + 0.03 * s, z + Math.sin(k * 1.7) * 0.1 * s], scale: s });
   },
+  // Frost that grows out of the hide, and swollen veins under pressure.
+  coldblood: (p, [x, y, z], s, i) => {
+    for (let k = 0; k < 3; k++) p.add(gem(0.1 - k * 0.02), { color: 0x86bfe0, metal: 0.1, rough: 0.12, glow: 0.18 }, { at: [x + (k - 1) * 0.1 * s, y + 0.06 * s, z + ((i + k) % 2 ? 0.05 : -0.05) * s], scale: [s * 0.7, s * (2.1 - k * 0.4), s * 0.7], rot: [z / s, 0, (k - 1) * -0.4] });
+  },
+  bloodlust: (p, [x, y, z], s) => {
+    p.add(limb([[0.24, -0.02, 0.04], [0.1, 0.07, -0.05], [-0.08, 0.07, 0.06], [-0.26, -0.02, -0.03]], 0.034, 0.016, 6, 9), { color: 0xa81420, rough: 0.12, glow: 0.3 }, { at: [x, y, z], scale: s });
+    p.add(limb([[0, 0.02, 0], [0.08, 0.05, 0.12], [0, -0.02, 0.24]], 0.022, 0.008, 5, 5), { color: 0x6a0a12, rough: 0.2 }, { at: [x, y, z], scale: s });
+  },
   regrowth: (p, [x, y, z], s) => {
     p.add(limb([[0, -0.05, 0], [0.05, 0.16, 0], [-0.04, 0.32, 0]], 0.045, 0.02, 5, 5), FLESH, { at: [x, y, z], scale: s });
     p.add(ball(0.09, 7), { color: 0xffc2e4, rough: 0.3, glow: 0.9 }, { at: [x - 0.04 * s, y + 0.34 * s, z], scale: s });
@@ -112,6 +120,8 @@ const HIDES: Record<MutationKind, { color: number; metal: number; rough: number 
   regrowth: { color: 0xb8648f, metal: 0, rough: 0.4 },
   carapace: { color: 0x7d6246, metal: 0.05, rough: 0.7 },
   overbrood: { color: 0xb0701c, metal: 0, rough: 0.3 },
+  coldblood: { color: 0x6f9fb8, metal: 0.05, rough: 0.2 },
+  bloodlust: { color: 0x6e0f16, metal: 0, rough: 0.18 },
 };
 
 /** Dyes the hide in bands, one per mutation in turn; every level covers more of it. Light and bone keep their colour. */

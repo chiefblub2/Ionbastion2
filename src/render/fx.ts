@@ -502,6 +502,34 @@ export class Effects {
     this.burst(30, at, 0xff4fb0, radius * 2, { size: 0.08, life: 0.7 });
   }
 
+  /** The Hive Mind takes on the colour of the damage it now resists. */
+  adapt(at: Vector3, color: number) {
+    const foot = at.clone().setY(0.05);
+    for (const k of [2.2, 1.5]) this.shock(foot, k, color, 0.6);
+    this.flash(at, color, 3, 2.6, 0.6);
+    this.burst(26, at, color, 3, { size: 0.09, life: 0.8 });
+  }
+
+  /** Its shell of that colour afterwards. */
+  guard(at: Vector3, color: number) {
+    const a = this.random() * 6.283;
+    this.puff(this.light, { at: at.clone().add(new Vector3(Math.cos(a) * 1.05, 0.1 + this.random() * 0.5, Math.sin(a) * 1.05)), velocity: new Vector3(-Math.sin(a) * 0.7, 0.9, Math.cos(a) * 0.7), color: new Color(color), life: 1.1, size: 0.075, alpha: 0.9 });
+  }
+
+  /** A Binder's hold on its neighbours. */
+  thread(from: Vector3, to: Vector3) {
+    const mid = from.clone().lerp(to, 0.5);
+    mid.y += 0.22;
+    for (const [a, b] of [[from, mid], [mid, to]]) this.beam(a, b, 0xb9a2ff, 0.075, 0.42);
+  }
+
+  /** The Core Shield stops an alien. */
+  shielded(at: Vector3) {
+    for (const k of [1.6, 1]) this.shock(at, k, 0x7fe6ff, 0.5);
+    this.flash(at, 0x9fecff, 3, 2.4, 0.4);
+    this.burst(18, at, 0xbff4ff, 4, { size: 0.05, life: 0.6, gravity: 4 });
+  }
+
   /** The Tyrant's heat wave rolls over the ground. */
   heat(at: Vector3, radius: number) {
     for (const k of [1, 0.8, 0.55]) this.shock(at, radius * k, 0xff5a1c, 0.6);

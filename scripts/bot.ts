@@ -2,13 +2,13 @@ import { ALIENS } from "../src/content/aliens";
 import { TOWERS, TOWER_KINDS } from "../src/content/towers";
 import { RAISED_RANGE } from "../src/content/economy";
 import { Game, topLevel } from "../src/sim/game";
-import { damageFactor } from "../src/sim/mutation";
+import { damageFactor, pierceOf } from "../src/sim/mutation";
 import { drillPrice } from "../src/sim/mining";
 import { towerStats } from "../src/sim/combat";
 import { coverage, pathDistance, pathLength } from "../src/sim/path";
 import type { Genome, Mission, Status, TowerKind } from "../src/sim/types";
 import { GENOME_KINDS } from "../src/content/genomes";
-import { type Run, canSplice, leaveCamp, repair, splice } from "../src/run/run";
+import { type Run, canSplice, leaveCamp, repair, splice, stepOf } from "../src/run/run";
 
 export interface Plan {
   /** Drills wanted before the given wave (index 0: before the first). */
@@ -27,6 +27,7 @@ function demand(mission: Mission, wave: number): Record<TowerKind, number> {
   let air = 0;
   let armored = 0;
   let crowd = 0;
+  let veiled = 0;
   for (const g of [...(mission.waves[wave] ?? []), ...(mission.waves[wave + 1] ?? [])]) {
     const def = ALIENS[g.alien];
     const hp = g.count * def.hp;
@@ -34,11 +35,12 @@ function demand(mission: Mission, wave: number): Record<TowerKind, number> {
     if (def.layer === "air") air += hp;
     if (def.armor || def.phases) armored += hp;
     if (def.hp < 60 || def.split) crowd += hp;
+    if (def.veil) veiled += hp;
   }
   const ground = 1 - air / all;
   // A hybrid is worth more, a resisted damage type less.
-  const factor = (k: TowerKind) => damageFactor(mission.swarm, TOWERS[k].type ?? "kinetic", !!mission.hybrids?.[k]) ** 2 * (mission.hybrids?.[k] ? 1.3 : 1);
-  const want = { railgun: 1, arc: 0.4 + crowd / all, flak: (air / all) * 2, acid: ground * 0.5 + (armored / all) * 1.5, mortar: ground * (0.5 + crowd / all / 2), cryo: 0.35 };
+  const factor = (k: TowerKind) => damageFactor(mission.swarm, TOWERS[k].type ?? "kinetic", pierceOf(mission, { kind: k })) ** 2 * (mission.hybrids?.[k] ? 1.3 : 1);
+  const want = { railgun: 1, arc: 0.4 + crowd / all, flak: (air / all) * 2, acid: ground * 0.5 + (armored / all) * 1.5, mortar: ground * (0.5 + crowd / all / 2), cryo: 0.35 + veiled / all };
   for (const k of TOWER_KINDS) want[k] *= factor(k);
   return want;
 }
@@ -49,7 +51,11 @@ export function play(mission: Mission, plan: Plan) {
   const { map } = mission;
   const cover = (kind: TowerKind, x: number, y: number) => {
     const range = TOWERS[kind].levels[0].range + (map.cells[y * map.width + x] === "raised" ? RAISED_RANGE : 0);
-    return coverage(map, { x, y }, range).reduce((sum, [a, b]) => sum + b - a, 0);
+    // On a nerve cell nothing is resisted.
+    const at = { kind, x, y };
+    const type = TOWERS[kind].type ?? "kinetic";
+    const gain = map.cells[y * map.width + x] === "nerve" ? damageFactor(mission.swarm, type, pierceOf(mission, at)) / damageFactor(mission.swarm, type, pierceOf(mission, { kind })) : 1;
+    return coverage(map, { x, y }, range).reduce((sum, [a, b]) => sum + b - a, 0) * gain;
   };
   const cells = map.cells.map((_, i) => ({ x: i % map.width, y: Math.floor(i / map.width) }));
   const best = Object.fromEntries(
@@ -114,7 +120,7 @@ export function play(mission: Mission, plan: Plan) {
   return { game, lives };
 }
 
-/** What the bot does in a camp: repairs when the core is weak, otherwise mutates the towers it spent most on, then raises them to level II. */
+/** What the bot does in a camp: repairs when the core is weak, otherwise mutates the towers it spent most on, then raises them to level II and adds second genomes. */
 export function camp(run: Run, main: TowerKind[], lab = true): Run {
   if (run.core < run.maxCore * 0.4 || run.relics.includes("crew")) run = repair(run);
   if (lab) {
@@ -123,6 +129,10 @@ export function camp(run: Run, main: TowerKind[], lab = true): Run {
       if (genome && !run.hybrids[tower]) run = splice(run, tower, genome);
     }
     for (const tower of main) run = splice(run, tower, run.hybrids[tower] as Genome);
+    if (run.act > 2) for (const tower of main) {
+      const genome = GENOME_KINDS.filter((g) => stepOf(run, tower, g) === "add" && canSplice(run, tower, g)).sort((a, b) => run.genomes[b] - run.genomes[a])[0];
+      if (genome) run = splice(run, tower, genome);
+    }
   }
   return leaveCamp(run);
 }

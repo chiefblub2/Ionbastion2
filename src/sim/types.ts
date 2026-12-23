@@ -3,7 +3,8 @@ export type Layer = "ground" | "air";
 export type Priority = "first" | "last" | "strong" | "close";
 export type TowerKind = "railgun" | "mortar" | "arc" | "acid" | "flak" | "cryo";
 export type AlienKind = "skitter" | "mite" | "gnawer" | "bulwark" | "drifter" | "broodsac" | "mender" | "burrower" | "matriarch"
-  | "cinderling" | "slagback" | "emberwing" | "ashweaver" | "tyrant";
+  | "cinderling" | "slagback" | "emberwing" | "ashweaver" | "tyrant"
+  | "ravager" | "shade" | "carrier" | "binder" | "hivemind";
 
 export interface Point {
   x: number;
@@ -91,6 +92,12 @@ export interface AlienDef {
   warm?: boolean;
   /** While it lives, others within `radius` take this share less damage. */
   shield?: { radius: number; share: number };
+  /** Speed gained by the time its health is gone, as a share. */
+  fury?: number;
+  /** Share of all damage it shrugs off unless it is slowed or stunned. */
+  veil?: number;
+  /** While it lives, others within `radius` pass this share of what hits them on to each other. */
+  link?: { radius: number; share: number };
   /** Boss phases, from full health down; the last one whose `below` share is reached counts. */
   phases?: BossPhase[];
 }
@@ -104,6 +111,8 @@ export interface BossPhase {
   screech?: { radius: number; time: number; every: number };
   /** A crust that forms again `every` seconds. */
   crust?: { hits: number; every: number };
+  /** Every so many seconds it resists the damage type that hurt it most since the last time. */
+  adapt?: { every: number; share: number };
   /** Dives like a burrower while the phase lasts. */
   burrow?: { period: number; below: number };
   /** A heat wave silences towers for `time` seconds and burns drills. */
@@ -133,6 +142,8 @@ export interface Mission {
   hybrids?: Partial<Record<TowerKind, Genome>>;
   /** Towers whose genome has reached level II. */
   potent?: TowerKind[];
+  /** Second genomes, always at level I. */
+  twins?: Partial<Record<TowerKind, Genome>>;
   mods?: Mods;
   /** Factor on all alien health. */
   toughness?: number;
@@ -143,7 +154,7 @@ export interface Mission {
 }
 export type SpecialKind = "flying" | "armored" | "fast" | "burrowers";
 
-export type MutationKind = "plating" | "heatscale" | "insulation" | "mucus" | "frenzy" | "regrowth" | "carapace" | "overbrood";
+export type MutationKind = "plating" | "heatscale" | "insulation" | "mucus" | "frenzy" | "regrowth" | "carapace" | "overbrood" | "coldblood" | "bloodlust";
 /** Mutation levels the whole swarm carries. */
 export type Swarm = Partial<Record<MutationKind, number>>;
 export type Genome = "chitin" | "spore" | "synapse";
@@ -157,7 +168,8 @@ export type Graft = { name: string } & (
 
 export type RelicKind =
   | "tungsten" | "thermite" | "capacitor" | "catalyst" | "optics" | "prefab" | "bits" | "hull" | "supply" | "stockpile" | "salvage" | "bulkhead"
-  | "overcharger" | "crew" | "ground" | "chain" | "bore" | "kindred" | "light" | "freeze" | "veterans";
+  | "overcharger" | "crew" | "ground" | "chain" | "bore" | "kindred" | "light" | "freeze" | "veterans"
+  | "bypass" | "finisher" | "barrier" | "bounty";
 
 /** The sum of a run's relics. */
 export interface Mods {
@@ -188,6 +200,14 @@ export interface Mods {
   freeze?: number;
   /** Level a new tower starts at. */
   start?: number;
+  /** Raised cells work like nerve cells. */
+  bypass?: boolean;
+  /** Share of their health below which aliens die at once; bosses do not. */
+  finish?: number;
+  /** Aliens per mission that reach the core without harming it; bosses always do. */
+  barrier?: number;
+  /** Factor on the ore for kills. */
+  bounty?: number;
 }
 
 export interface Tower {
@@ -246,6 +266,10 @@ export interface Alien {
   screech?: number;
   heat?: number;
   regrow?: number;
+  /** A boss that adapts: what it resists now, seconds until it changes, and the damage it took since. */
+  guard?: DamageType;
+  adapt?: number;
+  hurt?: Partial<Record<DamageType, number>>;
   /** Hits its crust still swallows. */
   crust?: number;
   slow?: { factor: number; left: number; expose?: number };
@@ -299,6 +323,8 @@ export interface State {
   nextId: number;
   /** Set once Last Light has saved the core. */
   spared?: true;
+  /** Aliens the Core Shield has stopped. */
+  stopped?: number;
 }
 
 /** What happened, for sound and effects. Drained by the view, never read by the simulation, not part of the hash. */
@@ -314,6 +340,8 @@ export type GameEvent =
   | { type: "heal"; alien: number; targets: number[] }
   | { type: "brood"; at: Point; alien: number }
   | { type: "phase"; alien: number; phase: number }
+  | { type: "adapt"; alien: number; at: Point; damage: DamageType }
+  | { type: "shielded"; at: Point; left: number }
   | { type: "screech"; alien: number; at: Point; radius: number }
   | { type: "heat"; alien: number; at: Point; radius: number }
   | { type: "crust"; alien: number; at: Point; left: number }

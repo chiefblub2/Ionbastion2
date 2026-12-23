@@ -95,10 +95,11 @@ kbd { font: 600 11px/1 "Chakra Petch", monospace; color: var(--dim); }
 .controls option { background: #101d22; }
 .forecast { flex-wrap: wrap; row-gap: 2px; }
 .alien small { margin-left: 5px; }
-.alien.drifter { color: #b7a8ff; } .alien.bulwark { color: #8bd6ff; } .alien.mender { color: #7dff9a; } .alien.burrower { color: #ffa27a; } .alien.matriarch, .alien.tyrant { color: #ffd24a; font-weight: 700; } .alien.cinderling, .alien.slagback, .alien.emberwing, .alien.ashweaver { color: #ff9a62; }
+.alien.drifter { color: #b7a8ff; } .alien.bulwark { color: #8bd6ff; } .alien.mender { color: #7dff9a; } .alien.burrower { color: #ffa27a; } .alien.matriarch, .alien.tyrant, .alien.hivemind { color: #ffd24a; font-weight: 700; } .alien.cinderling, .alien.slagback, .alien.emberwing, .alien.ashweaver { color: #ff9a62; } .alien.ravager, .alien.carrier { color: #ff8f8a; } .alien.shade { color: #a9c6f5; } .alien.binder { color: #c3adff; }
 .boss { position: absolute; top: var(--below, 142px); left: 50%; translate: -50% 0; width: min(520px, 60vw); padding: 7px 14px 11px; pointer-events: none; }
 .boss[hidden], .go[hidden] { display: none; }
 .boss div { display: flex; justify-content: space-between; } .boss span { color: var(--dim); }
+.boss .guard { margin: 5px 0 0; font-size: 14px; } .boss .guard[hidden] { display: none; }
 .boss i { display: block; height: 8px; margin-top: 4px; background: linear-gradient(90deg, #ff3f9e calc(var(--share) * 100%), #2a1424 0); }
 .type.shock { color: var(--shock); } .type.acid { color: var(--acid); }
 .end-acts { display: flex; gap: 12px; justify-content: center; } .end .end-acts .go { margin: 0; }

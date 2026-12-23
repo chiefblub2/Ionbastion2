@@ -1,5 +1,5 @@
 import type { AlienKind, Mission, SpawnGroup, SpecialKind } from "../sim/types";
-import { CRADLE, CRUCIBLE, GATE, GULLET, LANDFALL, REACH, SLAG, SPAN, YARD } from "./maps";
+import { CORTEX, CRADLE, CRUCIBLE, GATE, GULLET, LANDFALL, MARROW, OSSUARY, REACH, SLAG, SPAN, YARD } from "./maps";
 
 const g = (alien: AlienKind, count: number, interval: number, delay = 0): SpawnGroup => ({ alien, count, interval, delay });
 
@@ -7,6 +7,7 @@ const g = (alien: AlienKind, count: number, interval: number, delay = 0): SpawnG
 const FLOW: Partial<Record<AlienKind, [span: number, gap: number]>> = {
   skitter: [10, 0.9], mite: [8, 0.3], cinderling: [10, 0.9], drifter: [11, 1], emberwing: [12, 1], broodsac: [11, 2.2],
   burrower: [13, 1.8], gnawer: [14, 2], mender: [10, 3], bulwark: [14, 3], slagback: [15, 3], ashweaver: [12, 4],
+  ravager: [13, 1.8], shade: [12, 1.2], carrier: [13, 2.6], binder: [11, 3.5],
 };
 /** A wave from its counts: the groups set out one after the other, each at the pace of its kind. */
 export const mix = (counts: Partial<Record<AlienKind, number>>): SpawnGroup[] =>
@@ -22,10 +23,10 @@ export interface Stage extends Mission {
 
 /** A wave in which everything is alike. It takes the place of an ordinary one and has its health. */
 export const SPECIALS: Record<SpecialKind, { text: string; /** By act. */ aliens: AlienKind[][]; /** Counted over all acts: the first mission it may come in. */ from: number }> = {
-  flying: { text: "all flying", aliens: [["drifter"], ["emberwing", "drifter"]], from: 1 },
-  armored: { text: "all armored", aliens: [["bulwark"], ["bulwark"]], from: 1 },
-  fast: { text: "all fast", aliens: [["skitter", "mite"], ["cinderling", "mite"]], from: 1 },
-  burrowers: { text: "all burrowing", aliens: [["burrower"], ["burrower"]], from: 3 },
+  flying: { text: "all flying", aliens: [["drifter"], ["emberwing", "drifter"], ["carrier", "emberwing"]], from: 1 },
+  armored: { text: "all armored", aliens: [["bulwark"], ["bulwark"], ["bulwark", "slagback"]], from: 1 },
+  fast: { text: "all fast", aliens: [["skitter", "mite"], ["cinderling", "mite"], ["ravager", "skitter"]], from: 1 },
+  burrowers: { text: "all burrowing", aliens: [["burrower"], ["burrower"], ["burrower"]], from: 3 },
 };
 /** Special waves in every mission after the first. */
 export const SPECIAL_COUNT = 1;
@@ -372,11 +373,198 @@ export const RIFT_MISSIONS: Stage[] = [
   },
 ];
 
-/** Every act: its name, what its last stop says and its missions in play order, the last one with the boss. */
-export const ACTS = [
-  { name: "The Colony", boss: "Boss: Hive Matriarch. Win to reach Act II.", missions: MISSIONS },
-  { name: "Ember Rifts", boss: "Boss: Pyre Tyrant. Win to complete the run.", missions: RIFT_MISSIONS },
+/** The third act, inside the hive: towers grow no further, their genomes do. */
+const hive = { core: 20, hpGrowth: 0.32, maxLevel: 4 };
+export const HIVE_MISSIONS: Stage[] = [
+  {
+    ...hive,
+    id: "gullet",
+    name: "The Gullet",
+    map: GULLET,
+    ore: 820,
+    toughness: 4.4,
+    waves: [
+      mix({ skitter: 19 }),
+      mix({ shade: 8, mite: 33 }),
+      mix({ ravager: 6, skitter: 11 }),
+      mix({ drifter: 19, shade: 9 }),
+      mix({ ravager: 8, gnawer: 7 }),
+      mix({ shade: 16, bulwark: 5 }),
+      mix({ emberwing: 23, ravager: 9 }),
+      mix({ ravager: 10, shade: 16, broodsac: 6 }),
+    ],
+    others: [
+      [
+        mix({ mite: 57 }),
+        mix({ ravager: 4, skitter: 11 }),
+        mix({ shade: 13, mite: 33 }),
+        mix({ broodsac: 6, ravager: 4 }),
+        mix({ emberwing: 20, shade: 9 }),
+        mix({ ravager: 11, mender: 9 }),
+        mix({ burrower: 16, shade: 21 }),
+        mix({ bulwark: 6, ravager: 8, emberwing: 10 }),
+      ],
+      [
+        mix({ drifter: 13 }),
+        mix({ skitter: 18, shade: 4 }),
+        mix({ gnawer: 5, drifter: 12 }),
+        mix({ ravager: 6, gnawer: 5 }),
+        mix({ broodsac: 7, emberwing: 13 }),
+        mix({ shade: 18, burrower: 13 }),
+        mix({ ravager: 14, mite: 64 }),
+        mix({ shade: 18, emberwing: 18, bulwark: 4 }),
+      ],
+    ],
+  },
+  {
+    ...hive,
+    id: "marrow-works",
+    name: "Marrow Works",
+    map: MARROW,
+    ore: 880,
+    toughness: 5.8,
+    waves: [
+      mix({ ravager: 5 }),
+      mix({ carrier: 3, skitter: 8 }),
+      mix({ shade: 13, gnawer: 5 }),
+      mix({ carrier: 4, ravager: 5 }),
+      mix({ slagback: 6, shade: 13 }),
+      mix({ broodsac: 8, emberwing: 19 }),
+      mix({ ravager: 13, mender: 6, shade: 9 }),
+      mix({ carrier: 9, bulwark: 4 }),
+      mix({ ravager: 10, carrier: 5, shade: 18 }),
+    ],
+    others: [
+      [
+        mix({ shade: 12 }),
+        mix({ carrier: 3, mite: 25 }),
+        mix({ ravager: 6, skitter: 15 }),
+        mix({ emberwing: 16, shade: 11 }),
+        mix({ carrier: 4, burrower: 11 }),
+        mix({ bulwark: 6, ravager: 7 }),
+        mix({ shade: 23, carrier: 5 }),
+        mix({ ravager: 13, slagback: 7 }),
+        mix({ carrier: 7, broodsac: 8, ravager: 5 }),
+      ],
+      [
+        mix({ skitter: 12, mite: 36 }),
+        mix({ carrier: 3, shade: 4 }),
+        mix({ emberwing: 12, ravager: 4 }),
+        mix({ gnawer: 8, shade: 12 }),
+        mix({ carrier: 5, skitter: 27 }),
+        mix({ shade: 19, slagback: 6 }),
+        mix({ ravager: 12, emberwing: 18 }),
+        mix({ broodsac: 12, shade: 23 }),
+        mix({ carrier: 6, bulwark: 5, ravager: 8 }),
+      ],
+    ],
+  },
+  {
+    ...hive,
+    id: "ossuary",
+    name: "The Ossuary",
+    map: OSSUARY,
+    ore: 960,
+    toughness: 8,
+    waves: [
+      mix({ shade: 13 }),
+      mix({ binder: 2, ravager: 6 }),
+      mix({ binder: 2, bulwark: 5 }),
+      mix({ carrier: 4, shade: 12 }),
+      mix({ binder: 4, slagback: 5, skitter: 22 }),
+      mix({ emberwing: 23, ravager: 9 }),
+      mix({ binder: 4, broodsac: 9, shade: 18 }),
+      mix({ carrier: 8, ravager: 10 }),
+      mix({ binder: 5, ravager: 10, bulwark: 4, carrier: 4 }),
+    ],
+    others: [
+      [
+        mix({ ravager: 6 }),
+        mix({ binder: 2, skitter: 28 }),
+        mix({ carrier: 4, mite: 51 }),
+        mix({ binder: 3, gnawer: 8, shade: 10 }),
+        mix({ emberwing: 18, shade: 18 }),
+        mix({ binder: 4, ravager: 16 }),
+        mix({ carrier: 6, slagback: 6 }),
+        mix({ binder: 5, shade: 25, burrower: 17 }),
+        mix({ binder: 5, carrier: 6, broodsac: 7, ravager: 8 }),
+      ],
+      [
+        mix({ emberwing: 12 }),
+        mix({ binder: 2, shade: 14 }),
+        mix({ ravager: 6, broodsac: 4 }),
+        mix({ binder: 3, carrier: 3, ravager: 5 }),
+        mix({ bulwark: 6, shade: 15 }),
+        mix({ binder: 4, burrower: 13, emberwing: 16 }),
+        mix({ ravager: 13, mender: 4, carrier: 4 }),
+        mix({ binder: 4, slagback: 7, shade: 23 }),
+        mix({ binder: 5, shade: 20, ravager: 9, emberwing: 17 }),
+      ],
+    ],
+  },
+  {
+    ...hive,
+    id: "cortex",
+    name: "The Cortex",
+    map: CORTEX,
+    ore: 1040,
+    toughness: 6.8,
+    waves: [
+      mix({ ravager: 4, skitter: 13 }),
+      mix({ binder: 2, shade: 19 }),
+      mix({ carrier: 5, emberwing: 10 }),
+      mix({ binder: 3, bulwark: 4, ravager: 6 }),
+      mix({ shade: 22, broodsac: 10 }),
+      mix({ carrier: 7, ravager: 10 }),
+      mix({ binder: 5, slagback: 7, shade: 24 }),
+      [g("hivemind", 1, 1), g("ravager", 5, 5, 6), g("shade", 10, 2.4, 12)],
+    ],
+    others: [
+      [
+        mix({ shade: 12, mite: 30 }),
+        mix({ ravager: 7, emberwing: 7 }),
+        mix({ binder: 3, burrower: 9, gnawer: 7 }),
+        mix({ carrier: 5, shade: 15 }),
+        mix({ binder: 4, ravager: 17 }),
+        mix({ emberwing: 25, slagback: 7 }),
+        mix({ binder: 4, carrier: 6, shade: 24 }),
+        [g("hivemind", 1, 1), g("carrier", 3, 8, 6), g("mite", 60, 0.5, 12)],
+      ],
+      [
+        mix({ drifter: 23 }),
+        mix({ binder: 2, gnawer: 5, shade: 9 }),
+        mix({ ravager: 9, broodsac: 5 }),
+        mix({ emberwing: 20, shade: 17 }),
+        mix({ binder: 4, slagback: 5, ravager: 8 }),
+        mix({ carrier: 7, burrower: 17 }),
+        mix({ binder: 4, shade: 24, bulwark: 7 }),
+        [g("hivemind", 1, 1), g("emberwing", 10, 2.6, 6), g("ravager", 5, 5, 12)],
+      ],
+    ],
+  },
 ];
 
-/** Missions that no act has yet, for `?mission=`. */
-export const DRAFTS: Mission[] = [{ ...ACTS[1].missions[0], id: "gullet", name: "The Gullet", map: GULLET }];
+export interface Act {
+  name: string;
+  /** Whoever waits in the last mission. */
+  boss: AlienKind;
+  /** What is new, for the screen that leads here. */
+  news: string[];
+  /** In play order. */
+  missions: Stage[];
+}
+export const ACTS: Act[] = [
+  { name: "The Colony", boss: "matriarch", news: [], missions: MISSIONS },
+  {
+    name: "Ember Rifts",
+    boss: "tyrant",
+    news: ["Camps can upgrade mutated towers to <b>mutation II</b>.", "Towers on <b>heat vents</b> fire faster.", "The max level of towers and drills is now <b>level IV</b>."],
+    missions: RIFT_MISSIONS,
+  },
+  {
+    name: "The Hive",
+    boss: "hivemind",
+    news: ["Camps can give mutated towers a <b>second genome</b>.", "Towers on <b>nerve cells</b> ignore all alien resistances."],
+    missions: HIVE_MISSIONS,
+  },
+];

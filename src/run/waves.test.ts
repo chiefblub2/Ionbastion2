@@ -9,7 +9,7 @@ import { Game, STEP } from "../sim/game";
 import { graftOf } from "../sim/mutation";
 import type { Graft } from "../sim/types";
 import { type Run, actOf, canSplice, choose, missionOf, newRun, splice, splicePrice } from "./run";
-import { secondAct } from "./sample";
+import { wayInto } from "./sample";
 import { parseRun } from "./storage";
 import { waveHp, wavesOf } from "./waves";
 
@@ -38,7 +38,7 @@ test("the same seed gives the same waves, other seeds other lists and special wa
 test("a special wave comes in the second half, never last, and has the health of the wave it replaces", () => {
   const kinds = new Set<string>();
   for (let seed = 1; seed < 40; seed++)
-    for (const act of [1, 2])
+    for (const act of ACTS.map((_, i) => i + 1))
       actOf(seed, act).forEach((stops, column) =>
         stops.forEach((stop, lane) => {
           if (!("stage" in stop)) return;
@@ -62,7 +62,7 @@ test("the very first mission keeps the waves its hints talk about", () => {
   for (let seed = 1; seed < 9; seed++) expect(missionOf(choose(newRun(seed, true), 0)).waves).toEqual(ACTS[0].missions[0].waves);
 });
 
-const camp = (over: Partial<Run> = {}): Run => ({ ...secondAct(5), phase: "camp", act: 2, campUsed: undefined, hybrids: { railgun: "chitin" }, potent: undefined, genomes: { chitin: 9, spore: 9, synapse: 9 }, ...over });
+const camp = (over: Partial<Run> = {}): Run => ({ ...wayInto(2, 5), phase: "camp", act: 2, campUsed: undefined, hybrids: { railgun: "chitin" }, potent: undefined, genomes: { chitin: 9, spore: 9, synapse: 9 }, ...over });
 
 test("a second dose costs more, needs the second act and is lost with the genome", () => {
   const run = camp();

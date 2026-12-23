@@ -17,6 +17,7 @@ const GROUPS: [title: string, ids: SoundId[]][] = [
   ["Hive Matriarch", ["screech", "phase", "death-boss"]],
   ["Building and mining", ["build", "upgrade", "sell", "repair", "mine-ore", "exhausted", "drill-lost"]],
   ["Ember Rifts", ["death-ember", "death-slag", "crust", "crust-break", "flare", "pop", "heat", "spared"]],
+  ["The Hive", ["death-bone", "adapt", "barrier"]],
   ["Signals", ["wave", "wave-clear", "leak", "won", "lost"]],
 ];
 export interface Texts {

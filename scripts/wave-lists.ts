@@ -1,13 +1,13 @@
 import { ACTS } from "../src/content/missions";
 import { actOf, choose, finishMission, missionOf, newRun, takeRelic, type Run } from "../src/run/run";
-import { secondAct } from "../src/run/sample";
+import { wayInto } from "../src/run/sample";
 import type { TowerKind } from "../src/sim/types";
 import { TOWER_KINDS } from "../src/content/towers";
 import { camp, play } from "./bot";
 
-/** How hard each wave list and special wave is: the bot plays runs in which every mission counts as won, so all of them are met equally often. `-- 1-30 act2` picks seeds and the act. */
+/** How hard each wave list and special wave is: the bot plays runs in which every mission counts as won, so all of them are met equally often. `-- 1-30 act2`, `act3` picks seeds and the act. */
 const [first, last] = (process.argv.slice(2).find((a) => /^\d+-\d+$/.test(a)) ?? "1-30").split("-").map(Number);
-const act = process.argv.includes("act2") ? 2 : 1;
+const act = Number(process.argv.find((a) => /^act\d$/.test(a))?.[3] ?? 1);
 const rows: Record<string, { n: number; lost: number; leak: number; waves: number[] }> = {};
 const count = (key: string, lost: boolean, leak: number) => {
   const r = (rows[key] ??= { n: 0, lost: 0, leak: 0, waves: [] });
@@ -17,7 +17,7 @@ const count = (key: string, lost: boolean, leak: number) => {
   return r;
 };
 for (let seed = first; seed <= last; seed++) {
-  let run: Run = act === 2 ? secondAct(seed * 7919) : newRun(seed * 7919);
+  let run: Run = act > 1 ? wayInto(act, seed * 7919) : newRun(seed * 7919);
   let main: TowerKind[] = [];
   if (run.phase === "act") run = takeRelic(run, run.offers[seed % 3]);
   while (run.act === act && run.phase !== "won" && run.phase !== "act") {
