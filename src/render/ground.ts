@@ -236,7 +236,7 @@ export function paintGround(renderer: WebGLRenderer, map: GameMap, look: BiomeLo
     return [tone.texture, relief.texture];
   };
   const near = make(nearArea, sharp);
-  const far = make(farArea, sharp / 4);
+  const far = make(farArea, sharp / 5);
 
   const spots: { at: Vector4; tint: Color }[] = map.cells.flatMap((cell, i) =>
     cell === "vent" ? [{ at: new Vector4(worldX(map, i % map.width), worldZ(map, Math.floor(i / map.width)), 1.1, 0.5), tint: new Color(0xff5a18) }] : [],

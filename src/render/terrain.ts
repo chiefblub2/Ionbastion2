@@ -48,6 +48,13 @@ export function wildHeight(map: GameMap, x: number, z: number) {
   return rise * near * (ridge * ridge * 11 - 0.6) + (fbm(x * 0.8, z * 0.8, 9, 3) - 0.5) * 0.35 * smoothstep(0.2, 2, out);
 }
 
+/** Where the swarm's maw opens, and which way it faces. */
+export function nestOf(map: GameMap) {
+  const [{ x, y }, next] = map.path;
+  const [dx, dy] = [next.x - x, next.y - y];
+  return { at: { x: worldX(map, x) - dx * 0.25, z: worldZ(map, y) - dy * 0.25 }, turn: Math.atan2(-dy, dx) };
+}
+
 /** Per pixel: distance to the path, along the path, floor plates, open soil. */
 function boardTexture(map: GameMap) {
   const w = (map.width + MARGIN * 2) * PIXELS;
@@ -57,6 +64,7 @@ function boardTexture(map: GameMap) {
   const data = new Uint16Array(w * h * 4);
   const half = DataUtils.toHalfFloat;
   const near = new Float32Array(w * h);
+  const nest = nestOf(map).at;
   for (let j = 0; j < h; j++) {
     for (let i = 0; i < w; i++) {
       const x = (i + 0.5) / PIXELS - MARGIN - 0.5;
@@ -76,7 +84,12 @@ function boardTexture(map: GameMap) {
       const cell = inside ? map.cells[cy * map.width + cx] : "rock";
       const k = j * w + i;
       near[k] = Math.sqrt(best);
-      data[k * 4] = half(near[k]);
+      // The maw's flesh spreads far into the wild, but leaves the cells beside it free.
+      const [px, pz] = [worldX(map, x), worldZ(map, y)];
+      const [ax, az] = [px - nest.x, pz - nest.z];
+      const lobes = 0.8 + 0.4 * fbm(px * 0.9 + 3, pz * 0.9 + 7, 51, 2);
+      const spread = (1.05 + 1.7 * smoothstep(0, 1.3, outside(map, px, pz))) * lobes;
+      data[k * 4] = half(Math.min(near[k], (0.66 * Math.sqrt(ax * ax + az * az)) / spread));
       data[k * 4 + 1] = half(along / total);
       data[k * 4 + 2] = half(cell === "rock" || cell === "deposit" ? 0 : 1);
       data[k * 4 + 3] = half(cell === "deposit" ? 1 : 0);
@@ -119,9 +132,13 @@ export function createTerrain(map: GameMap, renderer: WebGLRenderer, quality: Qu
   const pos = geometry.attributes.position as BufferAttribute;
   for (let i = 0; i < pos.count; i++) pos.setY(i, wildHeight(map, pos.getX(i), pos.getZ(i)));
   const hills = hillTexture(pos, size.x * 4 + 1, size.z * 4 + 1);
+  const nest = nestOf(map).at;
   for (let i = 0; i < pos.count; i++) {
     const path = 1 - smoothstep(0.34, 0.6, at(pos.getX(i), pos.getZ(i)));
-    pos.setY(i, pos.getY(i) * (1 - path) - PATH_DEPTH * path);
+    const [dx, dz] = [pos.getX(i) - nest.x, pos.getZ(i) - nest.z];
+    // The throat goes down below the maw.
+    const throat = 1 - smoothstep(0.55, 0.85, Math.sqrt(dx * dx + dz * dz));
+    pos.setY(i, pos.getY(i) * (1 - path) - PATH_DEPTH * path - throat * 1.6);
   }
   geometry.computeVertexNormals();
   const pictures = paintGround(renderer, map, look, useSkins(renderer, quality.skins), { texture, margin: MARGIN }, { texture: hills, width: size.x, depth: size.z }, quality.ground);
@@ -194,7 +211,7 @@ export function createTerrain(map: GameMap, renderer: WebGLRenderer, quality: Qu
       .replace(
         "#include <emissivemap_fragment>",
         /* glsl */ `
-        bool own = board.r < 1.05 && all(lessThan(abs(w), uHalf + 2.5));
+        bool own = board.r < 1.05 && all(lessThan(abs(w), uHalf + ${(MARGIN - 0.1).toFixed(1)}));
         if (own) {
           float pulse = pow(.5 + .5 * sin(board.g * uLength * .8 - uTime * 2.2), 6.);
           totalEmissiveRadiance += mix(uVein, vec3(1., .22, .02), form.z * form.z * .55 * uCrust) * form.z * (mix(.3, .55, uCrust) + pulse * 1.1);

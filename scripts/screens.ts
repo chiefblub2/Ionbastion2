@@ -45,7 +45,7 @@ await Promise.all(
     if (state) await context.addInitScript((text) => localStorage.setItem("xeno:run", text), JSON.stringify(state));
     const page = await context.newPage();
     page.on("pageerror", (e) => console.log("PAGE ERROR", name, e.message));
-    await page.goto(`http://localhost:4180/?quality=${INJECT[name] ? "high" : "low"}`);
+    await page.goto(`http://localhost:4180/?quality=${INJECT[name] ? "medium" : "low"}`, { timeout: 60000 });
     await page.waitForFunction("window.__xeno");
     if (state) await page.evaluate("window.__xeno.enter()");
     if (INJECT[name]) await page.evaluate(`{ const { game, view } = window.__xeno; ${INJECT[name]} }`);

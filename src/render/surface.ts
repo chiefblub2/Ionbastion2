@@ -298,8 +298,8 @@ export function atmosphere(shader: { uniforms: Record<string, IUniform>; vertexS
 
 const MOVE: Record<Motion, { head: string; body: string }> = {
   none: { head: "", body: "" },
-  // Living tissue swells and glows in a slow beat.
-  pulse: { head: "", body: "transformed += normal * .009 * sin(uTime * 2.6 + position.y * 9.);" },
+  // Living tissue swells and glows in a slow beat; what is still metal keeps its shape.
+  pulse: { head: "", body: "transformed += normal * .009 * sin(uTime * 2.6 + position.y * 9.) * step(surf.x, .01);" },
   // `anim`: stride phase, stride strength, bite strength, death progress.
   limb: {
     head: "attribute vec4 limb; attribute vec4 anim; attribute vec3 flash; varying vec3 vFlash; varying float vDeath;",

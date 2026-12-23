@@ -2,10 +2,10 @@ import { BoxGeometry, BufferGeometry, Color, Float32BufferAttribute, Group, Inst
 import type { GameMap } from "../sim/types";
 import { lookOf } from "./biome";
 import { fbm, hash01 } from "./noise";
-import { BIO, BONE, CONCRETE, DARK, FLESH, ION, LAMP, ORANGE, PAINT, ROCK, SHELL, STEEL } from "./palette";
+import { BIO, BONE, CONCRETE, DARK, FLESH, ION, LAMP, ORANGE, PAINT, ROCK, RUBBER, SHELL, STEEL } from "./palette";
 import { PATH_DEPTH, worldX, worldZ } from "./space";
-import { type Finish, Parts, PLANT, SOLID, ball, box, cyl, gem, limb, plate, ring, turned } from "./surface";
-import { outside, wildHeight } from "./terrain";
+import { type Finish, Parts, PLANT, SOLID, ball, box, cyl, gem, limb, plate, ring, slab, turned } from "./surface";
+import { outside, nestOf, wildHeight } from "./terrain";
 
 interface Spot {
   x: number;
@@ -328,35 +328,105 @@ export function createScenery(map: GameMap, pathDistance: (x: number, z: number)
   return group;
 }
 
-/** The hive mouth the swarm crawls out of. */
+/** A skin over a grid of points, closed around: `at(turn, along)` with both from 0 to 1. */
+function skinned(around: number, along: number, at: (turn: number, t: number) => [number, number, number]) {
+  const points: number[] = [];
+  const index: number[] = [];
+  for (let j = 0; j <= along; j++) for (let i = 0; i < around; i++) points.push(...at(i / around, j / along));
+  for (let j = 0; j < along; j++) {
+    for (let i = 0; i < around; i++) {
+      const [a, b, c, d] = [j * around + i, j * around + ((i + 1) % around), (j + 1) * around + i, (j + 1) * around + ((i + 1) % around)];
+      index.push(a, c, b, b, c, d);
+    }
+  }
+  const g = new BufferGeometry().setAttribute("position", new Float32BufferAttribute(points, 3));
+  g.setIndex(index);
+  g.computeVertexNormals();
+  return g;
+}
+
+/**
+ * The wound the swarm crawls out of: a maw torn into the ground, low towards the path and hooded behind, between the floor slabs it lifted.
+ * `terrain.ts` digs its throat, `ground.ts` grows its flesh over the floor around.
+ */
 export function createNest(map: GameMap) {
   const { nest: tone } = lookOf(map);
   const flesh = { ...FLESH, color: tone.flesh };
   const shell = { ...SHELL, color: tone.shell };
   const bio = { ...BIO, color: tone.glow };
   const p = new Parts();
-  p.add(turned([[1.05, -0.2], [0.98, 0.1], [0.8, 0.38], [0.62, 0.5], [0.5, 0.42], [0.42, 0.15], [0.36, -0.25]], 30), flesh);
-  p.add(cyl(0.44, 0.38, 0.02, 24), { ...bio, glow: 1.6 }, { at: [0, -0.02, 0] });
-  for (let i = 0; i < 11; i++) {
-    const a = (i / 11) * Math.PI * 2;
-    const c = Math.cos(a);
-    const s = Math.sin(a);
-    const front = c > 0.75;
-    const h = front ? 0.3 : 0.75 + hash01(i, 3) * 0.6;
-    p.add(limb([[c * 1.15, -0.2, s * 1.15], [c * 1.0, h * 0.5, s * 1.0], [c * 0.72, h * 0.9, s * 0.72], [c * 0.32, h * 1.12, s * 0.32]], 0.13, 0.014, 8, 14), i % 2 ? shell : { ...flesh, color: tone.ridge });
-    p.add(ball(0.09, 10), bio, { at: [c * 0.88, 0.32, s * 0.88], scale: [1, 0.7, 1] });
-    p.add(limb([[c * 1.0, 0, s * 1.0], [c * 1.5, 0.05, s * 1.5 + 0.1], [c * 2.0, -0.12, s * 2.0 - 0.1]], 0.1, 0.02, 7, 9), flesh);
+  /** How far a direction points away from the path: 0 in front, 1 behind. */
+  const behind = (a: number) => (1 - Math.cos(a)) / 2;
+  const lumpy = (a: number, k: number) => 0.55 * Math.sin(a * 3 + k) + 0.3 * Math.sin(a * 7 + k * 2.3) + 0.15 * Math.sin(a * 13 + k * 4.1);
+  // From the outer hem under the floor over the lip and down the throat.
+  const rim = (a: number) => {
+    const back = behind(a);
+    return { r: 0.84 + 0.1 * back + 0.07 * lumpy(a, 1), h: -0.1 + 0.92 * back ** 1.6 + 0.09 * lumpy(a, 2) * (0.3 + back) };
+  };
+  p.add(
+    skinned(56, 22, (turn, t) => {
+      const a = -turn * Math.PI * 2;
+      const back = behind(a);
+      const { r, h } = rim(a);
+      const hem = 1.12 + 0.5 * back + 0.16 * lumpy(a, 3);
+      // Folds run up to the lip and down again inside.
+      const fold = 0.035 * Math.sin(a * 19 + Math.sin(a * 4) * 2) * Math.sin(Math.min(1, t * 1.6) * Math.PI);
+      const [out, up] = t < 0.5
+        ? [hem + (r - hem) * (t / 0.5) ** 0.75, -0.24 + (h + 0.24) * (t / 0.5) ** 1.7]
+        : [r - 0.05 - (0.36 + 0.12 * back) * ((t - 0.5) / 0.5) ** 0.7, h + 0.03 - (h + 1.05) * ((t - 0.5) / 0.5) ** 1.35];
+      return [Math.cos(a) * (out + fold) - (t < 0.5 ? 0 : 0.0), up + fold, Math.sin(a) * (out + fold)];
+    }),
+    flesh,
+  );
+  // The light deep down, and veins that carry it up the throat.
+  p.add(ball(0.56, 20), { ...bio, glow: 1.5 }, { at: [0, -0.86, 0], scale: [1, 0.5, 1] });
+  for (let i = 0; i < 13; i++) {
+    const a = (i / 13) * Math.PI * 2 + hash01(i, 17) * 0.3;
+    const { r, h } = rim(a);
+    const at = (d: number, y: number, k: number): [number, number, number] => [Math.cos(a + k) * d, y, Math.sin(a + k) * d];
+    p.add(limb([at(0.45, -0.75, 0), at(0.58, -0.4, 0.1), at(r - 0.16, h * 0.35 - 0.12, -0.05), at(r - 0.07, h - 0.04, 0.08)], 0.036, 0.008, 5, 9), { ...bio, glow: 0.55 });
   }
-  for (let i = 0; i < 9; i++) p.around(1, limb([[0, 0, 0], [-0.05, 0.12, 0], [-0.14, 0.2, 0]], 0.03, 0.002, 6, 5), BONE, { radius: 0.56, at: [0, 0.46, 0], start: i * 0.7 });
+  for (let i = 0; i < 15; i++) {
+    const a = (i / 15) * Math.PI * 2 + 0.21;
+    const back = behind(a);
+    const { r, h } = rim(a);
+    const [c, s] = [Math.cos(a), Math.sin(a)];
+    // Teeth line the lip, long ribs arch over it from behind.
+    if (back > 0.12) p.add(limb([[c * r, h - 0.05, s * r], [c * (r - 0.1), h + 0.13, s * (r - 0.1)], [c * (r - 0.3), h + 0.12 + 0.06 * back, s * (r - 0.3)]], 0.05, 0.003, 6, 7), BONE);
+    if (i % 2 && back > 0.3) {
+      const top = 0.45 + back * 0.95 + hash01(i, 3) * 0.25;
+      p.add(limb([[c * 1.5, -0.2, s * 1.5], [c * 1.42, top * 0.55, s * 1.42], [c * 1.05, top, s * 1.05], [c * 0.42 + 0.1, top * 1.04, s * 0.42]], 0.13, 0.012, 8, 16), i % 4 === 1 ? shell : { ...flesh, color: tone.ridge });
+    }
+    if (back > 0.2) p.add(ball(0.075 + hash01(i, 5) * 0.05, 10), bio, { at: [c * (r + 0.2), h * 0.55, s * (r + 0.2)], scale: [1, 0.75, 1] });
+  }
+  // Roots break in and out of the ground, away from the path.
+  for (let i = 0; i < 11; i++) {
+    const a = 0.75 + (i / 10) * (Math.PI * 2 - 1.5);
+    const long = 0.7 + behind(a) * 1.5 + hash01(i, 7) * 0.5;
+    const bend = (hash01(i, 8) - 0.5) * 0.7;
+    const at = (d: number, y: number, k: number): [number, number, number] => [Math.cos(a + bend * k) * (1.05 + d * long), y, Math.sin(a + bend * k) * (1.05 + d * long)];
+    p.add(limb([at(-0.1, 0.12, 0), at(0.25, 0.1, 0.2), at(0.5, -0.09, 0.5), at(0.72, 0.05, 0.8), at(1, -0.14, 1)], 0.12, 0.03, 7, 16), i % 3 ? flesh : { ...flesh, color: tone.ridge });
+  }
+  // Floor slabs the maw has heaved up lean against its flanks.
+  const slabs = { ...CONCRETE, color: lookOf(map).slab[0] };
+  for (let i = 0; i < 9; i++) {
+    const a = 0.62 + (i / 8) * (Math.PI * 2 - 1.24);
+    const d = 1.12 + 0.42 * behind(a) + hash01(i, 11) * 0.1;
+    const w = 0.3 + hash01(i, 12) * 0.2;
+    p.add(slab([[-0.2, -0.04], [0.2, -0.04], [0.24, 0.02], [0.12, 0.04], [-0.2, 0.04]], w, 0.012), slabs, {
+      at: [Math.cos(a) * d, 0.05 + 0.05 * hash01(i, 13), Math.sin(a) * d],
+      rot: [(hash01(i, 14) - 0.5) * 0.5, -a, -0.35 - hash01(i, 15) * 0.45],
+    });
+    for (let k = 0; k < 3; k++) p.add(gem(0.04 + hash01(i, k, 16) * 0.05), k % 2 ? slabs : ROCK, { at: [Math.cos(a + k * 0.13) * (d + 0.3 + k * 0.07), 0.01, Math.sin(a + k * 0.13) * (d + 0.3)] });
+  }
   const mesh = new Mesh(p.build(), SOLID);
   mesh.castShadow = mesh.receiveShadow = true;
-  const { x, y } = map.path[0];
-  const next = map.path[1];
+  const { at, turn } = nestOf(map);
   const group = new Group();
-  group.position.set(worldX(map, x) - (next.x - x) * 0.25, 0, worldZ(map, y) - (next.y - y) * 0.25);
-  group.rotation.y = Math.atan2(-(next.y - y), next.x - x);
+  group.position.set(at.x, 0, at.z);
+  group.rotation.y = turn;
   const light = new PointLight(tone.glow, 9, 6, 1.8);
-  light.position.set(0, 1.1, 0);
+  light.position.set(0, 0.55, 0);
   group.add(mesh, light);
   return { group, update: (time: number) => void (light.intensity = 8 + Math.sin(time * 1.7) * 3) };
 }
@@ -368,6 +438,14 @@ export function createCore(map: GameMap) {
   group.position.set(worldX(map, x), -PATH_DEPTH, worldZ(map, y));
   const p = new Parts();
   p.add(plate(0.86, 0.16, 8, 0.04), DARK);
+  // Set into the floor: a cast collar, and supply lines that dive into it.
+  p.add(turned([[1.06, 0.1], [1.03, 0.18], [0.9, 0.2], [0.84, 0.12]], 8), CONCRETE, { rot: [0, Math.PI / 8, 0] });
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2 + 0.2;
+    const at = (r: number, y: number, k: number): [number, number, number] => [Math.cos(a + k) * r, y, Math.sin(a + k) * r];
+    p.add(limb([at(0.6, 0.3, 0), at(0.86, 0.3, 0.05), at(1.02, 0.22, 0.12), at(1.12, 0.06, 0.18)], 0.045, 0.045, 7, 10), i % 2 ? RUBBER : DARK);
+    p.add(ring(0.06, 0.018, 12), DARK, { at: at(1.08, 0.165, 0.16) });
+  }
   p.add(plate(0.74, 0.12, 8, 0.03), STEEL, { at: [0, 0.14, 0] });
   p.add(ring(0.6, 0.02, 40), ION, { at: [0, 0.27, 0] });
   p.add(plate(0.42, 0.14, 12, 0.03), DARK, { at: [0, 0.24, 0] });

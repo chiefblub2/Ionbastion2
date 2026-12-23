@@ -4,45 +4,91 @@ import { GENOMES } from "../content/genomes";
 import { MUTATION_KINDS } from "../content/mutations";
 import type { Genome, MutationKind, Swarm, TowerKind } from "../sim/types";
 import { BONE, FLESH } from "./palette";
-import { type Finish, Parts, ball, limb, slab, turned } from "./surface";
+import type { Design } from "./models";
+import { type Finish, Parts, ball, limb, ring, slab, turned } from "./surface";
 
-/** Living tissue that a genome grows around a tower: `base` stands still, `head` turns along, always behind the barrel. */
-export function growth(kind: TowerKind, genome: Genome, headY: number) {
-  const light = new Color(GENOMES[genome].color).getHex();
-  const glow: Finish = { color: light, rough: 0.25, glow: 1.5 };
-  const skin: Finish = { ...FLESH, color: 0x4a2350 };
-  const base = new Parts();
-  // Roots grip the foundation.
-  for (let i = 0; i < 7; i++) {
-    const a = i * 0.898 + 0.3;
-    const h = 0.2 + (i % 3) * 0.07;
-    const at = (r: number, y: number, turn: number): [number, number, number] => [Math.cos(a + turn) * r, y, Math.sin(a + turn) * r];
-    base.add(limb([at(0.53, 0.0, 0.25), at(0.46, 0.12, 0.1), at(0.34, 0.2, -0.1), at(0.25, h + 0.12, -0.35)], 0.042, 0.014, 6, 9), skin);
-    if (genome === "chitin") base.add(slab([[-0.06, 0], [0.07, 0], [0.03, 0.12], [-0.07, 0.2]], 0.09, 0.012), i % 2 ? BONE : glow, { at: at(0.4, 0.13, 0), rot: [0, -a, -0.35] });
-    else if (genome === "spore") base.add(ball(0.05 + (i % 3) * 0.018, 10), glow, { at: at(0.4, 0.17, 0.05) });
-    else {
-      base.add(limb([at(0.42, 0.12, 0), at(0.47, 0.28, 0.08), at(0.42, 0.42 + (i % 2) * 0.1, 0.02)], 0.018, 0.007, 5, 8), skin);
-      base.add(ball(0.03, 8), glow, { at: at(0.42, 0.43 + (i % 2) * 0.1, 0.02) });
+type Spot = [number, number, number];
+
+/** Lets a genome take over a tower: roots around its foot, organs on its back, and something that holds the barrel. More of it with every level. */
+export function grow({ base, head, barrel, headY, barrelAt, muzzle }: Design, kind: TowerKind, genome: Genome, level: number) {
+  const glow: Finish = { color: new Color(GENOMES[genome].color).getHex(), rough: 0.2, glow: genome === "spore" ? 0.8 : 1.4 };
+  const skin: Finish = { ...FLESH, color: 0x52265a };
+  const horn: Finish = { ...BONE, color: 0xd9c19c };
+  const tall = kind === "arc" || kind === "cryo";
+  const at = (a: number, r: number, y: number): Spot => [Math.cos(a) * r, y, Math.sin(a) * r];
+  // Roots reach over the ground and grip the foot.
+  for (let i = 0; i < 6 + level; i++) {
+    const a = (i / (6 + level)) * 6.283 + 0.3;
+    base.add(limb([at(a + 0.35, 0.78, -0.03), at(a + 0.15, 0.6, 0.06), at(a, 0.46, 0.15), at(a - 0.3, 0.3, 0.22 + (i % 3) * 0.06)], 0.05, 0.022, 6, 9), skin);
+  }
+  if (genome === "chitin") {
+    // Overlapping scales close around the foot, great horns stand over them.
+    for (let i = 0; i < 9; i++) {
+      const a = (i / 9) * 6.283;
+      base.add(slab([[-0.05, -0.04], [0.07, 0], [0.05, 0.2 + level * 0.03], [-0.06, 0.33 + level * 0.04]], 0.27, 0.025), i % 3 ? { color: 0x4b3129, rough: 0.28, skin: "chitin" } : horn, { at: at(a, 0.47, 0.03), rot: [0, -a, 0.3] });
     }
+    const horns = 2 + level;
+    for (let i = 0; i < horns; i++) {
+      const a = (i / horns) * 6.283 + 0.5;
+      const h = 0.5 + level * 0.1 + (tall ? 0.25 : 0);
+      base.add(limb([at(a, 0.46, 0.05), at(a, 0.66, h * 0.45), at(a, 0.6, h * 0.8), at(a, 0.42, h)], 0.075, 0.006, 7, 10), horn);
+    }
+    if (tall) base.around(6, ball(0.05, 9), glow, { radius: 0.43, at: [0, 0.3, 0], start: 0.2 });
+    else for (const side of [-1, 1]) {
+      // Jaws hold the barrel.
+      const wide = kind === "mortar" || kind === "flak" ? 0.42 : 0.17;
+      barrel.add(limb([[muzzle * 0.25, -0.05, side * wide * 0.8], [muzzle * 0.7, 0, side * (wide + 0.13)], [muzzle + 0.08, 0, side * (wide + 0.06)], [muzzle + 0.24, 0, side * wide * 0.45]], 0.062, 0.008, 7, 12), horn);
+      for (let k = 0; k < 3; k++) barrel.add(limb([[muzzle * 0.72 + k * 0.11, 0, side * (wide + 0.11 - k * 0.02)], [muzzle * 0.76 + k * 0.12, 0, side * (wide + 0.0)]], 0.026, 0.003, 5, 3), horn);
+      head.add(limb([[-0.2, 0.2, side * 0.12], [-0.42, 0.42, side * 0.2], [-0.34, 0.72 + level * 0.04, side * 0.24]], 0.065, 0.006, 7, 9), horn);
+    }
+  } else if (genome === "spore") {
+    // Swollen sacs crowd the foot; caps on stalks lean over it.
+    for (let i = 0; i < 6 + level * 2; i++) {
+      const a = i * 2.4;
+      const r = 0.075 + ((i * 5) % 4) * 0.02 + level * 0.006;
+      base.add(ball(r, 10), i % 3 === 1 ? skin : glow, { at: at(a, 0.45 + (i % 2) * 0.09, r * 0.8), scale: [1, 1.15, 1] });
+    }
+    for (let i = 0; i < 2 + level; i++) {
+      const a = (i / (2 + level)) * 6.283 + 0.9;
+      const h = 0.34 + (i % 2) * 0.16 + level * 0.05 + (tall ? 0.15 : 0);
+      base.add(limb([at(a, 0.42, 0.05), at(a, 0.56, h * 0.6), at(a, 0.6, h)], 0.035, 0.022, 6, 8), skin);
+      base.add(turned([[0, 0.09], [0.09, 0.06], [0.15, -0.02], [0.12, -0.03], [0, 0.01]], 14), { ...skin, color: 0x7a3f86 }, { at: at(a, 0.6, h) });
+      base.add(ring(0.115, 0.018, 16), glow, { at: at(a, 0.6, h - 0.02) });
+    }
+    if (!tall) {
+      for (let i = 0; i < 3 + level; i++) head.add(ball(0.12 - (i % 3) * 0.022, 12), i % 3 === 2 ? skin : glow, { at: [-0.3 - (i % 2) * 0.09, 0.2 + Math.floor(i / 2) * 0.1, ((i % 3) - 1) * 0.14] });
+      for (let k = 0; k < 3; k++) barrel.add(ball(0.075 - k * 0.012, 9), glow, { at: [muzzle * (0.35 + k * 0.2), 0.1 - k * 0.012, (k % 2 ? 1 : -1) * 0.06] });
+    }
+  } else {
+    // Nerves rise high over the tower and bend inwards, each with a spark at its end.
+    const count = 3 + level;
+    const h = 0.72 + level * 0.07 + (tall ? headY * 0.45 : 0);
+    for (let i = 0; i < count; i++) {
+      const a = (i / count) * 6.283 + 0.5;
+      const up = h * (i % 2 ? 0.84 : 1);
+      base.add(limb([at(a, 0.45, 0.03), at(a + 0.1, 0.62, up * 0.4), at(a + 0.3, 0.6, up * 0.8), at(a + 0.55, 0.44, up)], 0.045, 0.014, 6, 12), skin);
+      base.add(ball(0.062, 11), glow, { at: at(a + 0.55, 0.44, up) });
+      base.add(limb([at(a, 0.45, 0.06), at(a + 0.08, 0.66, up * 0.4), at(a + 0.3, 0.63, up * 0.78)], 0.012, 0.012, 4, 9), glow);
+    }
+    if (!tall) {
+      // A folded brain sits behind the breech and holds the barrel by a coiled nerve.
+      for (const side of [-1, 1]) for (let i = 0; i < 3; i++) head.add(ball(0.115 - i * 0.012, 11), { ...skin, color: 0x9a5aa8 }, { at: [-0.24 - i * 0.09, 0.32 - i * 0.03, side * 0.065], scale: [0.8, 1, 0.9] });
+      head.add(limb([[-0.12, 0.42, 0], [-0.26, 0.45, 0], [-0.46, 0.34, 0]], 0.022, 0.012, 5, 8), glow);
+      const wide = kind === "mortar" ? 0.24 : kind === "flak" ? 0.1 : 0.12;
+      barrel.add(limb(Array.from({ length: 13 }, (_, i): Spot => [muzzle * (0.12 + i * 0.062), Math.cos(i * 1.1) * wide, Math.sin(i * 1.1) * wide]), 0.022, 0.012, 5, 48), glow);
+    } else for (let i = 0; i < 3; i++) base.add(limb([at(i * 2.1, 0.4, 0.1), at(i * 2.1 + 1.2, 0.3, barrelAt[1] + headY * 0.4), at(i * 2.1 + 2.4, 0.22, headY * 0.8)], 0.024, 0.01, 5, 14), glow);
   }
-  const head = new Parts();
-  // The coil and the crystal have nothing to hold on to up there.
-  if (kind === "arc" || kind === "cryo") return { base: base.build() };
-  for (const [i, z] of [-0.15, 0, 0.15].entries()) {
-    const x = -0.24 - (i === 1 ? 0.07 : 0);
-    if (genome === "chitin") head.add(limb([[x, 0.05, z], [x - 0.12, 0.24, z * 1.5], [x - 0.04, 0.46, z * 1.9]], 0.05, 0.006, 6, 8), i === 1 ? glow : BONE);
-    else if (genome === "spore") head.add(ball(0.085 - Math.abs(z) * 0.15, 12), glow, { at: [x, 0.24 + (i === 1 ? 0.07 : 0), z] }).add(ball(0.09, 10), skin, { at: [x, 0.13, z] });
-    else head.add(limb([[x, 0.08, z], [x - 0.14, 0.3, z * 1.4], [x - 0.05, 0.52, z * 2]], 0.028, 0.009, 6, 8), skin).add(ball(0.038, 10), glow, { at: [x - 0.05, 0.53, z * 2] });
-  }
-  return { base: base.build(), head: headY ? head.build() : undefined };
 }
 
 /** What a mutation adds at one spot of an alien's back; `s` is its size. */
 const MARKS: Record<MutationKind, (p: Parts, at: [number, number, number], s: number, i: number) => void> = {
-  plating: (p, [x, y, z], s) => p.add(slab([[-0.34, -0.05], [0.3, -0.03], [0.22, 0.09], [-0.3, 0.16]], 0.5, 0.02), { color: 0x9aa7b4, metal: 0.8, rough: 0.35, skin: "chitin" as const }, { at: [x, y, z], scale: s, rot: [z * 1.4 / s, 0, 0.1] }),
+  plating: (p, [x, y, z], s) => {
+    // Two domed scales, one shoved under the other.
+    for (const [k, w] of [[0, 1], [1, 0.8]]) p.add(ball(0.2, 6), { color: 0x9aa7b4, metal: 0.8, rough: 0.3, skin: "chitin" as const }, { at: [x - k * 0.13 * s, y - k * 0.02 * s, z], scale: [s * 0.95 * w, s * 0.42, s * 1.05 * w], rot: [(z * 1.1) / s, 0, 0.22] });
+  },
   heatscale: (p, [x, y, z], s) => p.add(turned([[0.17, -0.05], [0.12, 0.1], [0, 0.42]], 5), { color: 0xff5a1c, rough: 0.5, glow: 0.75 }, { at: [x, y, z], scale: s, rot: [z * 1.2 / s, 0, 0.7] }),
   insulation: (p, [x, y, z], s, i) => p.add(ball(0.2 + (i % 2) * 0.05, 8), { color: 0xe6d089, rough: 0.95 }, { at: [x, y, z], scale: [s, s * 0.6, s] }),
-  mucus: (p, [x, y, z], s, i) => p.add(ball(0.15 + (i % 3) * 0.04, 8), { color: 0x7ee06a, rough: 0.04, glow: 0.3 }, { at: [x, y - 0.03 * s, z * 1.15], scale: [s * 1.1, s * 0.8, s] }),
+  mucus: (p, [x, y, z], s, i) => p.add(ball(0.15 + (i % 3) * 0.04, 8), { color: 0xa6d83a, rough: 0.04, glow: 0.3 }, { at: [x, y - 0.03 * s, z * 1.15], scale: [s * 1.1, s * 0.8, s] }),
   frenzy: (p, [x, y, z], s) => p.add(limb([[0, -0.05, 0], [-0.2, 0.28, 0], [-0.62, 0.42, 0]], 0.06, 0.006, 5, 6), { color: 0xff2a3c, rough: 0.35, glow: 1.1 }, { at: [x, y, z], scale: s, rot: [z * 1.3 / s, 0, 0] }),
   carapace: (p, [x, y, z], s) => {
     for (const [k, size] of [[0, 1], [1, 0.72], [2, 0.46]]) p.add(ball(0.19 * size, 9), { color: k % 2 ? 0x6d5a4a : 0xb59a78, metal: 0.1, rough: 0.6 }, { at: [x - k * 0.07 * s, y + k * 0.05 * s, z], scale: [s * 0.9, s * 0.4, s] });
@@ -56,10 +102,40 @@ const MARKS: Record<MutationKind, (p: Parts, at: [number, number, number], s: nu
   },
 };
 
+/** What a mutation does to the hide: its colour, and how metallic and rough it turns. */
+const HIDES: Record<MutationKind, { color: number; metal: number; rough: number }> = {
+  plating: { color: 0x8796a6, metal: 0.75, rough: 0.34 },
+  heatscale: { color: 0xa8300c, metal: 0, rough: 0.55 },
+  insulation: { color: 0xd6bf7c, metal: 0, rough: 0.95 },
+  mucus: { color: 0x5f7f1c, metal: 0, rough: 0.08 },
+  frenzy: { color: 0xa00f24, metal: 0, rough: 0.35 },
+  regrowth: { color: 0xb8648f, metal: 0, rough: 0.4 },
+  carapace: { color: 0x7d6246, metal: 0.05, rough: 0.7 },
+  overbrood: { color: 0xb0701c, metal: 0, rough: 0.3 },
+};
+
+/** Dyes the hide in bands, one per mutation in turn; every level covers more of it. Light and bone keep their colour. */
+function dye(body: BufferGeometry, kinds: MutationKind[], swarm: Swarm, size: number) {
+  const { position, color, surf } = body.attributes;
+  const [c, to] = [new Color(), new Color()];
+  for (let i = 0; i < position.count; i++) {
+    c.fromBufferAttribute(color as BufferAttribute, i);
+    if (surf.getZ(i) > 0 || c.g > 0.35) continue;
+    const place = position.getX(i) / size + Math.sin((position.getZ(i) / size) * 5) * 0.12;
+    const kind = kinds[((Math.floor(place * 3.2) % kinds.length) + kinds.length) % kinds.length];
+    const hide = HIDES[kind];
+    const deep = Math.min(0.9, 0.45 + swarm[kind]! * 0.17);
+    c.lerp(to.set(hide.color), deep);
+    color.setXYZ(i, c.r, c.g, c.b);
+    surf.setXY(i, surf.getX(i) + (hide.metal - surf.getX(i)) * deep, surf.getY(i) + (hide.rough - surf.getY(i)) * deep);
+  }
+}
+
 /** Grows the swarm's mutations onto the back of a body: more of them with every level. */
 export function mutate(body: BufferGeometry, size: number, swarm: Swarm) {
   const kinds = MUTATION_KINDS.filter((k) => swarm[k]);
   if (!kinds.length) return body;
+  dye(body, kinds, swarm, size);
   body.computeBoundingBox();
   const { min, max } = body.boundingBox!;
   const pos = body.attributes.position;
@@ -83,7 +159,7 @@ export function mutate(body: BufferGeometry, size: number, swarm: Swarm) {
       const t = (n * 0.618 + 0.21) % 1;
       const x = min.x + (max.x - min.x) * (0.2 + 0.48 * t);
       const z = (((n * 0.755) % 1) - 0.5) * size * 0.95;
-      MARKS[kind](p, [x, top(x, z) - size * 0.05, z], size, i);
+      MARKS[kind](p, [x, top(x, z) - size * 0.05, z], size * (1.12 + swarm[kind]! * 0.13), i);
       n++;
     }
   }

@@ -87,15 +87,17 @@ function bulwark() {
   ));
   p.add(ball(0.33, 16), hide, { at: [-0.03, 0.32, 0], scale: [1.25, 0.72, 0.95] });
   p.add(ball(0.3, 14), hue(0x55c8ff, 0.8), { at: [-0.05, 0.37, 0], scale: [1.2, 0.75, 0.95] });
-  // Overlapping roof tiles, each with a raised keel.
-  for (let i = 0; i < 4; i++) {
-    const x = 0.24 - i * 0.19;
-    const w = [0.62, 0.76, 0.72, 0.52][i];
-    const y = [0.45, 0.5, 0.48, 0.41][i];
-    for (const side of [-1, 1]) p.add(slab([[-0.13, 0], [0.12, 0.02], [0.09, 0.07], [-0.13, 0.05]], w / 2, 0.018), plateFinish, { at: [x, y, side * w * 0.215], rot: [side * 0.55, 0, 0.12 - i * 0.12] });
-    p.add(slab([[-0.12, 0], [0.12, 0], [0.02, 0.09], [-0.14, 0.13]], 0.07, 0.015), BONE, { at: [x, y + 0.07, 0], rot: [0, 0, -i * 0.12] });
+  // Domed plates overlap from the neck to the tail, each with a keel and spikes at its hem.
+  for (let i = 0; i < 5; i++) {
+    const x = 0.27 - i * 0.16;
+    const w = [0.78, 0.98, 1.06, 0.98, 0.78][i];
+    p.add(ball(0.36, 11), plateFinish, { at: [x, 0.33, 0], scale: [0.36, 0.86 * w, 1.1 * w], rot: [0, 0, 0.3 - i * 0.05] });
+    p.add(limb([[x + 0.08, 0.33 + 0.29 * w, 0], [x - 0.03, 0.4 + 0.31 * w, 0], [x - 0.16, 0.38 + 0.31 * w, 0]], 0.045, 0.006, 4, 4), BONE);
+    for (const side of [-1, 1]) p.add(limb([[x, 0.36, side * 0.37 * w], [x - 0.04, 0.3, side * 0.44 * w], [x - 0.12, 0.24, side * 0.46 * w]], 0.036, 0.004, 4, 3), BONE);
   }
-  p.add(slab([[-0.05, -0.17], [0.05, -0.2], [0.11, 0.02], [0.05, 0.22], [-0.05, 0.18]], 0.52, 0.03), plateFinish, { at: [0.45, 0.3, 0] });
+  // The shield: a curved brow with a ridge down its middle.
+  p.add(ball(0.29, 14), { ...plateFinish, color: 0x453a55 }, { at: [0.42, 0.29, 0], scale: [0.5, 0.86, 1.12], rot: [0, 0, -0.12] });
+  p.add(slab([[-0.02, -0.18], [0.05, -0.2], [0.09, 0], [0.03, 0.2], [-0.06, 0.24]], 0.07, 0.02), BONE, { at: [0.52, 0.31, 0] });
   for (const side of [-1, 1]) {
     p.add(limb([[0.5, 0.42, side * 0.17], [0.68, 0.5, side * 0.23], [0.8, 0.66, side * 0.2]], 0.052, 0.006, 7, 8), BONE);
     p.add(ball(0.03, 7), hue(0x55c8ff, 2.2), { at: [0.555, 0.34, side * 0.12] });

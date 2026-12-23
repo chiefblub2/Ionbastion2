@@ -35,7 +35,7 @@ export function modelIcons(wanted: [kind: TowerKind | "drill", genome?: Genome][
       const rim = new DirectionalLight(0x6fc8ff, 5);
       rim.position.set(3, 2, -3);
       const { root, head } = createModel(kind, 1, genome);
-      head.rotation.y = -0.6;
+      head.rotation.y = kind === "railgun" ? 0.35 : -0.5;
       scene.add(key, rim, new AmbientLight(0xbfd8e0, 2.4), root);
       const c = new Box3().setFromObject(root).getCenter(new Vector3());
       camera.position.set(c.x + 1.4, c.y + 1.5, c.z + 2.4);

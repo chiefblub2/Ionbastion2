@@ -167,7 +167,8 @@ await page.keyboard.press("1");
 const second = await find("free");
 await click(second);
 await click(second);
-for (let i = 0; i < 3; i++) {
+// A relic may let towers start above level one.
+while ((await state()).towers[0].level < 4) {
   await page.click('[data-a="upgrade"]');
   await page.waitForTimeout(150);
 }

@@ -11,7 +11,7 @@ npm run build    # tsc --noEmit && vite build
 npx vite-node scripts/run-balance.ts -- 40       # bot plays whole runs with different plans, about a minute; `-- 40 smart` plays that plan only (start several at once); `act2` starts at the way into the second act
 npx vite-node scripts/balance.ts                 # the same for single missions without mutations
 # with `npm run dev` running (headless Chrome, software WebGL):
-npx vite-node scripts/playtest.ts                # real mouse and keyboard plays a whole run through the interface, about 30 s
+npx vite-node scripts/playtest.ts                # real mouse and keyboard plays a whole run through the interface, about 2 min
 npx vite-node scripts/phone.ts -- mission 874     # touch input and layout on phones: `mission` or `menus`, sizes 667, 874, 956 and 402 (menus upright); about 30 s each
 npx vite-node scripts/golden.ts                  # fingerprint of the first act: save it before a change of the rules, diff it after
 npx vite-node scripts/screens.ts -- map camp     # run screens, hybrids and mutants into shots/, checks overflow
@@ -53,13 +53,15 @@ Run `npm test` and `npm run build` before every push. Every push to `main` deplo
 
 ## Rendering
 
-- `render/xeno.ts` grows genomes onto towers and mutations onto alien bodies.
+- `render/xeno.ts`: `grow` lets a genome take over a tower (roots, organs, something that holds the barrel; the coat turns to hide), `mutate` dyes an alien's hide in bands and grows marks on its back. Both show more with every level.
 
-- `render/surface.ts` is the kit: `Parts` merges shapes with a `Finish` (colour, metal, roughness, glow) into one geometry per model, drawn with the shared materials `SOLID`, `PLANT` (wind) or `CHITIN` (aliens). Colours come from `palette.ts`: human technology is steel with cyan and orange, everything xeno violet with magenta light.
+- `render/surface.ts` is the kit: `Parts` merges shapes with a `Finish` (colour, metal, roughness, glow) into one geometry per model, drawn with the shared materials `SOLID`, `PLANT` (wind) or `CHITIN` (aliens). Colours come from `palette.ts`: human technology is steel with cyan and orange, everything xeno violet with magenta light. Every weapon has its own coat (`COAT` in `models.ts`) and outline: both must tell it apart at the normal zoom, and every level must change the outline.
 - A new tower is a `Design` in `render/models.ts` (base, turning head, pitching barrel, muzzle); a new alien a body in `render/aliens.ts` looking along +x, whose legs and jaws move through `limb` vertex weights. One instanced mesh per kind.
 - There is one `WebGLRenderer` for the session (`render/stage.ts`); a view is rebuilt per mission and quality change. `Stage.dispose` frees everything in the scene except what is marked with `shared` (`render/shared.ts`): materials and cached models that outlive a view. Textures in custom uniforms are freed by their material's `dispose` event.
 - `render/biome.ts` holds what makes a landscape (light, ground, air, lava) per `GameMap.biome`; `colony` when absent. `scenery.ts` picks its models by it. Cells `v` in a map sketch are heat vents: a tower there fires faster (`VENT_PACE`). `?mission=cinder-gate` shows the Ember Rifts.
-- `render/terrain.ts` paints the ground in a shader from a board texture (distance to the path, along the path, cell kinds) and tiling noise.
+- `render/bake.ts` paints tiling surfaces (`SKINS`: concrete, soil, flesh, metal …) on the graphics card once per session; `Finish.skin` picks one, `Parts` lays it on and finds the worn edges. They belong to the one renderer, so icons are drawn by it too.
+- `render/ground.ts` paints the whole ground of a mission once (colour, slopes, own light) and gathers its light into a small picture that every material reads (`WORLD.uGlow`, `atmosphere` in `surface.ts`, which also adds mist). `render/terrain.ts` holds the heights and shows the pictures.
+- The nest is a wound in the ground: `nestOf` in `terrain.ts` says where, the terrain digs its throat, `ground.ts` spreads its flesh and `createNest` builds the maw.
 - `render/view.ts` maps state and events to all of it. Interpolation steps back from the current tick by `speed * pace`, so no snapshots are kept.
 - `render/pace.ts` limits the frame rate: 60 while playing, 30 at rest (`resting` in `main.ts`). The frame meter therefore never shows more than 60.
 - Effects (`render/fx.ts`) and dissolving bodies run on a clock that stops with the pause but not with the end of a wave (`after` in `view.ts`); the result waits for them (`END_DELAY` in `hud.ts`); particles move in the vertex shader.
