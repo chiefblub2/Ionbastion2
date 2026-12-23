@@ -1,7 +1,9 @@
 export type DamageType = "kinetic" | "thermal" | "shock" | "acid";
 export type Layer = "ground" | "air";
 export type Priority = "first" | "last" | "strong" | "close";
-export type TowerKind = "railgun" | "mortar" | "arc" | "acid" | "flak" | "cryo";
+export type GunnerTower = "railgun" | "mortar" | "arc" | "acid" | "flak" | "cryo";
+export type TrapperTower = "saw" | "minelayer" | "gate" | "vent" | "harpoon" | "gravity";
+export type TowerKind = GunnerTower | TrapperTower;
 export type AlienKind = "skitter" | "mite" | "gnawer" | "bulwark" | "drifter" | "broodsac" | "mender" | "burrower" | "matriarch"
   | "cinderling" | "slagback" | "emberwing" | "ashweaver" | "tyrant"
   | "ravager" | "shade" | "carrier" | "binder" | "hivemind";
@@ -17,7 +19,7 @@ export type RaceId = "colony" | "ember" | "hive";
 /** The landscape is that of the race living there; it changes the picture only. */
 export type Biome = RaceId;
 /** Who builds the towers; each builder has its own set. */
-export type BuilderId = "gunner";
+export type BuilderId = "gunner" | "trapper";
 
 export interface GameMap {
   id: string;
@@ -44,7 +46,19 @@ export type Attack =
   /** Bursts among flyers around the target. */
   | { kind: "burst"; radius: number }
   /** Slows everything in range to `factor` of its speed. */
-  | { kind: "frost"; factor: number; duration: number; /** Extra damage slowed aliens take. */ expose: number };
+  | { kind: "frost"; factor: number; duration: number; /** Extra damage slowed aliens take. */ expose: number }
+  /** Throws a blade on the path that rolls `roll` cells towards the nest and cuts up to `count` aliens on its way. */
+  | { kind: "saw"; count: number; roll: number }
+  /** Lays mines on the path in range, at most `count` at a time. They stay until an alien steps on one. */
+  | { kind: "mines"; count: number; radius: number }
+  /** Stores up to `count` charges, one per interval, and shocks whoever walks through with one after the other. */
+  | { kind: "gate"; count: number }
+  /** Leaves a cloud of acid on the path for `duration` seconds. */
+  | { kind: "cloud"; radius: number; dps: number; duration: number }
+  /** Its net pulls the flyers around the target to the ground for `duration` seconds; everything can hit them there. */
+  | { kind: "harpoon"; radius: number; duration: number }
+  /** Drags everything in range back by `pull` cells and slows it. */
+  | { kind: "pull"; pull: number; factor: number; duration: number; expose: number };
 
 export interface TowerLevel {
   /** Price of this level (level 1: the build price). */
@@ -170,14 +184,21 @@ export type Genome = "chitin" | "spore" | "synapse";
 
 /** Where a weapon part goes; a tower's genome has a place of its own. */
 export type Slot = "barrel" | "power" | "base";
-export type PartId =
+export type GunnerPart =
   | "long-rail" | "twin-rail" | "slugs" | "darts"
   | "wide-bore" | "short-bore" | "heavy-shells" | "autoloader"
   | "wide-coil" | "focus-coil" | "bank" | "discharge"
   | "wide-nozzle" | "pressure" | "concentrate" | "sticky"
   | "long-flak" | "quad" | "fuse" | "heavy-flak"
-  | "deep-cold" | "brittle" | "wide-field" | "lasting"
-  | "mount" | "frame" | "shield";
+  | "deep-cold" | "brittle" | "wide-field" | "lasting";
+export type TrapperPart =
+  | "wide-blade" | "fast-launcher" | "hard-teeth" | "ripper"
+  | "racks" | "feeder" | "big-charge" | "frag"
+  | "long-arms" | "cells" | "overload" | "charger"
+  | "wide-grate" | "long-pipe" | "thick-acid" | "linger"
+  | "long-cable" | "winch" | "barbs" | "net"
+  | "strong-pull" | "wide-ring" | "crush" | "fast-cycle";
+export type PartId = GunnerPart | TrapperPart | "mount" | "frame" | "shield";
 
 /** What parts change. Factors are 1 and additions 0 without them. */
 export interface Fit {
@@ -203,6 +224,8 @@ export interface Fit {
   chill: number;
   /** Added to the extra damage slowed aliens take. */
   expose: number;
+  /** Added to how many aliens a blade cuts, mines lie on the path or charges a gate holds. */
+  count: number;
   /** Factor on how long stuns of the tower last. */
   stun: number;
 }
@@ -277,6 +300,8 @@ export interface Tower {
   /** Synapse hybrids and the Overcharger: shots fired, and whether the last one paralyses. */
   shots?: number;
   charged?: boolean;
+  /** Shock Gates: charges left and seconds until the next one; absent while it is full. */
+  charge?: { left: number; next: number };
 }
 
 export interface Drill {
@@ -326,7 +351,18 @@ export interface Alien {
   crack?: { share: number; left: number };
   spores?: { share: number; radius: number; left: number; source: number };
   stun?: { left: number; rest: number };
+  /** A flyer on the ground: seconds left and in total. */
+  down?: { left: number; time: number };
+  /** Gravity: cells it is still dragged back, and how far it must have come until it can be dragged again. */
+  drag?: { left: number; until: number };
 }
+
+/** What a tower has put on the path, `distance` cells from the nest. */
+export type Trap = { id: number; tower: number; distance: number; /** Seconds until it lands. */ arm: number; /** Whether it stuns, see `Tower.charged`. */ charged?: boolean } & (
+  | { kind: "blade"; /** Cells still to roll. */ roll: number; /** Aliens it can still cut, and those it has cut. */ count: number; cut: number[]; damage: number }
+  | { kind: "mine" }
+  | { kind: "cloud"; left: number; radius: number; dps: number }
+);
 
 export interface Shell {
   id: number;
@@ -367,6 +403,7 @@ export interface State {
   deposits: Deposit[];
   aliens: Alien[];
   shells: Shell[];
+  traps: Trap[];
   spawns: Spawn[];
   nextId: number;
   /** Set once Last Light has saved the core. */
@@ -385,6 +422,11 @@ export type GameEvent =
   | { type: "burst"; tower: number; to: Point; radius: number; alien: number }
   | { type: "spores"; at: Point; radius: number }
   | { type: "frost"; tower: number; radius: number }
+  | { type: "saw" | "lay"; tower: number; to: Point }
+  | { type: "cloud"; tower: number; to: Point; radius: number; time: number }
+  | { type: "harpoon"; tower: number; to: Point; alien: number; radius: number }
+  | { type: "pull"; tower: number; radius: number; aliens: number[] }
+  | { type: "cut"; at: Point; broken: boolean }
   | { type: "heal"; alien: number; targets: number[] }
   | { type: "brood"; at: Point; alien: number }
   | { type: "phase"; alien: number; phase: number }

@@ -2,7 +2,7 @@ import { PARTS, PLAIN } from "../content/parts";
 import type { Attack, Fit, Mission, PartId, TowerKind } from "./types";
 
 /** Values that add up; all others are factors. */
-const ADDED: ReadonlySet<keyof Fit> = new Set(["range", "pierce", "armor", "jumps", "keep", "expose"]);
+const ADDED: ReadonlySet<keyof Fit> = new Set(["range", "pierce", "armor", "jumps", "keep", "expose", "count"]);
 
 /** Everything these parts change together. */
 export function sumOf(parts: PartId[]): Fit {
@@ -38,5 +38,16 @@ export function fitted(a: Attack, fit: Fit, power: number): Attack {
       return { ...a, radius: a.radius * fit.radius };
     case "frost":
       return { ...a, factor: fit.chill === 1 ? a.factor : 1 - (1 - a.factor) * fit.chill, duration: a.duration * fit.duration, expose: a.expose + fit.expose };
+    case "saw":
+    case "gate":
+      return { ...a, count: a.count + fit.count };
+    case "mines":
+      return { ...a, count: a.count + fit.count, radius: a.radius * fit.radius };
+    case "cloud":
+      return { ...a, radius: a.radius * fit.radius, dps: a.dps * power * fit.dps, duration: a.duration * fit.duration };
+    case "harpoon":
+      return { ...a, radius: a.radius * fit.radius, duration: a.duration * fit.duration };
+    case "pull":
+      return { ...a, pull: a.pull * fit.chill, expose: a.expose + fit.expose };
   }
 }

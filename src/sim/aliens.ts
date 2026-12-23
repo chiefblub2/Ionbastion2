@@ -24,7 +24,8 @@ export function isBelow(alien: Pick<Alien, "kind" | "distance" | "hp" | "maxHp">
   return !!burrow && alien.distance % burrow.period >= burrow.period - burrow.below;
 }
 
-export const canHit = (targets: Layer[], alien: Alien) => alien.hp > 0 && targets.includes(ALIENS[alien.kind].layer) && !isBelow(alien);
+/** A flyer on the ground can be hit by everything. */
+export const canHit = (targets: Layer[], alien: Alien) => alien.hp > 0 && (!!alien.down || targets.includes(ALIENS[alien.kind].layer)) && !isBelow(alien);
 
 export function phaseOf(alien: Pick<Alien, "kind" | "hp" | "maxHp">): BossPhase | undefined {
   return ALIENS[alien.kind].phases?.findLast((p) => alien.hp <= alien.maxHp * p.below);
@@ -68,6 +69,10 @@ export function linkedTo(game: Game, alien: Alien) {
   return { others, share };
 }
 
+/** How fast gravity drags, in cells per second, and what is left of a flyer's speed on the ground. */
+const PULL_SPEED = 3;
+const DOWN_PACE = 0.5;
+
 export function moveAliens(game: Game, dt: number) {
   const s = game.state;
   const map = game.mission.map;
@@ -95,6 +100,20 @@ export function moveAliens(game: Game, dt: number) {
         continue;
       }
       if ((alien.stun.rest -= dt) <= 0) delete alien.stun;
+    }
+    if (alien.drag) {
+      if (alien.drag.left > 0) {
+        const step = Math.min(alien.drag.left, alien.distance, PULL_SPEED * dt);
+        alien.distance -= step;
+        alien.drag.left = step ? alien.drag.left - step : 0;
+        alien.pace = -step / (def.speed * dt);
+        continue;
+      }
+      if (alien.distance >= alien.drag.until) delete alien.drag;
+    }
+    if (alien.down) {
+      alien.pace *= DOWN_PACE;
+      if ((alien.down.left -= dt) <= 0) delete alien.down;
     }
     alien.act = Math.max(0, alien.act - dt);
     if (def.bite) bite(game, alien);

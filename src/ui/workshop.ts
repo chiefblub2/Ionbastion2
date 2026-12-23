@@ -20,7 +20,7 @@ export interface Bench {
   pick?: PartId | Genome;
   level: number;
 }
-export const openBench = (): Bench => ({ tower: "railgun", place: "barrel", level: 1 });
+export const openBench = (run: Run): Bench => ({ tower: towersOf(run)[0], place: "barrel", level: 1 });
 const PLACES: Place[] = [...SLOTS, "genome"];
 
 const isGenome = (pick: Bench["pick"]): pick is Genome => !!pick && pick in GENOMES;

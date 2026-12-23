@@ -5,6 +5,7 @@ import { burrowOf, isBelow, phaseOf, veilOn } from "../sim/aliens";
 import { dist, pointAt } from "../sim/path";
 import { towerStats } from "../sim/combat";
 import { STEP, type Game } from "../sim/game";
+import { ROLL_SPEED as BLADE_SPEED, THROW } from "../sim/traps";
 import { drillMaxHp } from "../sim/mining";
 import { genesOf } from "../sim/mutation";
 import type { Alien, AlienKind, Drill, GameEvent, GameMap, Point, Tower, TowerKind } from "../sim/types";
@@ -13,16 +14,17 @@ import { type BiomeLook, lookOf } from "./biome";
 import { BoardCamera } from "./camera";
 import type { Insets } from "./frame";
 import { Effects } from "./fx";
-import { type Model, createModel } from "./models";
+import { LOOKS, type Model, SLOW, createModel } from "./models";
 import { hash01 } from "./noise";
 import { Bars, RangeView, SpotView } from "./overlay";
-import { FX, GLEAM } from "./palette";
+import { FX } from "./palette";
 import type { Quality } from "./quality";
 import { createCore, createDeposits, createNest, createScenery } from "./scenery";
 import { PATH_DEPTH, cellHeight, smoothAt, worldX, worldZ } from "./space";
 import { Stage } from "./stage";
-import { TIME } from "./surface";
+import { TIME, WORLD } from "./surface";
 import { type Terrain, createTerrain } from "./terrain";
+import { TrapView } from "./traps";
 
 interface Unit {
   model: Model;
@@ -45,6 +47,7 @@ export class BoardView {
   private terrain: Terrain;
   private swarm: Swarm;
   private fx: Effects;
+  private traps = new TrapView();
   private bars = new Bars();
   private range: RangeView;
   private spots: SpotView;
@@ -52,7 +55,8 @@ export class BoardView {
   private core: ReturnType<typeof createCore>;
   private deposits: ReturnType<typeof createDeposits>;
   private units = new Map<number, Unit>();
-  private poses = new Map<number, Pose & { kind: AlienKind }>();
+  /** `low`: how far a flyer has been pulled down, 1 on the ground. */
+  private poses = new Map<number, Pose & { kind: AlienKind; low: number }>();
   private flashes = new Map<number, number>();
   private bites = new Map<number, number>();
   private dying: { kind: AlienKind; pose: Pose; age: number }[] = [];
@@ -84,10 +88,12 @@ export class BoardView {
       ...this.deposits.map((d) => d.group),
       this.swarm.group,
       this.fx.group,
+      this.traps.group,
       this.bars.mesh,
       this.range.group,
       this.spots.mesh,
     );
+    WORLD.uSlow.value.setRGB(...SLOW[game.mission.builder ?? "gunner"]);
     this.resize();
   }
 
@@ -100,6 +106,7 @@ export class BoardView {
   dispose() {
     this.ghostMaterial.dispose();
     this.fx.dispose();
+    this.traps.dispose();
     this.stage.dispose();
   }
 
@@ -184,10 +191,17 @@ export class BoardView {
     const model = this.model(kind, level);
     model.root.position.copy(this.toWorld(at, cellHeight(this.map, at.x, at.y)));
     if (u) this.stage.scene.remove(u.model.root);
-    u = { model, key, yaw: u?.yaw ?? -Math.PI / 2 + (hash01(id) - 0.5), kick: 0, follow: u?.follow };
+    u = { model, key, yaw: u?.yaw ?? this.facing(id, kind, at), kick: 0, follow: u?.follow };
     this.units.set(id, u);
     this.stage.scene.add(model.root);
     return u;
+  }
+
+  /** Where a new tower looks: what guards one place turns to the path, the others stand as they were put. */
+  private facing(id: number, kind: TowerKind | "drill", at: Point) {
+    if (kind === "drill" || !["gate", "cloud", "mines"].includes(TOWERS[kind].levels[0].attack.kind)) return -Math.PI / 2 + (hash01(id) - 0.5);
+    const near = this.map.path.reduce((a, b) => (dist(b, at) < dist(a, at) ? b : a));
+    return -Math.atan2(near.y - at.y, near.x - at.x);
   }
 
   private muzzle(id: number) {
@@ -218,13 +232,16 @@ export class BoardView {
           u.kick = 1;
           break;
         }
+        case "saw":
+        case "lay":
         case "launch": {
           const u = this.units.get(e.tower);
           const tower = towers.find((t) => t.id === e.tower);
           if (!u || !tower) break;
           u.yaw = this.aim(u, tower, e.to);
           u.model.head.rotation.y = u.yaw;
-          this.fx.launch(this.muzzle(e.tower)!);
+          if (e.type === "launch") this.fx.launch(this.muzzle(e.tower)!);
+          else this.fx.throwOff(this.muzzle(e.tower)!);
           u.kick = 1;
           break;
         }
@@ -247,6 +264,35 @@ export class BoardView {
           const to = this.body(e.alien) ?? this.toWorld(e.to);
           if (e.type === "spray") this.fx.spray(this.muzzle(e.tower)!, to.setY(low + 0.05), e.radius, FX.acid);
           else this.fx.flak(this.muzzle(e.tower)!, to, e.radius, FX.burst);
+          break;
+        }
+        case "cut":
+          this.fx.cut(this.toWorld(e.at, low + 0.25), e.broken);
+          break;
+        case "cloud": {
+          const from = this.muzzle(e.tower);
+          if (from) this.fx.puffOut(from, this.toWorld(e.to, low + 0.1), e.radius, FX.acid);
+          break;
+        }
+        case "harpoon": {
+          const u = this.units.get(e.tower);
+          const tower = towers.find((t) => t.id === e.tower);
+          if (!u || !tower) break;
+          u.yaw = this.aim(u, tower, e.to);
+          u.model.head.rotation.y = u.yaw;
+          u.follow = e.alien;
+          u.kick = 1;
+          this.fx.harpoon(this.muzzle(e.tower)!, this.body(e.alien) ?? this.toWorld(e.to, 1), e.radius);
+          break;
+        }
+        case "pull": {
+          const tower = towers.find((t) => t.id === e.tower);
+          if (!tower) break;
+          this.fx.pull(this.toWorld(tower, 0.1), e.radius, FX.pull);
+          for (const id of e.aliens) {
+            const at = this.body(id);
+            if (at) this.fx.mark(at, FX.pull);
+          }
           break;
         }
         case "spores":
@@ -376,7 +422,7 @@ export class BoardView {
     return turnTo(heading, Math.atan2(b.y - a.y, b.x - a.x)) - heading;
   }
 
-  private pose(alien: Alien, alpha: number, dt: number): Pose & { kind: AlienKind } {
+  private pose(alien: Alien, alpha: number, dt: number): Pose & { kind: AlienKind; low: number } {
     const def = ALIENS[alien.kind];
     const d = alien.distance - def.speed * alien.pace * STEP * (1 - alpha);
     const p = smoothAt(this.map, d);
@@ -386,6 +432,9 @@ export class BoardView {
     // Everyone keeps a lane, so a crowd fills the path instead of a line.
     const lane = (hash01(alien.id, 3) - 0.5) * Math.max(0, 0.66 - def.size * 0.7);
     const air = def.layer === "air";
+    // A flyer in a net drops fast and rises slowly.
+    const low = alien.down ? Math.min(1, (alien.down.time - alien.down.left) / 0.22, alien.down.left / 0.45) : 0;
+    const height = FLIGHT * (1 - low) + (0.12 - PATH_DEPTH) * low;
     // A burrower sinks and comes up over half a cell.
     const burrow = burrowOf(alien);
     const { period, below } = burrow ?? { period: 1, below: 0 };
@@ -407,7 +456,8 @@ export class BoardView {
     return {
       kind: alien.kind,
       x: worldX(this.map, p.x) - Math.sin(heading) * lane,
-      y: air ? FLIGHT * (0.25 + 0.75 * rise) + Math.sin(this.time * 2.2 + alien.id) * 0.06 : -PATH_DEPTH - (1 - rise) * 0.45 - sunk * (def.phases ? 1.9 : 0.62),
+      low,
+      y: air ? height * (0.25 + 0.75 * rise) + Math.sin(this.time * 2.2 + alien.id) * 0.06 * (1 - low) : -PATH_DEPTH - (1 - rise) * 0.45 - sunk * (def.phases ? 1.9 : 0.62),
       z: worldZ(this.map, p.y) + Math.cos(heading) * lane,
       heading: -heading,
       scale: 0.92 + hash01(alien.id, 4) * 0.2,
@@ -422,6 +472,35 @@ export class BoardView {
       frost: alien.slow ? (def.phases ? 0.35 : 1) : 0,
       acid: alien.acid ? 1 : 0,
     };
+  }
+
+  /** What lies on the path: thrown there in an arc, then rolling, waiting or burning. */
+  private drawTraps(alpha: number, dt: number) {
+    const s = this.game.state;
+    this.traps.begin();
+    for (const trap of s.traps) {
+      if (trap.kind === "cloud") {
+        const at = this.toWorld(pointAt(this.map, trap.distance), -PATH_DEPTH + 0.08);
+        this.fx.lamp(at, FX.acid, 0.35 * Math.min(1, trap.left), trap.radius * 1.5);
+        if (dt && hash01(s.tick, trap.id) < 0.75) this.fx.fume(at, trap.radius);
+        continue;
+      }
+      const blade = trap.kind === "blade";
+      // Between two ticks a blade is a little behind.
+      const d = trap.distance + (blade && trap.arm <= 0 ? BLADE_SPEED * STEP * (1 - alpha) : 0);
+      const p = smoothAt(this.map, d);
+      const at = new Vector3(worldX(this.map, p.x), -PATH_DEPTH + (blade ? 0.24 : 0.01), worldZ(this.map, p.y));
+      const a = smoothAt(this.map, d - 0.12);
+      const b = smoothAt(this.map, d + 0.12);
+      if (trap.arm > 0) {
+        const from = this.units.get(trap.tower)?.model.root.position;
+        const t = 1 - Math.max(0, trap.arm - alpha * STEP) / THROW;
+        if (from) at.lerpVectors(from.clone().setY(from.y + 0.6), at, t);
+        at.y += Math.sin(t * Math.PI) * 0.45;
+      } else if (blade && dt) this.fx.grind(at.clone().setY(-PATH_DEPTH + 0.03));
+      this.traps.put(trap.kind, at, -Math.atan2(b.y - a.y, b.x - a.x), blade ? this.time * 22 : 0);
+    }
+    this.traps.end();
   }
 
   /** `alpha`: how far the clock is between two ticks; `dt`: game seconds since the last frame (0 while paused). */
@@ -449,7 +528,7 @@ export class BoardView {
       const hidden = isBelow(alien);
       if (hidden && dt && hash01(s.tick, alien.id) < 0.35) this.fx.dirt(new Vector3(pose.x, -PATH_DEPTH + 0.05, pose.z));
       const crust = alien.crust && alien.crust / (def.crust ?? phaseOf(alien)?.crust?.hits ?? alien.crust);
-      if ((crust || alien.hp < alien.maxHp) && !hidden && !def.phases) this.bars.put(pose.x, (def.layer === "air" ? FLIGHT + 0.25 : def.size * 1.5 + 0.12), pose.z, 0.24 + def.size * 0.75, crust || alien.hp / alien.maxHp, crust ? "crust" : "alien");
+      if ((crust || alien.hp < alien.maxHp) && !hidden && !def.phases) this.bars.put(pose.x, (def.layer === "air" ? FLIGHT * (1 - pose.low) + 0.25 : def.size * 1.5 + 0.12), pose.z, 0.24 + def.size * 0.75, crust || alien.hp / alien.maxHp, crust ? "crust" : "alien");
       if (def.shield && dt && hash01(s.tick, alien.id) < 0.3) this.fx.veil(new Vector3(pose.x, -PATH_DEPTH + 0.1, pose.z), def.shield.radius);
       if (def.phases && def.warm && dt && hash01(s.tick, alien.id, 5) < 0.4) this.fx.furnace(new Vector3(pose.x, pose.y + 1.4, pose.z));
     }
@@ -472,7 +551,7 @@ export class BoardView {
       const u = this.unit(t.id, t.kind, t.level, t);
       if (t.stunned && dt && hash01(s.tick, t.id) < 0.2) this.fx.spark(u.model.root.position.clone().setY(u.model.root.position.y + 0.6));
       // Coils and crystals have no aim; the crystal idles round.
-      if (TOWERS[t.kind].levels[0].attack.kind === "frost") u.yaw += dt * (t.stunned ? 0 : 0.9) + real * 0.15;
+      if (TOWERS[t.kind].levels[0].attack.kind === "frost" || TOWERS[t.kind].levels[0].attack.kind === "pull") u.yaw += dt * (t.stunned ? 0 : 0.9) + real * 0.15;
       const target = u.follow === undefined ? undefined : this.poses.get(u.follow);
       if (target) {
         const root = u.model.root.position;
@@ -521,6 +600,7 @@ export class BoardView {
         this.fx.trail(p);
       }
     }
+    this.drawTraps(alpha, dt);
     const beat = Math.floor(this.wall * 60);
     const over = (height: number, a: number, b: number) => new Vector3((hash01(beat, a) - 0.5) * (this.map.width + 6), height, (hash01(beat, b) - 0.5) * (this.map.height + 4));
     const { air } = this.look;
@@ -532,7 +612,7 @@ export class BoardView {
     }
     this.core.update(this.wall, real);
     for (const { at, color, power, radius } of [this.nest.light(this.wall), this.core.light(this.wall)]) this.fx.lamp(at, color, power, radius);
-    for (const t of s.towers) if (!t.stunned) this.fx.lamp(this.units.get(t.id)!.model.root.position, GLEAM[t.kind], 0.16 + t.level * 0.05, 0.85 + t.level * 0.08);
+    for (const t of s.towers) if (!t.stunned) this.fx.lamp(this.units.get(t.id)!.model.root.position, LOOKS[t.kind].gleam, 0.16 + t.level * 0.05, 0.85 + t.level * 0.08);
     this.fx.update(after);
     this.fx.paint(this.stage.renderer);
     this.camera.update(real, this.wall);

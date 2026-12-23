@@ -279,6 +279,8 @@ export const WORLD = {
   uHalf: { value: new Vector2(1, 1) },
   /** The glow in which aliens dissolve. */
   uIchor: { value: new Color() },
+  /** The colour of what slows aliens here: every builder has another way. */
+  uSlow: { value: new Color() },
 };
 
 /** Gives every material its surfaces. Paints them the first time. */
@@ -402,7 +404,7 @@ function patch(material: Material, motion: Motion, shaded: boolean) {
     shader.fragmentShader = shader.fragmentShader
       .replace(
         "#include <common>",
-        `#include <common>\nvarying vec3 vSurf; varying vec3 vObj; varying vec4 vSkin; uniform sampler2DArray uTone; uniform sampler2DArray uRelief;\n${limbs ? "uniform vec3 uIchor; varying vec3 vFlash; varying float vDeath;" : ""}`,
+        `#include <common>\nvarying vec3 vSurf; varying vec3 vObj; varying vec4 vSkin; uniform sampler2DArray uTone; uniform sampler2DArray uRelief;\n${limbs ? "uniform vec3 uIchor; uniform vec3 uSlow; varying vec3 vFlash; varying float vDeath;" : ""}`,
       )
       .replace(
         "#include <color_fragment>",
@@ -419,7 +421,7 @@ function patch(material: Material, motion: Motion, shaded: boolean) {
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.9 + .035, plain * vSkin.w * smoothstep(.35, .7, stain));
         // Bare skin between the plates is wet.
         if (layer == ${layerOf("flesh").toFixed(1)}) rough *= .45;
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.55, .8, .95) * (.5 + stain), vFlash.y * .42);
+        diffuseColor.rgb = mix(diffuseColor.rgb, uSlow * (.5 + stain), vFlash.y * .42);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.35, .55, .05), vFlash.z * smoothstep(.42, .66, stain) * .6);
         float gone = vDeath * 1.15 - stain; if (vDeath > .0 && gone > 0.) discard;`
             : `if (layer > 5.5) {
@@ -461,7 +463,7 @@ function patch(material: Material, motion: Motion, shaded: boolean) {
         totalEmissiveRadiance += vColor.rgb * vSurf.z * (.3 + .95 * inward * inward) * (1. - .62 * smoothstep(.5, .72, stain)) * (.88 + .2 * sin(uTime * 2.3 + vObj.x * 7.));`
             : `totalEmissiveRadiance += vColor.rgb * vSurf.z${motion === "pulse" ? " * (.75 + .35 * sin(uTime * 2.6 + vObj.y * 9.))" : ""};`
         }
-        ${limbs ? "totalEmissiveRadiance += vec3(1., .75, .6) * vFlash.x * .3 + vec3(.05, .14, .2) * vFlash.y + vec3(.12, .26, .01) * vFlash.z * smoothstep(.5, .7, stain); if (vDeath > 0.) totalEmissiveRadiance += uIchor * smoothstep(-.09, 0., gone) * 3.;" : ""}`,
+        ${limbs ? "totalEmissiveRadiance += vec3(1., .75, .6) * vFlash.x * .3 + uSlow * uSlow * .22 * vFlash.y + vec3(.12, .26, .01) * vFlash.z * smoothstep(.5, .7, stain); if (vDeath > 0.) totalEmissiveRadiance += uIchor * smoothstep(-.09, 0., gone) * 3.;" : ""}`,
       );
     atmosphere(shader);
   };

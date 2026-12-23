@@ -6,13 +6,13 @@ import { launch } from "./browser";
  * `npx vite-node scripts/shots.ts -- [quality] [name ...]`
  */
 /** Shots taken on the third map, away from the default scene. */
-const YARD = ["swarm", "flyers", "fight", "screech", "arsenal"];
+const YARD = ["swarm", "flyers", "fight", "screech", "arsenal", "traps"];
 const [quality = "high", ...only] = process.argv.slice(2).filter((a) => a !== "--");
 const browser = await launch();
 const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
 page.on("console", (m) => ["error", "warning"].includes(m.type()) && !m.text().includes("GPU stall") && console.log(m.type(), m.text().slice(0, 900)));
-page.on("pageerror", (e) => console.log("page error", e.message));
-await page.goto(`http://localhost:4180/?quality=${quality}&mission=${process.env.MISSION ?? (only.some((n) => YARD.includes(n)) ? "sunken-yard" : "landfall")}`);
+page.on("pageerror", (e) => console.log("page error", e.message, e.stack?.split("\n")[1]));
+await page.goto(`http://localhost:4180/?quality=${quality}&mission=${process.env.MISSION ?? (only.some((n) => YARD.includes(n)) ? "sunken-yard" : "landfall")}&builder=${process.env.BUILDER ?? (only.includes("traps") ? "trapper" : "gunner")}`);
 await page.waitForFunction("window.__xeno");
 mkdirSync("shots", { recursive: true });
 
@@ -71,6 +71,15 @@ const SHOTS: Record<string, { look?: [number, number, number, number]; run: stri
       [["arc", 7, 3], ["mortar", 9, 3], ["railgun", 5, 3], ["cryo", 6, 1], ["railgun", 9, 1]].forEach(([kind, x, y]) => game.state.towers.push({ id: id++, kind, x, y, level: 2, cooldown: 0, spent: 0, priority: "first", damageDealt: 0, kills: 0 }));
       game.state.aliens = [{ id: 900, kind: "matriarch", hp: 9e4, maxHp: 2e5, distance: 11, pace: 1, act: 0 }];
       window.__boom = setInterval(() => (game.state.aliens[0].screech = 0), 250);`,
+  },
+  // The Trapper at work: blades, mines, clouds, netted flyers, a gate and a field that drags.
+  traps: {
+    look: [-1.5, -2.2, 0.5, 0.1],
+    run: `game.command({ type: "wave" }); game.state.towers = []; let id = 2000;
+      [["saw", 7, 3], ["minelayer", 9, 3], ["harpoon", 11, 3], ["gravity", 5, 3], ["vent", 8, 1], ["gate", 6, 1]].forEach(([kind, x, y]) => game.state.towers.push({ id: id++, kind, x, y, level: 3, cooldown: 0, spent: 0, priority: "first", damageDealt: 0, kills: 0 }));
+      game.state.spawns = game.state.spawns.slice(0, 1).map((x) => ({ ...x, at: 1e6, time: 1e6, delay: 1e6 })); for (let i = 0; i < 300; i++) game.tick();
+      game.state.aliens = Array.from({ length: 26 }, (_, i) => ({ id: 900 + i, kind: ["skitter", "drifter", "gnawer", "broodsac", "mite", "drifter"][i % 6], hp: 4e3, maxHp: 9e3, distance: 6 + i * 0.3, pace: 1, act: 1 }));
+      const update = view.fx.update.bind(view.fx); view.fx.update = (dt) => update(dt * 0.3);`,
   },
   arsenal: {
     look: [-1.5, 2, 0.42, 0.25],

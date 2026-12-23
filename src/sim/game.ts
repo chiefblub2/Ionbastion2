@@ -2,7 +2,9 @@ import { towersOf } from "../content/builders";
 import { DRILL, EARLY_BONUS, LEVELS, WAVE_BONUS } from "../content/economy";
 import { BASE_MODS } from "../content/relics";
 import { moveAliens, spawn } from "./aliens";
-import { attack, buildPrice, moveShells, tickAcid, towerStats } from "./combat";
+import { buildPrice, moveShells, tickAcid, towerStats } from "./combat";
+import { attack } from "./fire";
+import { moveTraps } from "./traps";
 import { fnv, stable } from "./hash";
 import { waveOf } from "./mutation";
 import { deepen, depositAt, depositHolds, drillMaxHp, drillPrice, mine, repairPrice } from "./mining";
@@ -40,6 +42,7 @@ export function initialState(mission: Mission): State {
     }),
     aliens: [],
     shells: [],
+    traps: [],
     spawns: [],
     nextId: 1,
   };
@@ -159,6 +162,7 @@ export class Game {
         s.ore += sellValue(this.mission, unit);
         s.towers = s.towers.filter((t) => t !== unit);
         s.drills = s.drills.filter((d) => d !== unit);
+        s.traps = s.traps.filter((t) => t.tower !== unit.id);
         this.emit({ type: "sell", at: { x: unit.x, y: unit.y } });
         return { ok: true };
       }
@@ -192,13 +196,19 @@ export class Game {
     moveAliens(this, STEP);
     tickAcid(this, STEP);
     moveShells(this, STEP);
+    moveTraps(this, STEP);
     attack(this, STEP);
     mine(this, STEP);
     s.aliens = s.aliens.filter((a) => a.hp > 0);
     if (s.core <= 0) return this.end(false);
     if (s.spawns.length || s.aliens.length) return;
     s.shells = [];
-    for (const t of s.towers) delete t.stunned;
+    // Mines stay for the next wave, gates load up again.
+    s.traps = s.traps.filter((t) => t.kind === "mine");
+    for (const t of s.towers) {
+      delete t.stunned;
+      delete t.charge;
+    }
     const bonus = waveBonus(this.mission, s.wave);
     s.ore += bonus;
     this.emit({ type: "wave-clear", wave: s.wave, ...s.income, bonus });

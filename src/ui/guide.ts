@@ -1,11 +1,12 @@
-import type { State } from "../sim/types";
+import { TOWERS } from "../content/towers";
+import type { State, TowerKind } from "../sim/types";
 
 export interface Hint {
   /** Names it for the data layer, whatever the text says. */
   id: string;
   text: string;
   /** The button it speaks of. */
-  at?: "railgun" | "drill" | "wave";
+  at?: TowerKind | "drill" | "wave";
 }
 
 /** What the player has done or holds, as far as the state does not tell. */
@@ -15,12 +16,13 @@ export interface Seen {
   tool?: string;
 }
 
-/** The next thing a first-time player should do, from the state alone. One thought at a time. */
-export function guideOf(s: State, seen: Seen, touch = false): Hint | undefined {
+/** The next thing a first-time player should do, from the state alone. One thought at a time. `first` is the tower to begin with. */
+export function guideOf(s: State, seen: Seen, touch = false, first: TowerKind = "railgun"): Hint | undefined {
   if (s.status === "won" || s.status === "lost" || s.wave > 4) return;
+  const { name } = TOWERS[first];
   const tap = touch ? "Tap" : "Click";
-  if (!s.towers.length) return { id: "build", at: "railgun", text: touch ? "Tap the Railgun, then a cell next to the path. Tap the cell again to build." : "Select the Railgun and place it next to the path. Corners cover the most path." };
-  if (s.wave === 0) return { id: "start", at: "wave", text: "The Railgun fires automatically. Start the wave." };
+  if (!s.towers.length) return { id: "build", at: first, text: touch ? `Tap the ${name}, then a cell next to the path. Tap the cell again to build.` : `Select the ${name} and place it next to the path. Corners cover the most path.` };
+  if (s.wave === 0) return { id: "start", at: "wave", text: `The ${name} attacks automatically. Start the wave.` };
   if (!s.drills.length) {
     if (s.wave === 1 && s.status === "wave") return { id: "kills", text: "Every kill gives ore. You can build at any time, even during a wave." };
     if (seen.tool === "drill") return { id: "deposit", text: touch ? "Tap a glowing crystal. Tap it again to build." : "Place it on a glowing crystal. Crystals near the path hold the most ore." };

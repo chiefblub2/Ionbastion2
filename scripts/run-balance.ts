@@ -1,15 +1,18 @@
 import { ACTS } from "../src/content/act";
-import { TOWER_KINDS } from "../src/content/towers";
+import { BUILDERS } from "../src/content/builders";
 import { actOf, choose, finishMission, missionOf, newRun, takeRelic, type Run } from "../src/run/run";
 import { wayInto } from "../src/run/sample";
-import type { Genome, TowerKind } from "../src/sim/types";
-import { type Plan, camp, play, workshop } from "./bot";
+import type { BuilderId, Genome, TowerKind } from "../src/sim/types";
+import { type Plan, type Role, camp, play, towerFor, workshop } from "./bot";
 
-/** The bot plays whole runs. `-- 40` sets the number of seeds (`-- 41-80` plays those), `-- 40 smart` picks the plan of that name or all that contain the word; several calls at once are faster. */
+/** The bot plays whole runs. `-- 40` sets the number of seeds (`-- 41-80` plays those), `-- 40 smart` picks the plan of that name or all that contain the word; several calls at once are faster. The name of a builder plays with its towers. */
 const [low, high] = (process.argv.slice(2).find((a) => /^\d+(-\d+)?$/.test(a)) ?? "30").split("-").map(Number);
 const [first, last] = high ? [low, high] : [1, low];
 const seeds = last - first + 1;
-const filter = process.argv.slice(2).find((a) => /^[a-z ]+$/.test(a)) ?? "";
+const words = process.argv.slice(2);
+const builder = (words.find((a) => a in BUILDERS) ?? "gunner") as BuilderId;
+const filter = words.find((a) => /^[a-z ]+$/.test(a) && a !== builder) ?? "";
+const team = (...roles: Role[]) => roles.map((r) => towerFor(builder, r));
 const MINE = [1, 2, 2, 3];
 /** Drill levels wave by wave. */
 const RIGS = [1, 1, 2, 2, 3];
@@ -21,15 +24,15 @@ const PLANS: Record<string, Plan & { lab?: boolean }> = {
   smart: { drills: MINE, towers: "smart" },
   "smart rigs": { drills: MINE, rigs: RIGS, towers: "smart" },
   "smart rigs early": { drills: MINE, rigs: [1, 2, 3, 3, 4], towers: "smart" },
-  "smart no flak": { drills: MINE, towers: "smart", without: ["flak"] },
-  "smart no cryo": { drills: MINE, towers: "smart", without: ["cryo"] },
+  "smart no air": { drills: MINE, towers: "smart", without: team("air") },
+  "smart no slow": { drills: MINE, towers: "smart", without: team("slow") },
   "smart no lab": { drills: MINE, towers: "smart", lab: false },
   "smart no drills": { drills: [0], towers: "smart" },
   "smart drills first": { drills: [2, 4], towers: "smart" },
-  "only kinetic": { drills: MINE, towers: ["railgun", "railgun", "flak"] },
-  "only shock": { drills: MINE, towers: ["arc"] },
-  "acid flak": { drills: MINE, towers: ["acid", "acid", "flak"] },
-  "thermal flak": { drills: MINE, towers: ["mortar", "mortar", "flak"] },
+  "only kinetic": { drills: MINE, towers: team("lead", "lead", "air") },
+  "only shock": { drills: MINE, towers: team("shock") },
+  "acid air": { drills: MINE, towers: team("acid", "acid", "air") },
+  "thermal air": { drills: MINE, towers: team("blast", "blast", "air") },
 };
 
 for (const [name, plan] of Object.entries(PLANS)) {
@@ -43,7 +46,7 @@ for (const [name, plan] of Object.entries(PLANS)) {
   let spare = 0;
   const used: Record<Genome, number> = { chitin: 0, spore: 0, synapse: 0 };
   for (let seed = first; seed <= last; seed++) {
-    let run: Run = from > 1 ? wayInto(from, seed * 7919, { difficulty }) : newRun(seed * 7919, { difficulty });
+    let run: Run = from > 1 ? wayInto(from, seed * 7919, { difficulty, builder }) : newRun(seed * 7919, { difficulty, builder });
     let main: TowerKind[] = [];
     let missions = 0;
     while (run.phase !== "won" && run.phase !== "lost") {
@@ -51,7 +54,7 @@ for (const [name, plan] of Object.entries(PLANS)) {
       else if (run.phase === "mission") {
         const { game } = play(missionOf(run), plan);
         const spent = (k: TowerKind) => game.state.towers.filter((t) => t.kind === k).reduce((sum, t) => sum + t.spent, 0);
-        main = TOWER_KINDS.filter(spent).sort((a, b) => spent(b) - spent(a));
+        main = BUILDERS[builder].towers.filter(spent).sort((a, b) => spent(b) - spent(a));
         run = finishMission(run, game.state);
         reached[missions++] += Number(run.phase !== "lost");
       } else if (run.phase === "reward" || run.phase === "act") {

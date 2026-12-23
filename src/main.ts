@@ -1,3 +1,4 @@
+import { BUILDER_IDS } from "./content/builders";
 import { ACTS } from "./content/act";
 import { HOMES, stagesOf } from "./content/races";
 import "@fontsource/chakra-petch/latin-400.css";
@@ -47,8 +48,10 @@ board.className = "board";
 app.append(board);
 
 const query = new URLSearchParams(location.search);
-/** `?mission=<id>` opens one mission outside any run, for scripts and testing. */
-const single = HOMES.flatMap((_, i) => stagesOf(i + 1)).find((m) => m.id === query.get("mission"));
+/** For scripts and testing: `?mission=<id>` opens one mission outside any run, `&builder=<id>` with the towers of that builder. */
+const builder = BUILDER_IDS.find((b) => b === query.get("builder"));
+const asked = HOMES.flatMap((_, i) => stagesOf(i + 1)).find((m) => m.id === query.get("mission"));
+const single = asked && { ...asked, ...(builder && { builder }) };
 const sound = new Sound();
 let run = loadRun();
 let record = loadRecord() ?? newRecord();
@@ -543,7 +546,7 @@ board.querySelector("canvas")!.addEventListener("webglcontextrestored", () => {
 const act = Number(query.get("act"));
 if (act > 1 && ACTS[act - 1]) {
   // Testing: a run as this act usually finds it. Kept out of the way of the player's own run until a choice is made.
-  run = { ...wayInto(act, Number(query.get("seed") ?? 1)), counted: {} };
+  run = { ...wayInto(act, Number(query.get("seed") ?? 1), { builder }), counted: {} };
   screens.show("run", run);
   hud.hide(true);
 } else if (!single) title();

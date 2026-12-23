@@ -1,25 +1,13 @@
 import type { PartId, TowerKind } from "../sim/types";
-import type { Design } from "./models";
+import { type Design, LOOKS } from "./models";
 import { ACID, COPPER, DARK, EMBER, FROST, ION, ORANGE, STEEL, VOLT } from "./palette";
 import { type Finish, ball, box, cyl, limb, ring, slab, turned } from "./surface";
+import { AHEAD, ALLOY, BRASS, type Fitting, PI, SIDES, TUNGSTEN } from "./towers/kit";
+import { TRAPPER_LOOKS } from "./towers/trapper";
 
-/** Fitted parts are made of brighter metal than the towers, so they are found at a glance. */
-const ALLOY: Finish = { color: 0xb4bec4, metal: 0.9, rough: 0.3 };
-const TUNGSTEN: Finish = { color: 0x565d66, metal: 0.95, rough: 0.22 };
-const BRASS: Finish = { color: 0xd6a548, metal: 0.95, rough: 0.28 };
 const CERAMIC: Finish = { color: 0xd8d2c4, rough: 0.3 };
 /** Ice so cold that it turns dark. */
 const DEEP: Finish = { color: 0x1c4fb8, rough: 0.05, glow: 0.45 };
-
-const PI = Math.PI;
-const SIDES = [-1, 1];
-/** Turns something standing so that it points forward. */
-const AHEAD: [number, number, number] = [0, 0, -PI / 2];
-
-type Fitting = (design: Design, level: number, coat: Finish, kind: TowerKind) => void;
-
-/** Half the width of a tower's foot. */
-const FOOT: Record<TowerKind, number> = { railgun: 0.5, mortar: 0.56, arc: 0.5, acid: 0.52, flak: 0.52, cryo: 0.5 };
 
 const FITTINGS: Record<PartId, Fitting> = {
   "long-rail": (d) => {
@@ -304,11 +292,13 @@ const FITTINGS: Record<PartId, Fitting> = {
     }
   },
 
+  ...TRAPPER_LOOKS.fittings,
+
   mount: (d, _level, _coat, kind) => {
     // Over the walls of a mortar only a taller one can be seen.
     const more = kind === "mortar" ? 0.27 : 0.16;
     const y = d.headY;
-    const r = kind === "railgun" ? 0.12 : 0.24;
+    const r = ["railgun", "harpoon"].includes(kind) ? 0.12 : 0.24;
     d.base.add(cyl(r, r * 1.1, more, 20), DARK, { at: [0, y + more / 2, 0] });
     for (const up of [0.03, more - 0.02]) d.base.add(ring(r + 0.02, 0.024, 26), ORANGE, { at: [0, y + up, 0] });
     // Hydraulic rams from the foot up to the collar.
@@ -341,7 +331,7 @@ const FITTINGS: Record<PartId, Fitting> = {
   },
   shield: (d, _level, _coat, kind) => {
     // Plates with a copper cage and ceramic posts keep stuns away.
-    const r = FOOT[kind];
+    const r = LOOKS[kind].foot;
     const wide = kind === "mortar" ? 0.4 : 0.36;
     d.base.around(6, slab([[0, 0], [0.07, 0], [0.05, 0.22], [-0.03, 0.31], [-0.06, 0.31], [-0.02, 0.2]], wide, 0.018), ALLOY, { radius: r - 0.02, start: PI / 6 });
     d.base.around(6, box(0.012, 0.03, wide * 0.6, 0.005), ION, { radius: r + 0.035, at: [0, 0.2, 0], rot: [0, 0, 0.14], start: PI / 6 });

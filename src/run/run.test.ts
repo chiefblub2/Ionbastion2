@@ -5,10 +5,12 @@ import { expect, test } from "vitest";
 import { GENOME_KINDS, HYBRIDS } from "../content/genomes";
 import { ANSWER, HYBRID_PIERCE, MAX_MUTATION, MUTATIONS, MUTATION_KINDS, RESIST_CAP } from "../content/mutations";
 import { BASE_MODS, RELICS, RELIC_KINDS, modsOf, strongAfter } from "../content/relics";
-import { TOWER_KINDS } from "../content/towers";
+import { builderOf } from "../content/builders";
+import { TOWERS, TOWER_KINDS } from "../content/towers";
 import { vary } from "../content/vary";
 import { spawn } from "../sim/aliens";
-import { attack, damage, towerStats } from "../sim/combat";
+import { damage, towerStats } from "../sim/combat";
+import { attack } from "../sim/fire";
 import { Game, STEP } from "../sim/game";
 import { damageFactor } from "../sim/mutation";
 import { pathDistance } from "../sim/path";
@@ -56,10 +58,10 @@ test("every hybrid marks what it hits", () => {
   const map = { ...REACH };
   for (const tower of TOWER_KINDS) {
     for (const genome of GENOME_KINDS) {
-      const game = new Game({ id: "t", name: "T", map, ore: 9999, core: 20, hpGrowth: 0, toughness: 50, hybrids: { [tower]: genome }, waves: [[{ alien: "mite", count: 1, interval: 1, delay: 9999 }]] });
+      const game = new Game({ id: "t", name: "T", map, ore: 9999, core: 20, hpGrowth: 0, toughness: 50, builder: builderOf(tower), hybrids: { [tower]: genome }, waves: [[{ alien: "mite", count: 1, interval: 1, delay: 9999 }]] });
       game.command({ type: "build", tower, x: 6, y: 2 });
       game.command({ type: "wave" });
-      const aliens = [11, 11.5, 12].map((d) => spawn(game, tower === "flak" ? "drifter" : "gnawer", d));
+      const aliens = [11, 11.5, 12].map((d) => spawn(game, TOWERS[tower].targets.includes("ground") ? "gnawer" : "drifter", d));
       const mark = HYBRIDS[tower][genome].kind;
       let marked = false;
       for (let i = 0; i < 1200 && !marked; i++) {

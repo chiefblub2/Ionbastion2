@@ -164,6 +164,68 @@ export const RECIPES = {
     make: (r) =>
       mix(1.2, [grains(0.8, (t) => 150 * Math.exp(-t / 0.2), 900, 3600, 0.012, r), 0.8], [ring(1.2, 620 * (0.95 + r() * 0.1), BODY.crystal, 0.16, r), 0.2], [shape(filter(noise(1, r), "band", glide(480, 1300, 0.4), 1.8), swell(0.12, 0.25, 0.2)), 0.7], [thump(95, 48, 0.09), 0.7]),
   },
+  // The Trapper: heavy machines, steel on steel.
+  saw: {
+    versions: 3, level: -11, bus: "shot", gap: 0.07, top: 6000,
+    make: (r) => {
+      const v = 0.94 + r() * 0.12;
+      return mix(
+        0.75,
+        [clank(r, 240 * v, 0.05), 0.7],
+        [drive(shape(filter(mix(0.6, [saw(0.6, glide(150 * v, 380 * v, 0.12)), 0.6], [saw(0.6, glide(152 * v, 391 * v, 0.12)), 0.5]), "band", glide(700, 1900, 0.1), 1.2), swell(0.02, 0.12, 0.12)), 2), 0.6, 0.02],
+        [thump(150, 50, 0.06, 2.5), 0.8],
+        [air(r, 1800, 300, 0.08), 0.35],
+      );
+    },
+  },
+  cut: {
+    versions: 4, level: -16, bus: "body", gap: 0.06, top: 6000,
+    make: (r) => mix(0.45, [grains(0.3, (t) => 900 * Math.exp(-t / 0.06), 1200, 5200, 0.003, r), 0.8], [ring(0.4, 410 * (0.9 + r() * 0.2), BODY.steel, 0.04, r), 0.35], [squelch(r, 900, 260, 0.04), 0.8], [thump(130, 60, 0.03), 0.5]),
+  },
+  lay: {
+    versions: 3, level: -15, bus: "shot", gap: 0.09, top: 4800,
+    make: (r) => mix(0.7, [thump(180, 62, 0.05, 2), 0.9], [air(r, 900, 220, 0.06), 0.5], [clank(r, 320 * (0.95 + r() * 0.1), 0.035), 0.6, 0.27], [thump(120, 58, 0.03), 0.6, 0.27]),
+  },
+  gate: {
+    versions: 4, level: -14, bus: "shot", gap: 0.06, top: 5600,
+    make: (r) => {
+      const v = 0.93 + r() * 0.14;
+      return mix(
+        0.5,
+        [crack(r, 0.005, 1300), 0.9],
+        [drive(shape(fm(0.3, glide(520 * v, 90, 0.03), 2.02, glide(7, 0.6, 0.06)), hit(0.05)), 3), 0.7],
+        [grains(0.25, (t) => 900 * Math.exp(-t / 0.05), 900, 3800, 0.002, r), 0.45],
+        [thump(140, 52, 0.06, 3), 0.9],
+      );
+    },
+  },
+  vent: {
+    versions: 3, level: -16, bus: "shot", gap: 0.12, top: 4600,
+    make: (r) => mix(1.1, [clank(r, 210, 0.04), 0.4], [shape(filter(noise(1, r), "band", glide(1500, 480, 0.25), 0.8), swell(0.05, 0.3, 0.18)), 1], [shape(filter(noise(1, r), "low", 240, 1.4), swell(0.05, 0.32, 0.18)), 1.5], [bubbles(0.8, 10, 120, 460, r), 0.3, 0.1]),
+  },
+  harpoon: {
+    versions: 3, level: -11, bus: "shot", gap: 0.07, top: 6000,
+    make: (r) => {
+      const v = 0.95 + r() * 0.1;
+      return mix(
+        0.9,
+        [thump(230 * v, 58, 0.06, 3), 1],
+        [ring(0.6, 118 * v, BODY.tube, 0.11, r), 0.6],
+        [shape(filter(noise(0.4, r), "band", glide(2600, 900, 0.08), 1.3), hit(0.07, 0.004)), 0.6],
+        ...[0.13, 0.17, 0.21, 0.25, 0.29].map((at, i): [Wave, number, number] => [clank(r, 520 - i * 30, 0.012), 0.22, at]),
+      );
+    },
+  },
+  pull: {
+    versions: 2, level: -16, bus: "shot", gap: 0.35, top: 3600,
+    make: (r) =>
+      mix(
+        1.3,
+        [drive(shape(mix(1.2, [sine(1.2, glide(44, 88, 0.3)), 0.8], [sine(1.2, glide(66, 133, 0.3)), 0.4]), swell(0.28, 0.12, 0.2)), 2.2), 1],
+        [shape(filter(noise(1, r), "band", glide(260, 1100, 0.3), 1.6), swell(0.3, 0.08, 0.12)), 0.5],
+        [thump(92, 36, 0.14, 2), 0.8, 0.42],
+      ),
+  },
   blast: { versions: 4, level: -4, bus: "big", gap: 0.08, top: 6500, make: (r) => explosion(r, 0.85 + r() * 0.2) },
   spores: {
     versions: 3, level: -11, bus: "body", gap: 0.08, top: 4500,

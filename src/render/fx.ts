@@ -478,6 +478,74 @@ export class Effects {
     this.burst(5, to, 0x3c3936, 0.6, { smoke: true, size: 0.36, grow: 2, life: 1.1, alpha: 0.55 });
   }
 
+  /** Something heavy leaves a launcher: a short spark and a little dust. */
+  throwOff(at: Vector3) {
+    this.flash(at, 0xffc27a, 0.8, 0.9, 0.12);
+    this.burst(4, at, 0xffb060, 1.8, { size: 0.03, life: 0.3, gravity: 6 });
+    this.burst(2, at, 0x8f8a86, 0.7, { smoke: true, life: 0.6, size: 0.14, grow: 2.2, alpha: 0.35 });
+  }
+
+  /** A blade on the ground throws sparks behind it. */
+  grind(at: Vector3) {
+    if (this.random() < 0.5) this.burst(1, at, 0xffb060, 2.2, { size: 0.028, life: 0.32, gravity: 7 });
+    this.lamp(at, 0xff9a4a, 0.22, 0.7);
+  }
+
+  cut(at: Vector3, broken: boolean) {
+    this.burst(7, at, 0xffd08a, 3.6, { size: 0.036, life: 0.4, gravity: 7 });
+    this.burst(4, at, this.look.ichor.glow, 2, { size: 0.05, life: 0.45, gravity: 7 });
+    this.flash(at, 0xffc27a, 1, 0.9, 0.12);
+    if (broken) this.chips(6, at, 0xc9d1d6, 3, 0.09);
+  }
+
+  /** Acid gas shoots out of a chimney and settles over its place. */
+  puffOut(from: Vector3, to: Vector3, radius: number, color: number) {
+    this.flash(from, color, 1, 1.1, 0.25);
+    for (let i = 0; i < 12; i++) {
+      const goal = to.clone().add(new Vector3((this.random() - 0.5) * radius * 1.3, 0.1, (this.random() - 0.5) * radius * 1.3));
+      const v = goal.sub(from);
+      const drag = (1 - Math.exp(-0.5 * 2.2)) / 2.2;
+      v.set(v.x / drag, v.y / drag + 0.5, v.z / drag);
+      this.puff(this.smoke, { at: from, velocity: v, color: new Color(0x86b02c), life: 0.8, size: 0.16, grow: 3, alpha: 0.5 });
+    }
+    this.stain(to, radius * 2, 0x4c6a08, 0.45);
+  }
+
+  /** A standing cloud, one puff at a time. */
+  fume(at: Vector3, radius: number) {
+    const a = this.random() * 6.283;
+    const r = Math.sqrt(this.random()) * radius * 0.85;
+    const p = at.clone().add(new Vector3(Math.cos(a) * r, this.random() * 0.12, Math.sin(a) * r));
+    this.puff(this.smoke, { at: p, velocity: new Vector3((this.random() - 0.5) * 0.2, 0.12, (this.random() - 0.5) * 0.2), color: new Color(0x7fa82a), life: 1.3, size: 0.24, grow: 1.9, alpha: 0.34 });
+    if (this.random() < 0.35) this.puff(this.light, { at: p, velocity: new Vector3(0, 0.35, 0), color: new Color(0xa6ef3a), life: 0.8, size: 0.035, alpha: 0.8 });
+  }
+
+  /** A spear on its cable, and the net that opens around the target. */
+  harpoon(from: Vector3, to: Vector3, radius: number) {
+    this.beam(from, to, 0xbfe9ee, 0.05, 0.42);
+    this.flash(from, 0x4fe0e8, 1.1, 1);
+    this.flash(to, 0x4fe0e8, 1, radius * 1.4, 0.25);
+    const ends = Array.from({ length: 7 }, (_, i) => to.clone().add(new Vector3(Math.cos(i * 0.8976) * radius, -0.1, Math.sin(i * 0.8976) * radius)));
+    ends.forEach((end, i) => {
+      this.beam(to, end, 0x9fdfe6, 0.035, 0.38);
+      this.beam(end, ends[(i + 1) % ends.length], 0x9fdfe6, 0.03, 0.38);
+    });
+    this.burst(6, to, 0xbfe9ee, 2.4, { size: 0.03, life: 0.35, gravity: 6 });
+  }
+
+  /** Everything around rushes towards the middle. */
+  pull(at: Vector3, radius: number, color: number) {
+    this.flash(at, color, 1.3, radius * 1.3, 0.45);
+    const c = new Color(color);
+    for (let i = 0; i < 26; i++) {
+      const a = (i / 26) * 6.283 + this.random() * 0.2;
+      const r = radius * (0.75 + this.random() * 0.25);
+      const v = r * 2.6;
+      this.puff(this.light, { at: at.clone().add(new Vector3(Math.cos(a) * r, 0.05 + this.random() * 0.35, Math.sin(a) * r)), velocity: new Vector3(-Math.cos(a) * v, 0.1, -Math.sin(a) * v), color: c, life: 0.6, size: 0.05, kind: STREAK });
+    }
+    this.shock(at, radius * 0.45, color, 0.5);
+  }
+
   frost(at: Vector3, radius: number, color: number) {
     this.shock(at, radius, color, 0.55);
     this.flash(at, color, 1.1, radius * 1.2, 0.4);

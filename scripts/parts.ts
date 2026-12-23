@@ -1,5 +1,6 @@
 import { mkdirSync } from "node:fs";
 import { PARTS, SLOTS, partsFor } from "../src/content/parts";
+import { builderOf } from "../src/content/builders";
 import { TOWER_KINDS } from "../src/content/towers";
 import type { Showcase } from "../src/render/showcase";
 import { type Run, newRun } from "../src/run/run";
@@ -30,7 +31,7 @@ await Promise.all(
       // Only the pictures below are drawn.
       shop.frame = shop.render;
       shop.render = () => {};
-    }, newRun(5));
+    }, newRun(5, { builder: builderOf(kind) }));
     const one = SLOTS.flatMap((s) => partsFor(kind, s).map((p) => [p]));
     const sets: PartId[][] = args.includes("all") ? Array.from({ length: 6 }, (_, i) => SLOTS.map((s) => partsFor(kind, s)[i % partsFor(kind, s).length])) : [[], ...one];
     const rows = levels.length ? levels : [1, 3];

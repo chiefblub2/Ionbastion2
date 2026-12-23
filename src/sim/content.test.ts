@@ -4,9 +4,11 @@ import { ALIENS } from "../content/aliens";
 import { parseMap } from "../content/maps";
 import { DRILL } from "../content/economy";
 import { modsOf } from "../content/relics";
+import { builderOf } from "../content/builders";
 import { TOWERS, TOWER_KINDS } from "../content/towers";
 import { armorOf, isBelow, phaseOf, spawn } from "./aliens";
-import { attack, damage, tickAcid, towerStats } from "./combat";
+import { damage, tickAcid, towerStats } from "./combat";
+import { attack } from "./fire";
 import { Game, STEP } from "./game";
 import { waveOf } from "./mutation";
 import type { Alien, AlienKind, Mission, RelicKind, TowerKind } from "./types";
@@ -14,7 +16,7 @@ import type { Alien, AlienKind, Mission, RelicKind, TowerKind } from "./types";
 const map = parseMap("t", "T", "...............\nN=============C\n...............");
 /** A running wave with one tower beside cell 5 and the given aliens standing on the path. */
 function field(tower: TowerKind | undefined, ...aliens: [AlienKind, number][]) {
-  const game = new Game({ id: "t", name: "T", map, ore: 5000, core: 50, hpGrowth: 0, waves: [[{ alien: "skitter", count: 1, interval: 1, delay: 9999 }]] });
+  const game = new Game({ id: "t", name: "T", map, ore: 5000, core: 50, hpGrowth: 0, builder: tower && builderOf(tower), waves: [[{ alien: "skitter", count: 1, interval: 1, delay: 9999 }]] });
   if (tower) game.command({ type: "build", tower, x: 5, y: 0 });
   game.command({ type: "wave" });
   return { game, aliens: aliens.map(([kind, at]) => spawn(game, kind, at)), tower: game.state.towers[0] };
@@ -24,7 +26,8 @@ const run = (game: Game, seconds: number) => {
 };
 
 test("towers hit only the layers they can reach", () => {
-  for (const kind of TOWER_KINDS) {
+  // Mines are laid without a target.
+  for (const kind of TOWER_KINDS.filter((k) => TOWERS[k].levels[0].attack.kind !== "mines")) {
     for (const alien of ["skitter", "drifter"] as const) {
       const { game, tower } = field(kind, [alien, 4]);
       attack(game, STEP);

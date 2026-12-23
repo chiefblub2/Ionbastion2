@@ -1,12 +1,13 @@
 import { ALIENS } from "../src/content/aliens";
-import { TOWERS, TOWER_KINDS } from "../src/content/towers";
+import { towersOf } from "../src/content/builders";
+import { TOWERS } from "../src/content/towers";
 import { RAISED_RANGE } from "../src/content/economy";
 import { Game, topLevel } from "../src/sim/game";
 import { damageFactor, pierceOf } from "../src/sim/mutation";
 import { drillPrice } from "../src/sim/mining";
 import { towerStats } from "../src/sim/combat";
 import { coverage, pathDistance, pathLength } from "../src/sim/path";
-import type { Genome, Mission, Status, TowerKind } from "../src/sim/types";
+import type { BuilderId, Genome, Mission, Status, TowerKind } from "../src/sim/types";
 import { GENOME_KINDS } from "../src/content/genomes";
 import { SLOTS, partsFor } from "../src/content/parts";
 import { type Run, buyPart, canSplice, gather, leaveCamp, repair, splice, stepOf } from "../src/run/run";
@@ -21,6 +22,17 @@ export interface Plan {
   /** Towers a smart plan leaves out, to see what they are worth. */
   without?: TowerKind[];
 }
+
+/** What a tower is for; every builder has one of each. */
+export type Role = "lead" | "blast" | "shock" | "acid" | "air" | "slow";
+export const roleOf = (k: TowerKind): Role => {
+  const { type, targets } = TOWERS[k];
+  if (!type) return "slow";
+  return targets.includes("ground") ? ({ kinetic: "lead", thermal: "blast", shock: "shock", acid: "acid" } as const)[type] : "air";
+};
+
+/** The tower a builder has for a role. */
+export const towerFor = (builder: BuilderId, role: Role) => towersOf({ builder }).find((k) => roleOf(k) === role)!;
 
 /** How much of the spending each tower deserves against the next two waves. */
 function demand(mission: Mission, wave: number): Record<TowerKind, number> {
@@ -41,9 +53,13 @@ function demand(mission: Mission, wave: number): Record<TowerKind, number> {
   const ground = 1 - air / all;
   // A hybrid is worth more, a resisted damage type less.
   const factor = (k: TowerKind) => damageFactor(mission.swarm, TOWERS[k].type ?? "kinetic", pierceOf(mission, { kind: k })) ** 2 * (mission.hybrids?.[k] ? 1.3 : 1);
-  const want = { railgun: 1, arc: 0.4 + crowd / all, flak: (air / all) * 2, acid: ground * 0.5 + (armored / all) * 1.5, mortar: ground * (0.5 + crowd / all / 2), cryo: 0.35 + veiled / all };
-  for (const k of TOWER_KINDS) want[k] *= factor(k);
-  return want;
+  const want: Record<Role, number> = { lead: 1, shock: 0.4 + crowd / all, air: (air / all) * 2, acid: ground * 0.5 + (armored / all) * 1.5, blast: ground * (0.5 + crowd / all / 2), slow: 0.35 + veiled / all };
+  // A builder whose first tower cannot hit flyers needs more against them.
+  if (!TOWERS[towerFor(mission.builder ?? "gunner", "lead")].targets.includes("air")) {
+    want.lead *= ground;
+    want.air *= 0.7;
+  }
+  return Object.fromEntries(towersOf(mission).map((k) => [k, want[roleOf(k)] * factor(k)])) as Record<TowerKind, number>;
 }
 
 /** Plays a mission between waves only: drills first up to the plan, then the best free cell or the cheapest upgrade. */
@@ -60,25 +76,26 @@ export function play(mission: Mission, plan: Plan) {
   };
   const cells = map.cells.map((_, i) => ({ x: i % map.width, y: Math.floor(i / map.width) }));
   const best = Object.fromEntries(
-    TOWER_KINDS.map((kind) => [
+    towersOf(mission).map((kind) => [
       kind,
       cells.filter((c) => !game.blocked(c.x, c.y)).map((c) => ({ ...c, v: cover(kind, c.x, c.y) })).sort((a, b) => b.v - a.v || a.x - b.x || a.y - b.y),
     ]),
   );
   // The richest first, which are those beside the path.
   const spots = [...map.deposits].sort((a, b) => pathDistance(map, a) - pathDistance(map, b));
-  /** The free cell where a Cryo Field reaches most of what the other towers shoot at. */
+  const slow = towersOf(mission).find((k) => roleOf(k) === "slow")!;
+  /** The free cell where a slowing tower reaches most of what the other towers shoot at. */
   const beside = () => {
     const { towers } = game.state;
-    const fire = towers.filter((t) => t.kind !== "cryo").map((t) => ({ worth: t.spent, spans: coverage(map, t, towerStats(mission, t).range) }));
-    const cold = towers.filter((t) => t.kind === "cryo").flatMap((t) => coverage(map, t, towerStats(mission, t).range));
+    const fire = towers.filter((t) => t.kind !== slow).map((t) => ({ worth: t.spent, spans: coverage(map, t, towerStats(mission, t).range) }));
+    const cold = towers.filter((t) => t.kind === slow).flatMap((t) => coverage(map, t, towerStats(mission, t).range));
     const length = pathLength(map);
     const worth = Array.from({ length: Math.ceil(length * 2) }, (_, i) => {
       const inside = ([a, b]: readonly number[]) => a <= i / 2 && i / 2 <= b;
       return fire.reduce((sum, f) => sum + (f.spans.some(inside) ? f.worth : 0), 0) * (cold.some(inside) ? 0.2 : 1);
     });
-    const value = (c: { x: number; y: number }) => coverage(map, c, TOWERS.cryo.levels[0].range + 0.3).reduce((sum, [a, b]) => sum + worth.slice(Math.ceil(a * 2), Math.floor(b * 2) + 1).reduce((x, y) => x + y, 0), 0);
-    return best.cryo.filter((c) => !game.blocked(c.x, c.y)).map((c) => ({ c, v: value(c) })).sort((a, b) => b.v - a.v)[0]?.c;
+    const value = (c: { x: number; y: number }) => coverage(map, c, TOWERS[slow].levels[0].range + 0.3).reduce((sum, [a, b]) => sum + worth.slice(Math.ceil(a * 2), Math.floor(b * 2) + 1).reduce((x, y) => x + y, 0), 0);
+    return best[slow].filter((c) => !game.blocked(c.x, c.y)).map((c) => ({ c, v: value(c) })).sort((a, b) => b.v - a.v)[0]?.c;
   };
   const lives: number[] = [];
   while (game.state.status === "ready") {
@@ -101,7 +118,10 @@ export function play(mission: Mission, plan: Plan) {
         const want = demand(mission, s.wave);
         for (const k of plan.without ?? []) want[k] = 0;
         const spent = (k: TowerKind) => s.towers.filter((t) => t.kind === k).reduce((sum, t) => sum + t.spent, 0);
-        kind = TOWER_KINDS.filter((k) => want[k] > 0).sort((a, b) => (spent(a) + 40) / want[a] - (spent(b) + 40) / want[b])[0];
+        kind = towersOf(mission).filter((k) => want[k] > 0).sort((a, b) => (spent(a) + 40) / want[a] - (spent(b) + 40) / want[b])[0];
+        // Flyers in the next wave and nothing that reaches them: that comes first.
+        const guard = towerFor(mission.builder ?? "gunner", "air");
+        if (want[guard] && !s.towers.some((t) => t.kind === guard) && !TOWERS[towerFor(mission.builder ?? "gunner", "lead")].targets.includes("air") && mission.waves[s.wave].some((g) => ALIENS[g.alien].layer === "air")) kind = guard;
         spare = s.towers.filter((t) => t.kind === kind);
       } else kind = plan.towers[s.towers.length % plan.towers.length];
       if (!kind) break;
@@ -110,7 +130,7 @@ export function play(mission: Mission, plan: Plan) {
         .sort((a, b) => TOWERS[a.kind].levels[a.level].cost - TOWERS[b.kind].levels[b.level].cost)[0];
       if (upgrade && s.towers.length >= 3 + s.wave && game.command({ type: "upgrade", id: upgrade.id }).ok) done = false;
       else {
-        const cell = kind === "cryo" ? beside() : best[kind].find((c) => !game.blocked(c.x, c.y));
+        const cell = kind === slow ? beside() : best[kind].find((c) => !game.blocked(c.x, c.y));
         if (cell && game.command({ type: "build", tower: kind, x: cell.x, y: cell.y }).ok) done = false;
       }
     }

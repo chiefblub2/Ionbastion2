@@ -296,13 +296,13 @@ export class Hud {
     this.html("sound", el(this.root, '[data-a="sound"]'), `Sound ${v.sound}`);
     if (v.selected && "kind" in v.selected) this.seen.selected = true;
     this.seen.tool = v.tool;
-    const hint: Hint | undefined = this.run.guide ? guideOf(s, this.seen, touching()) : undefined;
+    const hint: Hint | undefined = this.run.guide ? guideOf(s, this.seen, touching(), towersOf(this.game.mission)[0]) : undefined;
     el(this.root, ".guide").hidden = !hint;
     if (hint) {
       this.html("guide", el(this.root, ".guide"), hint.text);
       this.actions.hinted(hint.id);
     }
-    for (const t of ["railgun", "drill"] as const) el(this.root, `[data-tool="${t}"]`).classList.toggle("hinted", hint?.at === t && !v.tool);
+    for (const t of toolsOf(this.game.mission)) el(this.root, `[data-tool="${t}"]`).classList.toggle("hinted", hint?.at === t && !v.tool);
     go.classList.toggle("hinted", hint?.at === "wave");
     // Whoever builds has read it; it must not cover the board then.
     el(this.root, ".news").hidden = s.wave > 0 || !!v.tool || !!v.selected || !el(this.root, ".news").innerHTML;
@@ -411,7 +411,7 @@ export class Hud {
         current.map(([label, value]) => row(label, value, later.get(label))).join("") +
         [...later].filter(([label]) => !current.some(([l]) => l === label)).map(([label, value]) => row(label, "0", value)).join("") +
         row("Kills", String(unit.kills));
-      if (now.attack.kind !== "frost") extra += `<div class="seg" role="group" aria-label="Target priority">${PRIORITIES.map((p) => `<button data-priority="${p}" data-id="${unit.id}" class="${unit.priority === p ? "on" : ""}">${PRIORITY_NAMES[p]}</button>`).join("")}</div>`;
+      if (!["frost", "mines", "pull"].includes(now.attack.kind)) extra += `<div class="seg" role="group" aria-label="Target priority">${PRIORITIES.map((p) => `<button data-priority="${p}" data-id="${unit.id}" class="${unit.priority === p ? "on" : ""}">${PRIORITY_NAMES[p]}</button>`).join("")}</div>`;
     } else {
       const deposit = depositAt(state, unit.x, unit.y)!;
       const up = unit.level < top ? DRILL[unit.level] : undefined;

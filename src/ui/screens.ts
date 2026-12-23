@@ -272,7 +272,7 @@ export class Screens {
       if (relic) return actions.relic(relic as RelicKind);
       if (gather) return actions.gather(gather as Genome);
       if (a === "shop" || a === "close-shop") {
-        this.bench = a === "shop" ? openBench() : undefined;
+        this.bench = a === "shop" ? openBench(this.run!) : undefined;
         this.root.scrollTop = 0;
         return this.draw();
       }

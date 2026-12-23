@@ -1,10 +1,12 @@
 import { type BufferGeometry, Color, Group, Mesh } from "three";
 import { GENOMES } from "../content/genomes";
 import type { Genes } from "../sim/mutation";
-import type { Genome, PartId, TowerKind } from "../sim/types";
+import type { BuilderId, Genome, PartId, TowerKind } from "../sim/types";
 import { fit } from "./fittings";
 import { ACID, COPPER, DARK, EMBER, FROST, ION, LAMP, ORANGE, STEEL, VOLT } from "./palette";
 import { shared } from "./shared";
+import { AHEAD, CERAMIC, GILT, HAZARD, type Look, PI, SIDES, rank } from "./towers/kit";
+import { TRAPPER_LOOKS } from "./towers/trapper";
 import { type Finish, Parts, SOLID, TISSUE, ball, box, cyl, limb, plate, ring, slab, turned } from "./surface";
 import { grow } from "./xeno";
 
@@ -36,35 +38,12 @@ export interface Design {
   bulk: number;
 }
 
-/** The trim only the fourth level carries. */
-const GILT: Finish = { color: 0xe0b45a, metal: 0.95, rough: 0.28 };
-const CERAMIC: Finish = { color: 0xb9b2a4, rough: 0.25 };
 const ICE: Finish = { color: 0x5aa9d6, rough: 0.05, glow: 0.2 };
 const CORE_ICE: Finish = { color: 0x5cc8f5, rough: 0.05, glow: 0.5 };
 const BREW: Finish = { color: 0x7fd62a, rough: 0.06, glow: 0.75 };
-const HAZARD: Finish = { color: 0x1c1f22, metal: 0.15, rough: 0.6 };
 
-/** Every weapon has its own coat, so it is known by colour as well as by outline. */
-const COAT: Record<TowerKind | "drill", Finish> = {
-  railgun: { color: 0xc6d2da, metal: 0.15, rough: 0.45 },
-  mortar: { color: 0xa14f26, metal: 0.15, rough: 0.6 },
-  arc: { color: 0x57488c, metal: 0.15, rough: 0.4 },
-  acid: { color: 0x5b7a34, metal: 0.15, rough: 0.5 },
-  flak: { color: 0xd2a021, metal: 0.15, rough: 0.5 },
-  cryo: { color: 0x7fa9c4, metal: 0.15, rough: 0.35 },
-  drill: ORANGE,
-};
 /** A weapon grows with its level as a whole, beside everything it gains. */
 const SIZE = [0.94, 1.02, 1.13, 1.2];
-const PI = Math.PI;
-const SIDES = [-1, 1];
-/** Turns something standing so that it points forward. */
-const AHEAD: [number, number, number] = [0, 0, -PI / 2];
-
-/** One bar of light per level on the front edge. */
-function rank(p: Parts, level: number, light: Finish, x: number, y: number) {
-  for (let i = 0; i < level; i++) p.add(box(0.085, 0.03, 0.035, 0.008), light, { at: [(i - (level - 1) / 2) * 0.115, y, x] });
-}
 
 /** A marksman: lean, on three spread legs, with rails longer than everything else on the field. */
 function railgun(level: number, coat: Finish): Design {
@@ -359,7 +338,18 @@ function drill(level: number, coat: Finish): Design {
   return { base, head, barrel: auger, headY: 0.6, barrelAt: [0, 0, 0], muzzle: 0, pitch: 0, recoil: 0, bores: [], bulk: 0 };
 }
 
-const DESIGNS: Record<TowerKind | "drill", (level: number, coat: Finish) => Design> = { railgun, mortar, arc, acid, flak, cryo, drill };
+/** How slowed aliens look, by builder. */
+export const SLOW: Record<BuilderId, [number, number, number]> = { gunner: [0.55, 0.8, 0.95], trapper: TRAPPER_LOOKS.slow };
+export const LOOKS: Record<TowerKind | "drill", Look> = {
+  railgun: { coat: { color: 0xc6d2da, metal: 0.15, rough: 0.45 }, gleam: 0x3fd8ff, foot: 0.5, design: railgun },
+  mortar: { coat: { color: 0xa14f26, metal: 0.15, rough: 0.6 }, gleam: 0xff7a26, foot: 0.56, design: mortar },
+  arc: { coat: { color: 0x57488c, metal: 0.15, rough: 0.4 }, gleam: 0xa488ff, foot: 0.5, design: arc },
+  acid: { coat: { color: 0x5b7a34, metal: 0.15, rough: 0.5 }, gleam: 0x9dff2e, foot: 0.52, design: acid },
+  flak: { coat: { color: 0xd2a021, metal: 0.15, rough: 0.5 }, gleam: 0xffb050, foot: 0.52, design: flak },
+  cryo: { coat: { color: 0x7fa9c4, metal: 0.15, rough: 0.35 }, gleam: 0x7fdcff, foot: 0.5, design: cryo },
+  drill: { coat: ORANGE, gleam: 0, foot: 0.5, design: drill },
+  ...TRAPPER_LOOKS.towers,
+};
 const cache = new Map<string, Omit<Design, "base" | "head" | "barrel"> & Record<"base" | "head" | "barrel", ReturnType<Parts["build"]>>>();
 
 /** What becomes of the paint once a genome has taken hold. */
@@ -377,8 +367,8 @@ type Sizes = Record<"base" | "head" | "barrel", number>;
 
 /** Builds a tower piece by piece: the weapon, its parts, then whatever grows over them. `seen` is told what every piece added. */
 function assemble(kind: TowerKind | "drill", level: number, { genome, second = false, twin, parts = [] }: Genes, seen?: (piece: Piece, design: Design, from: Sizes) => void) {
-  const coat = genome ? overgrown(COAT[kind], genome) : COAT[kind];
-  const design = DESIGNS[kind](level, coat);
+  const coat = genome ? overgrown(LOOKS[kind].coat, genome) : LOOKS[kind].coat;
+  const design = LOOKS[kind].design(level, coat);
   if (kind === "drill") return design;
   const add = (piece: Piece, work: () => void) => {
     const from = { base: design.base.length, head: design.head.length, barrel: design.barrel.length };

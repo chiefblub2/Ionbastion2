@@ -1,17 +1,18 @@
-import type { BuilderId, Mission, TowerKind } from "../sim/types";
+import type { BuilderId, TowerKind } from "../sim/types";
+import { GUNNER } from "./builders/gunner";
+import { TRAPPER } from "./builders/trapper";
+import type { Kit } from "./kit";
+
+const ALL: Record<BuilderId, Kit<never, never>> = { gunner: GUNNER, trapper: TRAPPER };
+export const KITS = Object.values(ALL);
 
 export interface Builder {
   name: string;
-  /** How it plays, in one sentence. */
   text: string;
-  /** Its towers in the order of the build menu; the first one is cheap and hits everything the first waves bring. */
   towers: TowerKind[];
 }
-
-export const BUILDERS: Record<BuilderId, Builder> = {
-  gunner: { name: "Gunner", text: "Towers shoot at aliens in range", towers: ["railgun", "mortar", "arc", "acid", "flak", "cryo"] },
-};
-export const BUILDER_IDS = Object.keys(BUILDERS) as BuilderId[];
+export const BUILDER_IDS = Object.keys(ALL) as BuilderId[];
+export const BUILDERS = Object.fromEntries(BUILDER_IDS.map((id) => [id, { name: ALL[id].name, text: ALL[id].text, towers: Object.keys(ALL[id].towers) }])) as Record<BuilderId, Builder>;
 /** The towers a mission or run can build; without a builder those of the first. */
-export const towersOf = ({ builder = "gunner" }: Pick<Mission, "builder">) => BUILDERS[builder].towers;
+export const towersOf = ({ builder = "gunner" }: { builder?: BuilderId }) => BUILDERS[builder].towers;
 export const builderOf = (tower: TowerKind) => BUILDER_IDS.find((b) => BUILDERS[b].towers.includes(tower))!;

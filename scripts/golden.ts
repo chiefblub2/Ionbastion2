@@ -1,4 +1,5 @@
 import { type Run, actOf, choose, finishMission, leaveCamp, missionOf, newRun, takeRelic } from "../src/run/run";
+import { fnv, stable } from "../src/sim/hash";
 import { type Plan, play } from "./bot";
 
 /** Fingerprint of act one: a change that must not touch it leaves this output as it was. `golden.ts > before.txt`, then diff. */
@@ -11,7 +12,9 @@ for (let seed = 1; seed <= 6; seed++) {
     else if (run.phase === "mission") {
       const { game } = play(missionOf(run), PLANS[seed % 2]);
       missions++;
-      line.push(game.mission.id, game.hash());
+      // Lists the Gunner never fills do not count, so new rules for others leave it as it is.
+      const state = Object.fromEntries(Object.entries(game.state).filter(([k, v]) => k !== "traps" || v.length));
+      line.push(game.mission.id, fnv(stable(state)));
       run = finishMission(run, { ...game.state, status: "won", core: Math.max(5, game.state.core) });
       if (missions < 4) line.push(run.offers.join("+"), JSON.stringify(run.swarm));
     } else if (run.phase === "reward") run = takeRelic(run, run.offers[0]);

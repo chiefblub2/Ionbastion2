@@ -16,7 +16,10 @@ const BODY: Record<AlienKind, SoundId> = {
   cinderling: "death-ember", emberwing: "death-ember", ashweaver: "death-medium", slagback: "death-slag", tyrant: "death-boss",
   ravager: "death-bone", shade: "death-bone", carrier: "death-large", binder: "death-bone", hivemind: "death-boss",
 };
-const SHOT: Record<TowerKind, SoundId> = { railgun: "rail", mortar: "launch", arc: "arc", acid: "spray", flak: "burst", cryo: "frost" };
+const SHOT: Record<TowerKind, SoundId> = {
+  railgun: "rail", mortar: "launch", arc: "arc", acid: "spray", flak: "burst", cryo: "frost",
+  saw: "saw", minelayer: "lay", gate: "gate", vent: "vent", harpoon: "harpoon", gravity: "pull",
+};
 
 /** A shot: deeper with every level, and with a trace of tissue when the tower is a hybrid. */
 function shot(game: Game, id: number): Cue[] {
@@ -36,6 +39,12 @@ const CUES: { [T in GameEvent["type"]]: (e: Of<T>, game: Game) => Cue[] } = {
   spray: (e, g) => shot(g, e.tower),
   burst: (e, g) => shot(g, e.tower),
   frost: (e, g) => shot(g, e.tower),
+  saw: (e, g) => shot(g, e.tower),
+  lay: (e, g) => shot(g, e.tower),
+  cloud: (e, g) => shot(g, e.tower),
+  harpoon: (e, g) => shot(g, e.tower),
+  pull: (e, g) => shot(g, e.tower),
+  cut: (e) => [{ id: "cut", at: e.at }],
   blast: (e) => [{ id: "blast", at: e.at, speed: Math.min(1.15, Math.max(0.8, 1.35 - e.radius * 0.25)) }],
   spores: (e) => [{ id: "spores", at: e.at }],
   death: (e) => [{ id: BODY[e.kind], at: e.at, speed: ({ mite: 1.25, shade: 1.15, tyrant: 0.85, hivemind: 0.78 } as Partial<Record<AlienKind, number>>)[e.kind] ?? 1 }],

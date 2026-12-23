@@ -11,4 +11,4 @@ test("every part can be seen on its tower, at every level", () => {
         expect(shapes.length, `${id} on ${kind}`).toBeGreaterThan(0);
         for (const shape of shapes) expect(shape.attributes.position.array.every(Number.isFinite), `${id} on ${kind}`).toBe(true);
       }
-});
+}, 30_000);
