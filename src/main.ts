@@ -3,6 +3,7 @@ import "@fontsource/chakra-petch/latin-600.css";
 import "@fontsource/chakra-petch/latin-700.css";
 import "./style.css";
 import "./ui/screens.css";
+import "./ui/workshop.css";
 import "./ui/phone.css";
 import { bindBoard } from "./input";
 import { snap } from "./touch";
@@ -12,12 +13,13 @@ import { TOWER_KINDS } from "./content/towers";
 import { modelIcons } from "./render/icons";
 import { IDLE_RATE, PLAY_RATE, Pace } from "./render/pace";
 import { QUALITY, type QualityLevel, loadQuality, saveQuality } from "./render/quality";
+import { Showcase } from "./render/showcase";
 import { device } from "./render/stage";
 import { BoardView } from "./render/view";
 import { drillPrice, drillRate } from "./sim/mining";
 import { adaptText, earlyText, incomeText } from "./ui/facts";
 import { type Journal, newJournal, replay } from "./run/journal";
-import { type Run, actOf, choose, finishMission, leaveCamp, missionOf, newRun, newsOf, repair, splice, stopOf, takeRelic } from "./run/run";
+import { type Run, actOf, buyPart, choose, finishMission, fitPart, gather, leaveCamp, missionOf, newRun, newsOf, repair, splice, stopOf, takeRelic } from "./run/run";
 import { dailySeed, dayOf, newRecord, settle } from "./run/record";
 import { JOURNAL_KEY, RECORD_KEY, RUN_KEY, dropJournal, loadJournal, loadRecord, loadRun, readFlag, saveJournal, saveRecord, saveRun, writeFlag } from "./run/storage";
 import { Game, STEP } from "./sim/game";
@@ -50,6 +52,9 @@ let journal: Journal | undefined;
 let level: QualityLevel = loadQuality();
 let game: Game;
 let view: BoardView;
+/** Stands in for the board while the workshop is open. */
+let showcase: Showcase | undefined;
+let shown = "";
 let hud!: Hud;
 let tool: Tool | undefined;
 let selected: number | undefined;
@@ -74,6 +79,22 @@ const screens = new Screens(app, {
   choose: (lane) => go(choose(run!, lane)),
   relic: (relic) => go(takeRelic(run!, relic)),
   splice: (tower, genome) => go(splice(run!, tower, genome)),
+  buy: (tower, part) => go(buyPart(run!, tower, part)),
+  fit: (tower, part) => go(fitPart(run!, tower, part)),
+  gather: (genome) => go(gather(run!, genome)),
+  exhibit: (what) => {
+    if (!what) {
+      showcase?.dispose();
+      showcase = undefined;
+      return;
+    }
+    showcase ??= new Showcase(board, QUALITY[level], () => app.querySelector(".turntable")?.getBoundingClientRect(), CALM.matches);
+    // The same tower again, just paid for, keeps standing as it is.
+    const next = JSON.stringify([what.kind, what.level, what.genes]);
+    if (next !== shown || !showcase.filled) showcase.show(what);
+    shown = next;
+  },
+  turn: (by) => showcase?.turn(by),
   repair: () => go(repair(run!)),
   leave: () => go(leaveCamp(run!)),
   title: () => title(),
@@ -196,7 +217,10 @@ function command(c: Command) {
 const guided = () => !!journal && !!run?.first && run.act === 1 && run.column === 0;
 
 /** Gives the board the room the interface leaves. */
-const fit = () => view.resize(hud.insets());
+const fit = () => {
+  view.resize(hud.insets());
+  showcase?.resize();
+};
 
 function show() {
   const hidden = hud?.hidden ?? false;
@@ -232,7 +256,7 @@ function show() {
   } : {});
   hud.hide(hidden);
   fit();
-  Object.assign(window, { __xeno: { game, view, command, pick, enter, load, go } });
+  Object.assign(window, { __xeno: { game, view, command, pick, enter, load, go, exhibit: () => showcase } });
 }
 
 function toggleAuto() {
@@ -335,7 +359,7 @@ const pace = new Pace();
 /** The last sign of the player; without one a resting board draws fewer frames. */
 let touched = last;
 for (const type of ["pointermove", "pointerdown", "wheel", "keydown"]) addEventListener(type, () => (touched = performance.now()), { passive: true, capture: true });
-const resting = (now: number) => !document.hasFocus() || screens.open || ((paused || game.state.status !== "wave") && now - touched > 2000 && !held.size);
+const resting = (now: number) => !document.hasFocus() || (screens.open && (!showcase || now - touched > 2000)) || ((paused || game.state.status !== "wave") && now - touched > 2000 && !held.size);
 
 const rates: number[] = [];
 const meter = app.appendChild(Object.assign(document.createElement("div"), { className: "fps", hidden: !query.has("fps") }));
@@ -381,7 +405,8 @@ function frame(now: number) {
       if (!selectedUnit()) refresh();
     }
   }
-  view.render(debt / STEP, dt, real);
+  if (showcase) showcase.render(real);
+  else view.render(debt / STEP, dt, real);
   hud.update({ tool, selected: selectedUnit(), paused, speed, quality: level, auto, countdown: waited ? Math.max(1, Math.ceil(AUTO_DELAY - waited)) : undefined, sound: sound.volume, labels: depositLabels(), zoomed: view.camera.moved, spot: tool && hover && touching() && !refusal(tool, hover) ? view.project(hover) : undefined });
 }
 

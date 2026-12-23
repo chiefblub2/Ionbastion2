@@ -2,7 +2,7 @@ import { ALIENS } from "../content/aliens";
 import { HYBRIDS, second } from "../content/genomes";
 import { HYBRID_PIERCE, MUTATIONS, MUTATION_KINDS, RESIST, RESIST_CAP, WEAKNESS } from "../content/mutations";
 import { TOWERS } from "../content/towers";
-import type { Alien, DamageType, Genome, Graft, Mission, Point, SpawnGroup, Swarm, Tower, TowerKind } from "./types";
+import type { Alien, DamageType, Genome, Graft, Mission, PartId, Point, SpawnGroup, Swarm, Tower, TowerKind } from "./types";
 
 type Bearer = Pick<Tower, "kind"> & Partial<Point>;
 /** Share of every resistance a tower ignores: by its genome, or by the cell it stands on. */
@@ -59,8 +59,10 @@ export interface Genes {
   /** Whether that genome is at level II. */
   second?: boolean;
   twin?: Genome;
+  /** Fitted weapon parts, in the order of their slots. */
+  parts?: PartId[];
 }
-export const genesOf = ({ hybrids, potent, twins }: Pick<Mission, "hybrids" | "potent" | "twins">, kind: TowerKind): Genes => ({ genome: hybrids?.[kind], second: potent?.includes(kind), twin: twins?.[kind] });
+export const genesOf = ({ hybrids, potent, twins, parts }: Pick<Mission, "hybrids" | "potent" | "twins" | "parts">, kind: TowerKind): Genes => ({ genome: hybrids?.[kind], second: potent?.includes(kind), twin: twins?.[kind], parts: parts?.[kind] });
 
 /** All its genomes: the first at its level, a second one at level I. */
 export function graftsOf(mission: Pick<Mission, "hybrids" | "potent" | "twins">, kind: TowerKind): Graft[] {

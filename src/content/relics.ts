@@ -38,7 +38,7 @@ export const RELICS: Record<RelicKind, RelicDef> = {
   salvage: { name: "Salvage Contract", text: "Selling refunds the full price", mods: (m) => (m.sell = 1) },
   bulkhead: { name: "Core Bulkhead", text: "+6 max core HP, and repairs 6 HP", core: 6 },
   overcharger: { name: "Overcharger", text: "Every 5th shot of each tower fires twice", strong: true, mods: (m) => (m.twice = 5) },
-  crew: { name: "Field Crew", text: "In camps you can repair the core and mutate towers", strong: true },
+  crew: { name: "Field Crew", text: "In camps you can repair the core and take genomes", strong: true },
   ground: { name: "High Ground", text: "Doubles the bonus of raised cells and heat vents", strong: true, mods: (m) => (m.ground = 2) },
   chain: { name: "Chain Reaction", text: "Killed aliens explode and deal 15% of their max HP to nearby aliens", strong: true, mods: (m) => (m.burst = { share: 0.15, radius: 1.1 }) },
   bore: { name: "Deep Bore", text: "Drills keep mining empty deposits at 40% speed", strong: true, mods: (m) => (m.seep = 0.4) },

@@ -2,20 +2,28 @@ import { GENOME_KINDS } from "../content/genomes";
 import { TOWER_KINDS } from "../content/towers";
 import type { DamageType, Genome } from "../sim/types";
 import { type RunRecord, newRecord, settle } from "./record";
-import { type Run, canSplice, choose, finishMission, leaveCamp, newRun, repair, splice, takeRelic } from "./run";
+import { partsFor, SLOTS } from "../content/parts";
+import { type Run, buyPart, canSplice, choose, finishMission, gather, leaveCamp, newRun, payerOf, repair, splice, takeRelic } from "./run";
 
-/** Plays a run on paper until `until` holds: missions are won with different damage types, camps splice what they can. */
+/** Spends genomes the way many players would: a mutation for every tower first, then level II, parts with what is left. */
+function outfit(run: Run): Run {
+  for (const t of TOWER_KINDS) for (const g of GENOME_KINDS) if (!run.hybrids[t] && canSplice(run, t, g)) run = splice(run, t, g);
+  for (const t of TOWER_KINDS) run = splice(run, t, run.hybrids[t] as Genome);
+  for (const slot of SLOTS) for (const t of TOWER_KINDS) if (!run.parts?.[t]?.some((p) => partsFor(t, slot).includes(p))) run = buyPart(run, t, partsFor(t, slot)[0]);
+  return run;
+}
+
+/** Plays a run on paper until `until` holds: missions are won with different damage types, the workshop spends what there is. */
 export function onPaper(run: Run, until: (r: Run) => boolean): Run {
   const types: DamageType[] = ["kinetic", "thermal", "shock", "acid"];
   while (!until(run) && run.phase !== "won" && run.phase !== "lost") {
-    if (run.phase === "map") run = choose(run, 0);
+    if (run.phase === "map") run = choose(outfit(run), 0);
     else if (run.phase === "mission") {
       const dealt = { kinetic: 0, thermal: 0, shock: 0, acid: 0, [types[run.log.length % 4]]: 1 };
       run = finishMission(run, { status: "won", core: Math.max(1, run.core - 3), kills: 160, mined: 700, dealt });
     } else if (run.phase === "camp") {
-      for (const t of TOWER_KINDS) for (const g of GENOME_KINDS) if (!run.hybrids[t] && canSplice(run, t, g)) run = splice(run, t, g);
-      for (const t of TOWER_KINDS) run = splice(run, t, run.hybrids[t] as Genome);
-      run = leaveCamp(repair(run));
+      run = outfit(repair(run));
+      run = leaveCamp(outfit(gather(run, payerOf(run) ?? "chitin")));
     } else run = takeRelic(run, run.offers[0]);
   }
   return run;

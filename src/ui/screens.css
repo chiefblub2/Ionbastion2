@@ -33,7 +33,7 @@
 .genome { color: var(--g); font-weight: 600; white-space: nowrap; }
 .hybrids img { width: 40px; height: 40px; margin: -4px; }
 .relics i { font-style: normal; font-size: 13px; color: var(--dim); border-bottom: 1px dotted; cursor: help; }
-.strip button { margin-left: auto; padding: 8px 14px; border-radius: 3px; } .strip button:hover { background: rgb(89 217 255 / 0.16); }
+.strip > button { margin-left: auto; } .strip button { padding: 8px 14px; border-radius: 3px; } .strip button:hover { background: rgb(89 217 255 / 0.16); }
 
 .track { list-style: none; display: flex; width: 100%; margin: 0; padding: 0; }
 .track li { flex: 1; position: relative; display: grid; justify-items: center; align-content: start; padding: 24px 6px 0; text-align: center; color: var(--dim); }
@@ -67,14 +67,9 @@
 .relic { padding: 22px 20px; min-height: 126px; display: grid; gap: 8px; align-content: center; } .relic b { font-size: 20px; } .relic span { color: var(--dim); }
 .relic:hover { border-color: var(--warm); background: rgb(48 30 16 / 0.88); }
 
-.camp { display: grid; grid-template-columns: 240px 1fr; gap: 16px; width: 100%; align-items: start; }
-.camp .note { display: grid; gap: 10px; } .lab { padding: 16px 20px; display: grid; gap: 12px; }
-.lab header { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+.camp { display: grid; gap: 16px; width: 100%; align-items: start; }
+.camp .note { display: grid; gap: 10px; }
 .seg3 { display: flex; border: 1px solid var(--line); border-radius: 3px; } .seg3 button { padding: 8px 16px; color: var(--dim); } .seg3 b { color: var(--g); } .seg3 .on { color: var(--text); background: color-mix(in srgb, var(--g) 20%, transparent); }
-.splices { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
-.splice { display: grid; grid-template-columns: 84px 1fr; grid-template-rows: auto auto 1fr auto; column-gap: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 3px; }
-.splice img { width: 84px; height: 84px; grid-row: 1 / 4; } .splice small { color: var(--dim); } .splice span { font-size: 14px; } .splice .act { grid-column: 1 / -1; margin-top: 8px; } .splice span b { color: var(--g); }
-.splice.own { border-color: var(--g); } .splice strong { grid-column: 1 / -1; margin-top: 8px; color: var(--g); padding: 9px 0; text-align: center; font-weight: 600; } .splice small i { color: var(--g); font-style: normal; }
 .special, .stop header .special { color: var(--warm); font-weight: 600; } .wave .special { margin: 2px 0 0; font-size: 13px; font-style: normal; } .coming:empty { display: none; }
 .log { border-collapse: collapse; width: min(620px, 100%); } .log th, .log td { padding: 9px 18px; text-align: right; font-variant-numeric: tabular-nums; } .log th { color: var(--dim); font-weight: 500; } .log tr + tr { border-top: 1px solid var(--line); } .log :first-child { text-align: left; }
 
@@ -82,12 +77,12 @@
 .wave .swarm-now { display: flex; flex-wrap: wrap; max-width: 520px; gap: 0 14px; justify-content: center; font-size: 13px; color: #ff9fd0; margin-top: 3px; } .swarm-now:empty { display: none !important; } .swarm-now span { cursor: help; }
 .guide { position: absolute; left: 50%; bottom: 182px; translate: -50% 0; max-width: 480px; padding: 11px 18px; border-color: var(--ion); text-align: center; font-size: 16px; } .guide[hidden] { display: none; }
 .guide:not([hidden]) ~ .toast { bottom: 252px; }
-.graft { color: var(--g) !important; margin-bottom: 10px; } .cell { color: var(--warm) !important; margin-bottom: 10px; }
+.graft { color: var(--g) !important; margin-bottom: 10px; } p.fitted { margin-bottom: 10px; } .cell { color: var(--warm) !important; margin-bottom: 10px; }
 .act-name { font-size: 26px; } .act-name small { font-size: 14px; font-weight: 600; letter-spacing: 0.08em; color: var(--warm); margin-right: 8px; }
 .next-act { border-color: #ff7a3a; } .next-act b { color: #ffb27a; }
 .strong .relic { border-color: #ffb45a; } .strong .relic b { color: #ffc77a; }
 .log .act-row th { color: var(--warm); padding-top: 10px; }
-@media (max-width: 900px) { .stops { flex-direction: column; align-items: center; } .camp, .splices, .choices { grid-template-columns: 1fr; } .track { font-size: 12px; } }
+@media (max-width: 900px) { .stops { flex-direction: column; align-items: center; } .choices { grid-template-columns: 1fr; } .track { font-size: 12px; } }
 @media (max-height: 800px) { .page { padding: 12px 0; gap: 14px; } .stop { padding: 14px 20px 16px; gap: 10px; } .stop h2 { font-size: 23px; } .stop-body { gap: 9px; } .sketch { width: 128px; } .stop .go { height: 48px; } .log th, .log td { padding-top: 5px; padding-bottom: 5px; } .screen { padding-bottom: 14px; } .screen h1 { font-size: 32px; } .lead { margin-top: -8px; } .screen.title h1 { font-size: clamp(90px, 15vw, 150px); } .lab { padding: 12px 18px; gap: 9px; } .splice { grid-template-columns: 64px 1fr; padding: 7px 12px; } .splice .act, .splice strong { margin-top: 5px; padding: 6px 8px; } .splice img { width: 64px; height: 64px; } }
 /* However long a card or a camp gets, the way on stays in sight. */
 .page > .go { position: sticky; bottom: 0; z-index: 1; }

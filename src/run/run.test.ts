@@ -15,7 +15,7 @@ import { pathDistance } from "../sim/path";
 import { streamOf } from "../sim/rng";
 import type { DamageType } from "../sim/types";
 import { newJournal, replay } from "./journal";
-import { type Outcome, type Run, actOf, canSplice, choose, finishMission, leaveCamp, missionOf, newRun, newsOf, repair, splice, takeRelic } from "./run";
+import { type Outcome, type Run, actOf, canSplice, choose, finishMission, gather, leaveCamp, missionOf, newRun, newsOf, repair, splice, takeRelic } from "./run";
 import { parseRun } from "./storage";
 
 const outcome = (type: DamageType, over: Partial<Outcome> = {}): Outcome => ({ status: "won", core: 15, kills: 1, mined: 1, dealt: { kinetic: 0, thermal: 0, shock: 0, acid: 0, [type]: 9 }, ...over });
@@ -82,18 +82,22 @@ test("infested aliens hurt their neighbours when they die, cracked ones take mor
   expect(before - b.hp).toBeCloseTo(15);
 });
 
-test("a camp gives either repairs or splices, and splices cost only genomes", () => {
+test("a camp gives either repairs or genomes, and mutations cost only genomes", () => {
   const camp = atCamp();
   expect(camp.phase).toBe("camp");
   const genome = GENOME_KINDS.find((g) => camp.genomes[g])!;
   const spliced = splice(camp, "railgun", genome);
   expect(spliced.hybrids.railgun).toBe(genome);
-  expect(spliced).toEqual({ ...camp, campUsed: "splice", hybrids: spliced.hybrids, genomes: { ...camp.genomes, [genome]: camp.genomes[genome] - RUN.spliceGenomes } });
+  expect(spliced).toEqual({ ...camp, hybrids: spliced.hybrids, genomes: { ...camp.genomes, [genome]: camp.genomes[genome] - RUN.spliceGenomes } });
   expect(canSplice({ ...camp, genomes: { chitin: 0, spore: 0, synapse: 0 } }, "railgun", genome)).toBe(false);
-  expect(repair(spliced)).toBe(spliced);
+  const gathered = gather(camp, genome);
+  expect(gathered.genomes[genome]).toBe(camp.genomes[genome] + RUN.campGenomes);
+  expect(repair(gathered)).toBe(gathered);
+  expect(gather(gathered, genome)).toBe(gathered);
   const repaired = repair(camp);
   expect(repaired.core).toBeGreaterThan(camp.core);
-  expect(canSplice(repaired, "railgun", genome)).toBe(false);
+  expect(gather(repaired, genome)).toBe(repaired);
+  expect(canSplice(repaired, "railgun", genome)).toBe(true);
   expect(choose(leaveCamp(spliced), 0).phase).toBe("mission");
 });
 
@@ -149,11 +153,11 @@ test("runs from before the second act go on in the first", () => {
 test("the Field Crew does both jobs of a camp, each repair once", () => {
   const camp: Run = { ...atCamp(), relics: ["crew"], core: 5 };
   const genome = GENOME_KINDS.find((g) => camp.genomes[g])!;
-  const both = repair(splice(camp, "railgun", genome));
+  const both = repair(gather(camp, genome));
   expect(both.core).toBeGreaterThan(5);
-  expect(both.hybrids.railgun).toBe(genome);
+  expect(both.genomes[genome]).toBe(camp.genomes[genome] + RUN.campGenomes);
   expect(repair(both)).toBe(both);
-  expect(canSplice(repair(camp), "railgun", genome)).toBe(true);
+  expect(gather(repair(camp), genome)).toEqual(both);
 });
 
 test("offers never repeat an owned relic, and every relic changes something", () => {

@@ -3,6 +3,7 @@ import { RAISED_RANGE, VENT_PACE } from "../content/economy";
 import { TOWERS } from "../content/towers";
 import { BASE_MODS } from "../content/relics";
 import { armorOf, canHit, linkedTo, phaseOf, shieldOn, silence, spawn, veilOn } from "./aliens";
+import { fitOf, fitted } from "./fit";
 import type { Game } from "./game";
 import { damageFactor, graftsOf, infect, pierceOf, swarmChill } from "./mutation";
 import { dist, pointAt } from "./path";
@@ -11,27 +12,28 @@ import type { Alien, Attack, DamageType, Mission, Point, Tower, TowerKind, Tower
 /** A direct hit always does at least this share of its damage, however thick the armor. */
 const ARMOR_FLOOR = 0.25;
 
-/** A tower's values at its level, with its cell and relics. */
-export function towerStats({ map, mods = BASE_MODS }: Pick<Mission, "map" | "mods">, tower: Pick<Tower, "kind" | "level" | "x" | "y">): TowerLevel {
+/** A tower's values at its level, with its parts, relics and cell; without a cell those every tower of its type has. */
+export function towerStats({ map, mods = BASE_MODS, parts }: Partial<Pick<Mission, "map">> & Pick<Mission, "mods" | "parts">, tower: Pick<Tower, "kind" | "level"> & Partial<Point>): TowerLevel {
   const { type, levels } = TOWERS[tower.kind];
   const base = levels[tower.level - 1];
   const ground = mods.ground ?? 1;
-  const cell = map.cells[tower.y * map.width + tower.x];
+  const cell = map && tower.x !== undefined && tower.y !== undefined ? map.cells[tower.y * map.width + tower.x] : undefined;
+  const fit = fitOf({ parts }, tower.kind);
   const power = type ? mods.damage[type] : 1;
   return {
     ...base,
-    cost: Math.round(base.cost * mods.price),
-    damage: base.damage * power,
-    range: base.range + (cell === "raised" ? RAISED_RANGE * ground : 0) + mods.range,
-    interval: base.interval * (cell === "vent" ? 1 - (1 - VENT_PACE) * ground : 1),
-    attack: base.attack.kind === "spray" ? { ...base.attack, dps: base.attack.dps * power } : base.attack,
+    cost: Math.round(base.cost * mods.price * fit.price),
+    damage: base.damage * power * fit.damage,
+    range: base.range + (cell === "raised" ? RAISED_RANGE * ground : 0) + mods.range + fit.range,
+    interval: base.interval * (cell === "vent" ? 1 - (1 - VENT_PACE) * ground : 1) / fit.rate,
+    attack: fitted(base.attack, fit, power),
   };
 }
 
 /** What a new tower costs; it may start above the first level. */
-export function buildPrice({ mods = BASE_MODS }: Pick<Mission, "mods">, kind: TowerKind) {
+export function buildPrice({ mods = BASE_MODS, parts }: Pick<Mission, "mods" | "parts">, kind: TowerKind) {
   const { level, price } = mods.start ?? { level: 1, price: 1 };
-  return Math.round(TOWERS[kind].levels.slice(0, level).reduce((sum, l) => sum + l.cost, 0) * price * mods.price);
+  return Math.round(TOWERS[kind].levels.slice(0, level).reduce((sum, l) => sum + l.cost, 0) * price * mods.price * fitOf({ parts }, kind).price);
 }
 
 interface Hit {
@@ -63,7 +65,7 @@ export function damage(game: Game, alien: Alien, { amount, type, source, overTim
   const pierce = tower ? pierceOf(game.mission, tower) : 0;
   const factor = shared ? 1 : damageFactor(swarm, type, pierce) * (alien.guard === type ? 1 - (before?.adapt?.share ?? 0) * (1 - pierce) : 1);
   if (!shared) amount *= factor * (1 + (alien.crack?.share ?? 0)) * (1 + (alien.slow ? (mods.freeze ?? 0) + (alien.slow.expose ?? 0) : 0)) * (1 - shieldOn(game, alien)) * (1 - veilOn(alien));
-  if (!overTime) amount = Math.max(amount * ARMOR_FLOOR, amount - armorOf(alien, swarm));
+  if (!overTime) amount = Math.max(amount * ARMOR_FLOOR, amount - armorOf(alien, swarm) * (1 - (tower ? fitOf(game.mission, tower.kind).armor : 0)));
   const { others, share } = shared ? { others: [], share: 0 } : linkedTo(game, alien);
   if (others.length) {
     const part = (amount * share) / others.length;

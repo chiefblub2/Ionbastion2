@@ -1,12 +1,14 @@
 import { RUN } from "../content/act";
+import { PARTS, SLOTS } from "../content/parts";
 import { rulesOf } from "../content/difficulty";
+import { GENOME_KINDS } from "../content/genomes";
 import { CORTEX, CRADLE, CRUCIBLE, GATE, GULLET, LANDFALL, MARROW, OSSUARY, REACH, SLAG, SPAN, YARD } from "../content/maps";
 import { ACTS } from "../content/missions";
 import { ANSWER, MAX_MUTATION, MUTATIONS, MUTATION_KINDS, wildsOf } from "../content/mutations";
 import { RELICS, RELIC_KINDS, modsOf, strongAfter } from "../content/relics";
 import { vary } from "../content/vary";
 import { streamOf } from "../sim/rng";
-import type { DamageType, GameMap, Genome, Mission, MutationKind, RelicKind, State, Swarm, TowerKind } from "../sim/types";
+import type { DamageType, GameMap, Genome, Mission, MutationKind, PartId, RelicKind, State, Swarm, TowerKind } from "../sim/types";
 import { wavesOf } from "./waves";
 
 export const DAMAGE_TYPES: DamageType[] = ["kinetic", "thermal", "shock", "acid"];
@@ -40,6 +42,9 @@ export interface Run {
   potent?: TowerKind[];
   /** Second genomes; absent until there is one. */
   twins?: Partial<Record<TowerKind, Genome>>;
+  /** Weapon parts the player has bought, and those fitted now, in the order of their slots; absent until there are any. */
+  owned?: Partial<Record<TowerKind, PartId[]>>;
+  parts?: Partial<Record<TowerKind, PartId[]>>;
   swarm: Swarm;
   /** The swarm's answer to the last mission; it takes hold in the next one. */
   adapting?: MutationKind;
@@ -49,8 +54,8 @@ export interface Run {
   offers: RelicKind[];
   /** Genomes the last mission brought, for the reward screen. */
   harvest: Partial<Record<Genome, number>>;
-  /** A camp repairs once; whoever splices gives the repair up, unless the Field Crew is there. */
-  campUsed?: "repair" | "splice" | "both";
+  /** A camp repairs or gives genomes; with the Field Crew both. */
+  campUsed?: "repair" | "genomes" | "both";
   log: MissionLog[];
   /** The player has never won a mission: hints, and the waves they are written for. */
   first?: true;
@@ -164,6 +169,7 @@ export function missionOf(run: Run): Mission {
     hybrids: run.hybrids,
     ...(run.potent && { potent: run.potent }),
     ...(run.twins && { twins: run.twins }),
+    ...(run.parts && { parts: run.parts }),
     mods,
     toughness: (stage.toughness ?? 1) * (stop.elite ? RUN.elite.toughness : 1) * rules.hp,
     ...(rules.bossHp !== 1 && { bossHp: rules.bossHp }),
@@ -195,6 +201,11 @@ export function finishMission(run: Run, end: Outcome): Run {
   const boss = run.column === actOf(run.seed, run.act).length - 1;
   if (boss && run.act === ACTS.length) return { ...next, phase: "won" };
   const harvest = harvestOf(run.swarm, stop.elite);
+  const luck = streamOf(run.seed, purpose("spoils", run.act), run.column);
+  for (let i = 0; i < RUN.spoils; i++) {
+    const g = GENOME_KINDS[Math.floor(luck() * GENOME_KINDS.length)];
+    harvest[g] = (harvest[g] ?? 0) + 1;
+  }
   const genomes = { ...run.genomes };
   for (const g of Object.keys(harvest) as Genome[]) genomes[g] += harvest[g]!;
   const random = streamOf(run.seed, purpose("relics", run.act), run.column);
@@ -215,9 +226,19 @@ export function takeRelic(run: Run, relic: RelicKind): Run {
 
 /** With the Field Crew a camp does both jobs. */
 const crew = (run: Run) => run.relics.includes("crew");
-const used = (run: Run, job: "repair" | "splice") => (run.campUsed && run.campUsed !== job ? "both" : job);
+type Job = "repair" | "genomes";
+const used = (run: Run, job: Job) => (run.campUsed && run.campUsed !== job ? "both" : job);
+const free = (run: Run, job: Job) => run.phase === "camp" && (!run.campUsed || (crew(run) && run.campUsed !== job && run.campUsed !== "both"));
 
-export const canRepair = (run: Run) => run.phase === "camp" && run.core < run.maxCore && (!run.campUsed || (crew(run) && run.campUsed === "splice"));
+export const canRepair = (run: Run) => free(run, "repair") && run.core < run.maxCore;
+export const canGather = (run: Run) => free(run, "genomes");
+
+/** Takes the genomes of a camp, all of one type. */
+export const gather = (run: Run, genome: Genome): Run =>
+  canGather(run) ? { ...run, campUsed: used(run, "genomes"), genomes: { ...run.genomes, [genome]: run.genomes[genome] + RUN.campGenomes } } : run;
+
+/** The workshop is open before every mission. */
+export const inWorkshop = (run: Run) => run.phase === "map" || run.phase === "camp";
 
 export type Step = "mutate" | "replace" | "upgrade" | "add" | "swap";
 /** A tower's next step with a genome: taking it on, raising its own to level II, or, from the third act on, carrying it beside its own. */
@@ -238,12 +259,12 @@ export function splicePrice(run: Run, tower: TowerKind, genome: Genome) {
 }
 
 export const canSplice = (run: Run, tower: TowerKind, genome: Genome) =>
-  run.phase === "camp" && (run.campUsed !== "repair" || crew(run)) && run.genomes[genome] >= (splicePrice(run, tower, genome) ?? Infinity);
+  inWorkshop(run) && run.genomes[genome] >= (splicePrice(run, tower, genome) ?? Infinity);
 
 export function splice(run: Run, tower: TowerKind, genome: Genome): Run {
   if (!canSplice(run, tower, genome)) return run;
   const step = stepOf(run, tower, genome);
-  const paid: Run = { ...run, campUsed: used(run, "splice"), genomes: { ...run.genomes, [genome]: run.genomes[genome] - splicePrice(run, tower, genome)! } };
+  const paid: Run = { ...run, genomes: { ...run.genomes, [genome]: run.genomes[genome] - splicePrice(run, tower, genome)! } };
   if (step === "add" || step === "swap") return { ...paid, twins: { ...run.twins, [tower]: genome } };
   // A new genome starts at level I.
   const others = (run.potent ?? []).filter((t) => t !== tower);
@@ -253,6 +274,31 @@ export function splice(run: Run, tower: TowerKind, genome: Genome): Run {
     hybrids: { ...run.hybrids, [tower]: genome },
     ...((run.potent || potent.length) && { potent }),
   };
+}
+
+/** The genome that pays for a part: of the type the player has most of. */
+export function payerOf({ genomes }: Pick<Run, "genomes">): Genome | undefined {
+  const most = GENOME_KINDS.reduce((top, g) => (genomes[g] > genomes[top] ? g : top));
+  return genomes[most] >= RUN.part ? most : undefined;
+}
+
+export const owns = (run: Pick<Run, "owned">, tower: TowerKind, part: PartId) => !!run.owned?.[tower]?.includes(part);
+const matches = (tower: TowerKind, part: PartId) => (PARTS[part].tower ?? tower) === tower;
+
+/** Puts a part the player owns into its slot, or takes it out again; both are free. */
+export function fitPart(run: Run, tower: TowerKind, part: PartId): Run {
+  if (!inWorkshop(run) || !owns(run, tower, part)) return run;
+  const now = run.parts?.[tower] ?? [];
+  const others = now.filter((p) => PARTS[p].slot !== PARTS[part].slot);
+  const next = now.includes(part) ? others : SLOTS.flatMap((slot) => [...others, part].filter((p) => PARTS[p].slot === slot));
+  return { ...run, parts: { ...run.parts, [tower]: next } };
+}
+
+/** Buys a part and fits it at once. */
+export function buyPart(run: Run, tower: TowerKind, part: PartId): Run {
+  const payer = payerOf(run);
+  if (!inWorkshop(run) || !payer || owns(run, tower, part) || !matches(tower, part)) return run;
+  return fitPart({ ...run, genomes: { ...run.genomes, [payer]: run.genomes[payer] - RUN.part }, owned: { ...run.owned, [tower]: [...(run.owned?.[tower] ?? []), part] } }, tower, part);
 }
 
 /** Core points a camp repairs. */

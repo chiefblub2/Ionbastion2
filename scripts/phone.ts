@@ -279,6 +279,19 @@ async function menus(width: number, height: number, notch: number, angle?: numbe
       more = await page.locator('[data-a="step"]').isVisible();
       if (more) await page.tap('[data-a="step"]');
     }
+    if (["map", "camp-twin"].includes(name)) {
+      await page.tap('[data-a="shop"]');
+      for (const [i, taps] of (name === "map" ? [[], ['[data-pick="long-rail"]'], ['[data-place="genome"]', '[data-pick="spore"]']] : [['[data-rack="arc"]', '[data-place="genome"]', '[data-pick="chitin"]']]).entries()) {
+        for (const t of taps) await page.tap(t);
+        await picture(page, `${size}-shop-${name}${i || ""}`);
+        assert.deepEqual(await flaws(page), [], `${size} workshop ${name} ${i}`);
+        const go = (await page.locator('[data-a="install"]').boundingBox())!;
+        assert.ok(go.y >= 0 && go.y + go.height <= height, `${size} workshop: the button is out of sight at ${Math.round(go.y)}`);
+        const stand = (await page.locator(".turntable").boundingBox())!;
+        assert.ok(stand.width > 180 && stand.height > 90, `${size} workshop: ${Math.round(stand.width)}x${Math.round(stand.height)} is too little for the tower`);
+      }
+      await page.tap('[data-a="close-shop"]');
+    }
     if (name !== "map") continue;
     await page.tap(".relics i");
     assert.ok(await page.locator(".tip").isVisible(), "a relic does not explain itself on tap");

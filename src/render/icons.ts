@@ -2,7 +2,7 @@ import { AmbientLight, Box3, Color, DataUtils, DirectionalLight, HalfFloatType, 
 import type { Genes } from "../sim/mutation";
 import type { TowerKind } from "../sim/types";
 import { framing } from "./framing";
-import { createModel } from "./models";
+import { createModel, lookKey } from "./models";
 import { QUALITY, loadQuality } from "./quality";
 import { device } from "./stage";
 import { WORLD, useSkins } from "./surface";
@@ -11,7 +11,7 @@ const icons = new Map<string, string>();
 const SIZE = 192;
 /** Size of the trial picture that tells how large a model looks. */
 const TRIAL = 96;
-const keyOf = (kind: TowerKind | "drill", { genome, second = false, twin }: Genes = {}) => `${kind}-${genome}-${second}-${twin}`;
+const keyOf = (kind: TowerKind | "drill", genes: Genes = {}) => `${kind}-${lookKey(genes)}`;
 
 /** Pictures of the real models, drawn when first asked for, by the renderer of the board: a second one would need its own copy of every surface. */
 export function modelIcons(wanted: [kind: TowerKind | "drill", genes?: Genes][]) {

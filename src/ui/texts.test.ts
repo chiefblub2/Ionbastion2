@@ -6,7 +6,8 @@ import { MAX_MUTATION, MUTATIONS, MUTATION_KINDS } from "../content/mutations";
 import { RELICS } from "../content/relics";
 import { ALIENS } from "../content/aliens";
 import { TOWERS, TOWER_KINDS } from "../content/towers";
-import { alienTraits, graftText, mutationName, mutationText } from "./facts";
+import { PART_IDS } from "../content/parts";
+import { alienTraits, graftText, mutationName, mutationText, partText } from "./facts";
 import { bossText } from "./screens";
 import { verdictOf } from "./swarm";
 
@@ -18,6 +19,7 @@ const sentences = [
   ...Object.values(HYBRIDS).flatMap((h) => Object.values(h).map(graftText)),
   ...Object.values(HYBRIDS).flatMap((h) => Object.values(h).map((g) => graftText(second(g)))),
   ...Object.values(SPECIALS).map((s) => s.text),
+  ...PART_IDS.map(partText),
   ...rulesTo(MAX_DIFFICULTY),
   ...Object.values(ALIENS).flatMap(alienTraits),
   ...ACTS.flatMap((a, i) => [bossText(i + 1), ...a.news]),

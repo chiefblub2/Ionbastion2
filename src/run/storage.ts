@@ -1,9 +1,11 @@
 import { HYBRIDS } from "../content/genomes";
 import { ACTS } from "../content/missions";
 import { MUTATIONS } from "../content/mutations";
+import { PARTS } from "../content/parts";
 import { MAX_DIFFICULTY } from "../content/difficulty";
 import { RELICS } from "../content/relics";
 import { TOWERS } from "../content/towers";
+import type { TowerKind } from "../sim/types";
 import type { Journal } from "./journal";
 import { type RunRecord, parseRecord } from "./record";
 import { type Run, actOf, newRun } from "./run";
@@ -12,10 +14,11 @@ export const RUN_KEY = "xeno:run";
 export const RECORD_KEY = "xeno:record";
 export const JOURNAL_KEY = "xeno:journal";
 
-/** Reads a stored run; anything unknown or damaged reads as no run. Runs from before the second act stand in the first; Xenite of older ones is dropped. */
+/** Reads a stored run; anything unknown or damaged reads as no run. Runs from before the second act stand in the first; Xenite of older ones is dropped, and whoever had spliced in a camp has used it. */
 export function parseRun(text: string | null): Run | undefined {
   try {
     const { xenite: _, ...stored } = JSON.parse(text ?? "");
+    if (stored.campUsed === "splice") stored.campUsed = "genomes";
     const run = { ...newRun(0), ...stored } as Run;
     const known =
       stored.v === 1 &&
@@ -34,6 +37,8 @@ export function parseRun(text: string | null): Run | undefined {
       Object.keys(run.swarm).every((m) => m in MUTATIONS) &&
       (run.potent ?? []).every((t) => t in run.hybrids) &&
       Object.entries(run.twins ?? {}).every(([t, g]) => t in run.hybrids && g in HYBRIDS.railgun) &&
+      Object.entries(run.parts ?? {}).every(([t, list]) => list.every((p) => run.owned?.[t as TowerKind]?.includes(p))) &&
+      Object.entries(run.owned ?? {}).every(([t, list]) => t in TOWERS && list.every((p) => p in PARTS && (PARTS[p].tower ?? t) === t)) &&
       Object.entries(run.hybrids).every(([t, g]) => t in TOWERS && g in HYBRIDS.railgun);
     return known ? run : undefined;
   } catch {

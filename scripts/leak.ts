@@ -1,11 +1,15 @@
 import assert from "node:assert/strict";
 import { MISSIONS, RIFT_MISSIONS } from "../src/content/missions";
+import type { Showcase } from "../src/render/showcase";
 import type { BoardView } from "../src/render/view";
+import type { Run } from "../src/run/run";
+import { wayInto } from "../src/run/sample";
 import type { Game } from "../src/sim/game";
 import type { Mission } from "../src/sim/types";
 import { launch } from "./browser";
 
-type Hook = { __xeno: { game: Game; view: BoardView; load: (g: Game) => void } };
+type Hook = { __xeno: { game: Game; view: BoardView; load: (g: Game) => void; go: (run: Run) => void; exhibit: () => Showcase | undefined } };
+const RUN: Run = { ...wayInto(2, 5), phase: "map", column: 1, genomes: { chitin: 9, spore: 9, synapse: 9 } };
 const LEVELS = 3;
 /** One map of each landscape, the second with everything a run can add. */
 const PLACES: Mission[] = [
@@ -65,6 +69,24 @@ export async function checkLeaks(rounds = 2) {
         });
       }
     }
+    // The workshop comes and goes with a stage of its own.
+    await page.evaluate((run) => {
+      const { go, exhibit, view } = (window as never as Hook).__xeno;
+      go(run);
+      const click = (what: string) => document.querySelector<HTMLElement>(what)!.click();
+      for (const picks of [["long-rail"], ["twin-rail"]]) {
+        click('[data-a="shop"]');
+        const stage = Object.getPrototypeOf(view.stage) as { render: (dt: number) => void };
+        for (const p of picks) click(`[data-pick="${p}"]`);
+        const shop = exhibit()!;
+        shop.render(0.05);
+        stage.render.call(shop.stage, 0.05);
+        shop.stage.render = () => {};
+        shop.render(5);
+        click('[data-a="close-shop"]');
+      }
+      view.stage.render = () => {};
+    }, RUN);
     const info = await page.evaluate(() => {
       const { info } = (window as never as Hook).__xeno.view.stage.renderer;
       // Not `memory.textures`: that counter drifts upward although the textures themselves are gone.

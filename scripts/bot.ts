@@ -8,7 +8,8 @@ import { towerStats } from "../src/sim/combat";
 import { coverage, pathDistance, pathLength } from "../src/sim/path";
 import type { Genome, Mission, Status, TowerKind } from "../src/sim/types";
 import { GENOME_KINDS } from "../src/content/genomes";
-import { type Run, canSplice, leaveCamp, repair, splice, stepOf } from "../src/run/run";
+import { SLOTS, partsFor } from "../src/content/parts";
+import { type Run, buyPart, canSplice, gather, leaveCamp, repair, splice, stepOf } from "../src/run/run";
 
 export interface Plan {
   /** Drills wanted before the given wave (index 0: before the first). */
@@ -120,19 +121,31 @@ export function play(mission: Mission, plan: Plan) {
   return { game, lives };
 }
 
-/** What the bot does in a camp: repairs when the core is weak, otherwise mutates the towers it spent most on, then raises them to level II and adds second genomes. */
-export function camp(run: Run, main: TowerKind[], lab = true): Run {
-  if (run.core < run.maxCore * 0.4 || run.relics.includes("crew")) run = repair(run);
-  if (lab) {
-    for (const tower of main) {
-      const genome = GENOME_KINDS.filter((g) => canSplice(run, tower, g)).sort((a, b) => run.genomes[b] - run.genomes[a])[0];
-      if (genome && !run.hybrids[tower]) run = splice(run, tower, genome);
+/** What the bot does in the workshop: mutates the towers it spent most on, fits them with parts, then raises them to level II and adds second genomes. */
+export function workshop(run: Run, main: TowerKind[]): Run {
+  const outfit = (tower: TowerKind) => {
+    for (const slot of SLOTS) {
+      const parts = partsFor(tower, slot);
+      if (!run.parts?.[tower]?.some((p) => parts.includes(p))) run = buyPart(run, tower, parts[(run.seed + run.column) % parts.length]);
     }
-    for (const tower of main) run = splice(run, tower, run.hybrids[tower] as Genome);
-    if (run.act > 2) for (const tower of main) {
-      const genome = GENOME_KINDS.filter((g) => stepOf(run, tower, g) === "add" && canSplice(run, tower, g)).sort((a, b) => run.genomes[b] - run.genomes[a])[0];
-      if (genome) run = splice(run, tower, genome);
-    }
+  };
+  for (const tower of main) {
+    const genome = GENOME_KINDS.filter((g) => canSplice(run, tower, g)).sort((a, b) => run.genomes[b] - run.genomes[a])[0];
+    if (genome && !run.hybrids[tower]) run = splice(run, tower, genome);
   }
+  for (const tower of main.slice(0, 2)) outfit(tower);
+  for (const tower of main) run = splice(run, tower, run.hybrids[tower] as Genome);
+  if (run.act > 2) for (const tower of main) {
+    const genome = GENOME_KINDS.filter((g) => stepOf(run, tower, g) === "add" && canSplice(run, tower, g)).sort((a, b) => run.genomes[b] - run.genomes[a])[0];
+    if (genome) run = splice(run, tower, genome);
+  }
+  for (const tower of main) outfit(tower);
+  return run;
+}
+
+/** What the bot does in a camp: repairs when the core is weak, otherwise takes the genomes it has least of. */
+export function camp(run: Run, main: TowerKind[], lab = true): Run {
+  if (run.core < run.maxCore * 0.5 || run.relics.includes("crew") || !lab) run = repair(run);
+  if (lab) run = workshop(gather(run, GENOME_KINDS.reduce((a, b) => (run.genomes[b] < run.genomes[a] ? b : a))), main);
   return leaveCamp(run);
 }

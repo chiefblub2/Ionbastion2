@@ -27,7 +27,7 @@ const rifts = takeRelic(states.act, states.act.offers[0]);
 states["map-rifts"] = rifts;
 states.boss = onPaper(rifts, (r) => r.column === 5 && r.phase === "map");
 states["camp-crew"] = { ...onPaper(rifts, (r) => r.phase === "camp"), relics: ["crew", "optics"], core: 9, genomes: { chitin: 3, spore: 2, synapse: 2 } };
-states["camp-second"] = { ...onPaper(rifts, (r) => r.phase === "camp"), hybrids: { railgun: "chitin", mortar: "chitin", arc: "synapse", flak: "spore" }, potent: ["mortar"], campUsed: "splice", genomes: { chitin: 5, spore: 2, synapse: 3 } };
+states["camp-second"] = { ...onPaper(rifts, (r) => r.phase === "camp"), hybrids: { railgun: "chitin", mortar: "chitin", arc: "synapse", flak: "spore" }, potent: ["mortar"], campUsed: "genomes", genomes: { chitin: 5, spore: 2, synapse: 3 } };
 states["act-3"] = wayInto(3, 5);
 const hive = takeRelic(states["act-3"], states["act-3"].offers[0]);
 states["map-hive"] = onPaper(hive, (r) => r.column === 1);

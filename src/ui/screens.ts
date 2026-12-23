@@ -1,19 +1,21 @@
 import { RUN } from "../content/act";
 import { ALIENS } from "../content/aliens";
 import { MAX_DIFFICULTY, difficultyName, ruleText, rulesTo } from "../content/difficulty";
-import { GENOMES, GENOME_KINDS, HYBRIDS, second } from "../content/genomes";
+import { GENOMES, GENOME_KINDS } from "../content/genomes";
 import { ACTS } from "../content/missions";
 import { MAX_MUTATION, MUTATIONS, MUTATION_KINDS } from "../content/mutations";
 import { RELICS, modsOf } from "../content/relics";
 import { TOWERS, TOWER_KINDS } from "../content/towers";
-import { DAMAGE_TYPES, type Run, type Step, type Stop, actOf, canRepair, canSplice, forecast, newsOf, repairOf, splicePrice, stepOf } from "../run/run";
+import { DAMAGE_TYPES, type Run, type Stop, actOf, canGather, canRepair, forecast, inWorkshop, newsOf, owns, repairOf } from "../run/run";
 import { MISSION_COUNT, type Result, type RunRecord, isOver, openTo, resultOf } from "../run/record";
 import { wavesOf } from "../run/waves";
+import { PARTS } from "../content/parts";
 import { type Genes, genesOf, graftsOf } from "../sim/mutation";
-import type { AlienKind, GameMap, Genome, MutationKind, RelicKind, Swarm, TowerKind } from "../sim/types";
-import { alienTraits, graftText, mutationName, mutationText, roman, specialText, upgradeText } from "./facts";
+import type { AlienKind, GameMap, Genome, MutationKind, PartId, RelicKind, Swarm, TowerKind } from "../sim/types";
+import { alienTraits, graftText, mutationName, mutationText, partText, roman, specialText } from "./facts";
 import { byKeys } from "./keys";
 import { damageBar, sharesOf, towersHtml } from "./swarm";
+import { type Bench, type Place, canSpend, exhibitOf, openBench, workshopHtml } from "./workshop";
 
 export interface ScreenActions {
   start: (difficulty: number) => void;
@@ -24,6 +26,14 @@ export interface ScreenActions {
   choose: (lane: number) => void;
   relic: (relic: RelicKind) => void;
   splice: (tower: TowerKind, genome: Genome) => void;
+  buy: (tower: TowerKind, part: PartId) => void;
+  /** Puts an owned part in or takes it out. */
+  fit: (tower: TowerKind, part: PartId) => void;
+  gather: (genome: Genome) => void;
+  /** Shows a tower in the workshop; without one the board comes back. */
+  exhibit: (what?: ReturnType<typeof exhibitOf>) => void;
+  /** Turns it, in radians. */
+  turn: (by: number) => void;
   repair: () => void;
   leave: () => void;
   title: () => void;
@@ -68,14 +78,21 @@ function swarmList(swarm: Swarm, { learned, wild }: ReturnType<typeof newsOf> = 
 const chip = (g: Genome, n: number) => `<span class="genome" style="--g:${GENOMES[g].color}" title="${GENOMES[g].role}">${n} ${GENOMES[g].name}</span>`;
 
 function status(run: Run, icon: Icon) {
-  const hybrids = Object.entries(run.hybrids) as [TowerKind, Genome][];
+  const changed = TOWER_KINDS.filter((t) => run.hybrids[t] || run.parts?.[t]?.length);
   return `<div class="panel strip">
     <span class="core">Core <b>${run.core}/${run.maxCore}</b></span>
     <span class="genomes">${GENOME_KINDS.map((g) => chip(g, run.genomes[g])).join("")}</span>
     ${tags(run)}
-    ${hybrids.length ? `<span class="hybrids">${hybrids.map(([t, g]) => `<img src="${own(run, icon)(t)}" alt="${HYBRIDS[t][g].name}" title="${HYBRIDS[t][g].name}${run.potent?.includes(t) ? ", mutation II" : ""}: ${graftsOf(run, t).map(graftText).join(". ")}">`).join("")}</span>` : ""}
+    ${changed.length ? `<span class="hybrids">${changed.map((t) => `<img src="${own(run, icon)(t)}" alt="${TOWERS[t].name}" title="${outfitText(run, t)}">`).join("")}</span>` : ""}
     ${run.relics.length ? `<span class="relics">${run.relics.map((r) => `<i title="${RELICS[r].text}">${RELICS[r].name}</i>`).join("")}</span>` : ""}
-    <button data-a="title">Menu</button></div>`;
+    <span class="ends-strip">${inWorkshop(run) ? `<button class="to-shop${canSpend(run) ? " new" : ""}" data-a="shop">Workshop</button>` : ""}<button data-a="title">Menu</button></span></div>`;
+}
+
+/** A tower with everything on it, in one sentence. */
+function outfitText(run: Run, t: TowerKind) {
+  const grafts = graftsOf(run, t);
+  const what = [...grafts.map(graftText), ...(run.parts?.[t] ?? []).map((p) => `${PARTS[p].name}: ${partText(p)}`)];
+  return `${grafts[0]?.name ?? TOWERS[t].name}${run.potent?.includes(t) ? ", mutation II" : ""}. ${what.join(". ")}`;
 }
 
 /** What makes a run different from a normal one. */
@@ -109,7 +126,7 @@ function track(run: Run) {
 }
 
 function stopCard(run: Run, stop: Stop, lane: number, icon: Icon) {
-  if (stop.kind === "camp") return `<article class="panel stop"><h2>Camp</h2><p>${run.relics.includes("crew") ? `Repair the core (+${repairOf(run)} HP) and mutate towers.` : `Choose one: repair the core (+${repairOf(run)} HP) or mutate towers.`}</p><button class="go" data-choose="${lane}">Enter camp</button></article>`;
+  if (stop.kind === "camp") return `<article class="panel stop"><h2>Camp</h2><p>${run.relics.includes("crew") ? `Repair the core (+${repairOf(run)} HP) and take ${RUN.campGenomes} genomes.` : `Choose one: repair the core (+${repairOf(run)} HP) or take ${RUN.campGenomes} genomes.`}</p><button class="go" data-choose="${lane}">Enter camp</button></article>`;
   const { waves, specials } = wavesOf(run, stop.stage, lane);
   const kinds = [...new Set(waves.flat().map((g) => g.alien))] as AlienKind[];
   return `<article class="panel stop${stop.elite ? " elite" : ""}">
@@ -155,9 +172,9 @@ const REWARD: Record<RewardStep, (run: Run, icon: Icon) => string> = {
       <p class="answer">You dealt mostly <span class="dmg ${type}">${type} damage</span>. ${level === had ? "This mutation is already at its max level" : had ? "Mutation upgraded" : "New mutation"}: <b>${mutationText(kind, level)}</b> <small>${mutationName(kind, level)}</small></p>
       <h3>Your towers next mission</h3>${towersHtml({ swarm, hybrids: run.hybrids, mods: modsOf(run.relics) }, own(run, icon)) || "<p>No effect on your towers.</p>"}</section>`;
   },
-  harvest: (run) => `<h1>Genomes collected</h1><p class="lead">Dropped by mutated aliens.</p>
+  harvest: (run) => `<h1>Genomes collected</h1><p class="lead">Every mission gives ${RUN.spoils === 1 ? "one" : RUN.spoils}, mutated aliens drop more.</p>
     <section class="panel note"><p class="gains">${GENOME_KINDS.filter((g) => run.harvest[g]).map((g) => `<span>${chip(g, run.harvest[g]!)}<small>${GENOMES[g].role}</small></span>`).join("")}</p>
-    <p>Use them in a camp to mutate your towers. Mutated towers gain this effect and ignore most resistances.</p></section>`,
+    <p>Use them in the Workshop before a mission: weapon parts cost ${RUN.part} genome of any type. A mutation adds the effect above to a tower, and it ignores most resistances.</p></section>`,
   relic: (run) => {
     const strong = run.phase === "act";
     return `<h1>Choose a ${strong ? "strong " : ""}relic</h1><p class="lead">${strong ? "Strong relics change a rule. Active for the rest of the run." : "Active for the rest of the run."}</p>
@@ -165,30 +182,17 @@ const REWARD: Record<RewardStep, (run: Run, icon: Icon) => string> = {
   },
 };
 
-const STEPS: Record<Step, string> = { mutate: "Mutate", replace: "Replace", upgrade: "Upgrade to II", add: "Add", swap: "Replace second" };
-
-function campHtml(run: Run, genome: Genome, icon: Icon) {
+function campHtml(run: Run) {
   const crew = run.relics.includes("crew");
-  const repaired = run.campUsed === "repair" || run.campUsed === "both";
-  const why = run.campUsed === "repair" && !crew ? "You already repaired the core in this camp" : run.genomes[genome] < RUN.spliceGenomes ? `Needs ${RUN.spliceGenomes} ${GENOMES[genome].name} genome${RUN.spliceGenomes > 1 ? "s" : ""}. Mutated aliens drop them` : run.act > 2 ? `Mutation II costs ${RUN.second} genomes, a second genome ${RUN.twin}. A tower uses both genomes at once.` : run.act > 1 ? `Mutation II costs ${RUN.second} genomes. A new genome starts at mutation I again.` : "";
+  const { campUsed } = run;
+  const repaired = campUsed === "repair" || campUsed === "both";
+  const gathered = campUsed === "genomes" || campUsed === "both";
   const full = run.core >= run.maxCore;
-  return `<h1>Camp</h1><p class="lead">${crew ? "Repair the core and mutate towers. Field Crew lets you do both." : "Choose one: repair the core or mutate towers."}</p>
-    <div class="camp"><section class="panel note"><h3>Repair</h3><p>${repaired ? `Core repaired: ${run.core}/${run.maxCore}` : full ? "The core is at full HP." : `Core: ${run.core} → ${Math.min(run.maxCore, run.core + repairOf(run))}/${run.maxCore}`}</p>
-      <button class="act" data-a="repair"${canRepair(run) ? "" : " disabled"}>Repair +${repairOf(run)} HP</button>${run.campUsed === "splice" && !crew ? '<p class="dim">You already mutated a tower in this camp.</p>' : ""}</section>
-    <section class="panel lab" style="--g:${GENOMES[genome].color}"><header><h3>Tower Lab</h3><div class="seg3">${GENOME_KINDS.map((g) => `<button data-genome="${g}" class="${g === genome ? "on" : ""}" style="--g:${GENOMES[g].color}">${GENOMES[g].name} <b>${run.genomes[g]}</b></button>`).join("")}</div></header>
-      <p>${GENOMES[genome].role}. Mutated towers ignore most resistances. Applies to all towers of this type for the rest of the run.</p>
-      <div class="splices">${TOWER_KINDS.map((t) => {
-        const graft = HYBRIDS[t][genome];
-        const has = run.hybrids[t] === genome;
-        const full = has && !!run.potent?.includes(t);
-        const twin = run.twins?.[t] === genome;
-        const step = stepOf(run, t, genome);
-        const price = splicePrice(run, t, genome);
-        // A tower that can grow on shows what it gets.
-        const text = has && !full && price ? upgradeText(graft, second(graft)) : graftText(full ? second(graft) : graft);
-        const look: Genes = step === "add" || step === "swap" || twin ? { ...genesOf(run, t), twin: genome } : { genome, second: full, twin: has ? run.twins?.[t] : undefined };
-        return `<div class="splice${has || twin ? " own" : ""}"><img src="${icon(t, look)}" alt=""><b>${graft.name}</b><small>${TOWERS[t].name}${has ? ` · <i>mutation ${full ? "II" : "I"}</i>` : twin ? " · <i>second genome</i>" : ""}</small><span>${text}</span>${price ? `<button class="act" data-splice="${t}"${canSplice(run, t, genome) ? "" : " disabled"}>${STEPS[step!]} · ${price} ${GENOMES[genome].name}</button>` : `<strong>${full ? "Max level" : "Active"}</strong>`}</div>`;
-      }).join("")}</div><p class="dim">${why}</p></section></div>
+  return `<h1>Camp</h1><p class="lead">${crew ? `Repair the core and take ${RUN.campGenomes} genomes. Field Crew lets you do both.` : `Choose one: repair the core or take ${RUN.campGenomes} genomes.`}</p>
+    <div class="camp"><section class="panel note${gathered && !crew ? " spent" : ""}"><h3>Repair</h3><p>${repaired ? `Core repaired: ${run.core}/${run.maxCore}` : full ? "The core is at full HP." : `Core: ${run.core} → ${Math.min(run.maxCore, run.core + repairOf(run))}/${run.maxCore}`}</p>
+      <button class="act" data-a="repair"${canRepair(run) ? "" : " disabled"}>Repair +${repairOf(run)} HP</button></section>
+    <section class="panel note${repaired && !crew ? " spent" : ""}"><h3>Genomes</h3><p>${gathered ? "Taken. Use them in the Workshop." : `Take ${RUN.campGenomes} genomes of one type for the Workshop.`}</p>
+      <div class="gather">${GENOME_KINDS.map((g) => `<button class="act" data-gather="${g}" style="--g:${GENOMES[g].color}"${canGather(run) ? "" : " disabled"}>+${RUN.campGenomes} ${GENOMES[g].name}</button>`).join("")}</div></section></div>
     <button class="go" data-a="leave">Leave camp</button>`;
 }
 
@@ -237,7 +241,8 @@ function historyHtml({ record }: Keep) {
 /** Everything outside a mission: title, act map, rewards, camp and result. Pictures the run, never changes it. */
 export class Screens {
   private root: HTMLElement;
-  private genome?: Genome;
+  /** Open while the player is in the workshop. */
+  private bench?: Bench;
   private screen: Screen = "title";
   private run?: Run;
   private sure = false;
@@ -247,18 +252,28 @@ export class Screens {
   /** How far the player has looked through what a mission brought. */
   private step = 0;
 
-  constructor(host: HTMLElement, actions: ScreenActions, private icon: Icon, private keep: () => Keep) {
+  constructor(host: HTMLElement, private actions: ScreenActions, private icon: Icon, private keep: () => Keep) {
     this.root = host.appendChild(Object.assign(document.createElement("main"), { className: "screen", hidden: true }));
     this.root.addEventListener("click", (e) => {
       const b = (e.target as HTMLElement).closest<HTMLButtonElement>("button");
       if (!b || b.disabled) return;
-      const { a, choose, relic, splice, genome, level } = b.dataset;
+      const { a, choose, relic, level, gather, rack, place, pick, grade } = b.dataset;
       if (choose) return actions.choose(Number(choose));
       if (relic) return actions.relic(relic as RelicKind);
-      if (splice) return actions.splice(splice as TowerKind, this.genome!);
-      if (genome) {
-        this.genome = genome as Genome;
+      if (gather) return actions.gather(gather as Genome);
+      if (a === "shop" || a === "close-shop") {
+        this.bench = a === "shop" ? openBench() : undefined;
+        this.root.scrollTop = 0;
         return this.draw();
+      }
+      if (this.bench) {
+        const { bench } = this;
+        if (rack) this.bench = { ...bench, tower: rack as TowerKind, pick: undefined };
+        if (place) this.bench = { ...bench, place: place as Place, pick: undefined };
+        if (pick) this.bench = { ...bench, pick: pick === bench.pick ? undefined : (pick as Bench["pick"]) };
+        if (grade) this.bench = { ...bench, level: Number(grade) };
+        if (rack || place || pick || grade) return this.draw();
+        if (a === "install" && bench.pick) return this.install(bench.tower, bench.pick);
       }
       if (level) {
         this.difficulty = Number(level);
@@ -288,11 +303,30 @@ export class Screens {
       }
       if (a === "resume" || a === "repair" || a === "leave" || a === "title") actions[a]();
     });
+    this.root.addEventListener("pointerdown", (e) => {
+      const stand = (e.target as HTMLElement).closest<HTMLElement>("[data-turn]");
+      if (!stand) return;
+      stand.setPointerCapture(e.pointerId);
+      let x = e.clientX;
+      stand.onpointermove = (move) => {
+        actions.turn((move.clientX - x) * 0.011);
+        x = move.clientX;
+      };
+      stand.onpointerup = stand.onpointercancel = () => (stand.onpointermove = null);
+    });
+  }
+
+  /** Buys or fits what the player has tried on. It is on the model already, so nothing lights up again. */
+  private install(tower: TowerKind, pick: PartId | Genome) {
+    this.bench = { ...this.bench!, pick: undefined };
+    if (pick in GENOMES) return this.actions.splice(tower, pick as Genome);
+    return this.actions[owns(this.run!, tower, pick as PartId) ? "fit" : "buy"](tower, pick as PartId);
   }
 
   show(screen: Screen, run?: Run) {
     if (screen !== this.screen || run?.column !== this.run?.column || run?.act !== this.run?.act) this.root.scrollTop = 0;
     if (run?.phase !== this.run?.phase || run?.column !== this.run?.column || run?.act !== this.run?.act) this.step = 0;
+    if (screen !== "run" || !run || !inWorkshop(run) || run.phase !== this.run?.phase || run.column !== this.run.column || run.act !== this.run.act) this.bench = undefined;
     this.screen = screen;
     this.run = run;
     this.sure = false;
@@ -304,6 +338,8 @@ export class Screens {
 
   hide() {
     this.root.hidden = true;
+    this.bench = undefined;
+    this.actions.exhibit();
   }
 
   get open() {
@@ -329,7 +365,11 @@ export class Screens {
   private draw() {
     const old = document.activeElement;
     const had = this.root.contains(old) ? [...old!.attributes].filter((x) => x.name.startsWith("data-")).map((x) => `[${x.name}="${x.value}"]`).join("") : "";
+    // Lists keep their place while something in them is chosen.
+    const lists = [".details", ".racks"].map((s) => [s, this.root.querySelector(s)?.scrollTop ?? 0] as const);
     this.write();
+    for (const [s, top] of lists) this.root.querySelector(s)?.scrollTo(0, top);
+    this.actions.exhibit(this.bench && this.run && exhibitOf(this.run, this.bench));
     if (!byKeys()) return;
     const same = had ? this.root.querySelector<HTMLButtonElement>(`button${had}`) : null;
     (same && !same.disabled ? same : this.root.querySelector<HTMLElement>(".page .relic, .go:not(:disabled)"))?.focus({ preventScroll: !same });
@@ -352,15 +392,18 @@ export class Screens {
         ${keep.record.runs.length ? `<div class="more-ways"><button class="go plain" data-a="daily">Daily run</button><button class="go plain" data-a="history">History</button></div><p class="best">Best result: ${resultText(keep.record.best!)}</p>` : ""}</div>`;
       return;
     }
-    if (!this.genome) this.genome = "chitin";
-    if (run.phase === "camp" && !run.campUsed && !run.genomes[this.genome]) this.genome = GENOME_KINDS.find((g) => run.genomes[g]) ?? this.genome;
+    if (this.bench) {
+      this.root.className = "screen in-shop";
+      this.root.innerHTML = workshopHtml(run, this.bench, own(run, this.icon), GENOME_KINDS.map((g) => chip(g, run.genomes[g])).join(""));
+      return;
+    }
     const body =
       run.phase === "map"
         ? `${track(run)}<div class="stops">${actOf(run.seed, run.act)[run.column].map((s, i) => stopCard(run, s, i, this.icon)).join("")}</div>`
         : run.phase === "reward" || run.phase === "act"
           ? rewardHtml(run, this.step, this.icon)
           : run.phase === "camp"
-            ? campHtml(run, this.genome, this.icon)
+            ? campHtml(run)
             : resultHtml(run);
     this.root.innerHTML = `${status(run, this.icon)}<div class="page">${body}</div>`;
   }

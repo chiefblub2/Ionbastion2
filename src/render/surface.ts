@@ -163,6 +163,26 @@ export class Parts {
     return this;
   }
 
+  /** How many corners it has so far: what is added later starts there. */
+  get length() {
+    return this.position.length / 3;
+  }
+
+  /** Two narrower ones side by side in place of what is here. */
+  double(apart: number, squeeze: number) {
+    const { position, normal, color, surf, limb, skin } = this;
+    for (const list of [position, normal, color, surf, limb, skin]) for (const v of list.slice()) list.push(v);
+    for (let i = 2; i < position.length; i += 3) position[i] = position[i] * squeeze + (i < position.length / 2 ? apart : -apart);
+    return this;
+  }
+
+  /** Only what lies between two lengths. */
+  slice(from: number, to: number) {
+    const part = new Parts();
+    for (const [key, n] of [["position", 3], ["normal", 3], ["color", 3], ["surf", 3], ["limb", 4], ["skin", 4]] as const) part[key] = this[key].slice(from * n, to * n);
+    return part;
+  }
+
   /** `faceted`: hard faces instead of the normals of the shapes. */
   build(faceted = false) {
     const g = new BufferGeometry();

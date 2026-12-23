@@ -11,8 +11,9 @@ import { type Game, canCallEarly, earlyBonus, sellValue, topLevel } from "../sim
 import { waveOf } from "../sim/mutation";
 import { depositAt, drillMaxHp, drillPrice, drillRate, repairPrice, opens } from "../sim/mining";
 import type { AlienKind, Command, Drill, Genome, MutationKind, Point, Priority, Refusal, RelicKind, Tower, TowerKind } from "../sim/types";
+import { PARTS } from "../content/parts";
 import { genesOf, graftsOf } from "../sim/mutation";
-import { alienTraits, cellText, drillText, graftText, mutationName, mutationParts, mutationText, perMinute, specialText, targetText, towerRows } from "./facts";
+import { alienTraits, cellText, drillText, graftText, mutationName, mutationParts, mutationText, partText, perMinute, specialText, targetText, towerRows } from "./facts";
 import { COMPACT, touching } from "./device";
 import { byKeys } from "./keys";
 import { type Hint, type Seen, guideOf } from "./guide";
@@ -206,7 +207,7 @@ export class Hud {
 
   /** Everything that changes this mission: mutations of the aliens, mutated towers, relics. Empty groups are left out. */
   private modsHtml() {
-    const { swarm = {}, hybrids = {}, specials = [] } = this.game.mission;
+    const { swarm = {}, hybrids = {}, parts = {}, specials = [] } = this.game.mission;
     const group = (title: string, items: string[], after = "") => (items.length ? `<section><h3>${title}</h3><ul>${items.join("")}</ul>${after}</section>` : "");
     const { difficulty = 0 } = this.run;
     const aliens =
@@ -215,9 +216,9 @@ export class Hud {
       group("Special waves", specials.map((w) => `<li><b>${specialText(w)}</b></li>`));
     return (
       (aliens && `<div>${aliens}</div>`) +
-      group("Towers", TOWER_KINDS.filter((k) => hybrids[k]).map((k) => {
+      group("Towers", TOWER_KINDS.filter((k) => hybrids[k] || parts[k]?.length).map((k) => {
         const grafts = graftsOf(this.game.mission, k);
-        return `<li class="hybrid"><img src="${this.icon(k)}" alt=""><b>${grafts[0].name}${genesOf(this.game.mission, k).second ? " · mutation II" : ""}</b>${grafts.map((g) => `<small>${graftText(g)}</small>`).join("")}</li>`;
+        return `<li class="hybrid"><img src="${this.icon(k)}" alt=""><b>${grafts[0]?.name ?? TOWERS[k].name}${genesOf(this.game.mission, k).second ? " · mutation II" : ""}</b>${[...grafts.map(graftText), ...(parts[k] ?? []).map((p) => `${PARTS[p].name}: ${partText(p)}`)].map((t) => `<small>${t}</small>`).join("")}</li>`;
       })) +
       group("Relics", (this.run.relics ?? []).map((r) => `<li><b>${RELICS[r].name}</b><small>${RELICS[r].text}</small></li>`))
     );
@@ -384,6 +385,8 @@ export class Hud {
       sub = `${def.type ? `<span class="type ${def.type}">${def.type} damage</span> · ` : ""}${targetText(def)}${unit.stunned ? " · stunned" : ""}`;
       const note = (g: Genome, text: string) => `<p class="graft" style="--g:${GENOMES[g].color}">${text}</p>`;
       if (graft) graftNote = note(genome!, `${second ? "Mutation II: " : ""}${graftText(graft)}`) + (other ? note(twin!, graftText(other)) : "");
+      const fitted = mission.parts?.[unit.kind];
+      if (fitted?.length) graftNote += `<p class="fitted">${fitted.map((p) => PARTS[p].name).join(", ")}</p>`;
       const cell = cellText(mission.map.cells[unit.y * mission.map.width + unit.x], mission.mods);
       if (cell) cellNote = `<p class="cell">${cell}</p>`;
       cost = up?.cost;

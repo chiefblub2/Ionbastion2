@@ -3,7 +3,7 @@ import { TOWER_KINDS } from "../src/content/towers";
 import { actOf, choose, finishMission, missionOf, newRun, takeRelic, type Run } from "../src/run/run";
 import { wayInto } from "../src/run/sample";
 import type { Genome, TowerKind } from "../src/sim/types";
-import { type Plan, camp, play } from "./bot";
+import { type Plan, camp, play, workshop } from "./bot";
 
 /** The bot plays whole runs. `-- 40` sets the number of seeds (`-- 41-80` plays those), `-- 40 smart` picks the plan of that name or all that contain the word; several calls at once are faster. */
 const [low, high] = (process.argv.slice(2).find((a) => /^\d+(-\d+)?$/.test(a)) ?? "30").split("-").map(Number);
@@ -47,7 +47,7 @@ for (const [name, plan] of Object.entries(PLANS)) {
     let main: TowerKind[] = [];
     let missions = 0;
     while (run.phase !== "won" && run.phase !== "lost") {
-      if (run.phase === "map") run = choose(run, actOf(run.seed, run.act)[run.column].length > 1 ? seed % 2 : 0);
+      if (run.phase === "map") run = choose(plan.lab === false ? run : workshop(run, main), actOf(run.seed, run.act)[run.column].length > 1 ? seed % 2 : 0);
       else if (run.phase === "mission") {
         const { game } = play(missionOf(run), plan);
         const spent = (k: TowerKind) => game.state.towers.filter((t) => t.kind === k).reduce((sum, t) => sum + t.spent, 0);

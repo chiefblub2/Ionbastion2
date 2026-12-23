@@ -1,4 +1,5 @@
 import { ALIENS } from "../content/aliens";
+import { fitOf } from "./fit";
 import type { Game } from "./game";
 import { swarmArmor, swarmHp, swarmRegrow, swarmRush, swarmSpeed } from "./mutation";
 import { dist, pathLength, pointAt } from "./path";
@@ -144,7 +145,7 @@ function hurtDrill(game: Game, drill: Drill, damage: number) {
 
 /** Towers fall silent; a longer silence is never cut short. */
 export function silence(game: Game, at: Point, radius: number, time: number) {
-  for (const t of game.state.towers) if (dist(t, at) <= radius) t.stunned = Math.max(t.stunned ?? 0, time);
+  for (const t of game.state.towers) if (dist(t, at) <= radius) t.stunned = Math.max(t.stunned ?? 0, time * fitOf(game.mission, t.kind).stun);
 }
 
 /** Menders heal others, never themselves or each other: killing them first always pays. */

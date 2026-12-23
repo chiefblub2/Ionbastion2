@@ -1,0 +1,42 @@
+import { PARTS, PLAIN } from "../content/parts";
+import type { Attack, Fit, Mission, PartId, TowerKind } from "./types";
+
+/** Values that add up; all others are factors. */
+const ADDED: ReadonlySet<keyof Fit> = new Set(["range", "pierce", "armor", "jumps", "keep", "expose"]);
+
+/** Everything these parts change together. */
+export function sumOf(parts: PartId[]): Fit {
+  const all = { ...PLAIN };
+  for (const id of parts) {
+    for (const [key, value] of Object.entries(PARTS[id].fit) as [keyof Fit, number][]) all[key] = ADDED.has(key) ? all[key] + value : all[key] * value;
+  }
+  return all;
+}
+
+const sums = new WeakMap<PartId[], Fit>();
+/** What the parts of a tower type change in this mission. */
+export function fitOf({ parts }: Pick<Mission, "parts">, kind: TowerKind): Fit {
+  const own = parts?.[kind];
+  if (!own?.length) return PLAIN;
+  let sum = sums.get(own);
+  if (!sum) sums.set(own, (sum = sumOf(own)));
+  return sum;
+}
+
+/** An attack with a tower's parts and the factor of its relics. */
+export function fitted(a: Attack, fit: Fit, power: number): Attack {
+  switch (a.kind) {
+    case "rail":
+      return { ...a, pierce: a.pierce + fit.pierce };
+    case "shell":
+      return { ...a, radius: a.radius * fit.radius, minRange: a.minRange * fit.minRange };
+    case "chain":
+      return { ...a, jumps: a.jumps + fit.jumps, falloff: Math.min(1, a.falloff + fit.keep) };
+    case "spray":
+      return { ...a, radius: a.radius * fit.radius, dps: a.dps * power * fit.dps, duration: a.duration * fit.duration };
+    case "burst":
+      return { ...a, radius: a.radius * fit.radius };
+    case "frost":
+      return { ...a, factor: fit.chill === 1 ? a.factor : 1 - (1 - a.factor) * fit.chill, duration: a.duration * fit.duration, expose: a.expose + fit.expose };
+  }
+}

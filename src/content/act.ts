@@ -3,6 +3,11 @@ export const RUN = {
   core: 20,
   /** Relics to choose from after a won mission. */
   offers: 3,
+  /** Genomes every won mission brings beside those of the mutations. */
+  spoils: 1,
+  /** Genomes a camp gives to whoever does not repair, and what a weapon part costs; any type pays for it. */
+  campGenomes: 2,
+  part: 1,
   /** Genomes a splice costs. */
   spliceGenomes: 1,
   /** Genomes of its own type that raise a mutated tower to level II, from the second act on. */

@@ -1,10 +1,13 @@
 import { MUTATIONS, RESIST, WEAKNESS } from "../content/mutations";
 import { SPECIALS } from "../content/missions";
 import { RAISED_RANGE, VENT_PACE } from "../content/economy";
-import type { AlienDef, Attack, CellKind, DamageType, Graft, Mission, Mods, MutationKind, TowerDef, TowerLevel } from "../sim/types";
+import { PARTS, PLAIN } from "../content/parts";
+import type { AlienDef, Attack, CellKind, DamageType, Fit, Graft, Mission, Mods, MutationKind, PartId, TowerDef, TowerKind, TowerLevel } from "../sim/types";
 
 /** Every text about values comes from the data, so it can never promise something else. */
 export const num = (v: number) => String(Math.round(v * 10) / 10);
+/** Distances and times: small steps count there. */
+const fine = (v: number) => String(Math.round(v * 100) / 100);
 const percent = (v: number) => `${Math.round(v * 100)}%`;
 
 type Rows = [label: string, value: string][];
@@ -14,15 +17,15 @@ function attackRows(a: Attack, factor: number): Rows {
     case "rail":
       return a.pierce ? [["Pierces", num(a.pierce)]] : [];
     case "shell":
-      return [["Blast radius", num(a.radius)], ["Minimum range", num(a.minRange)]];
+      return [["Blast radius", fine(a.radius)], ["Minimum range", fine(a.minRange)]];
     case "chain":
       return [["Chain jumps", num(a.jumps)], ["Damage per jump", percent(a.falloff)]];
     case "spray":
-      return [["Damage per second", num(a.dps * factor)], ["Duration", `${num(a.duration)} s`], ["Splash radius", num(a.radius)]];
+      return [["Damage per second", num(a.dps * factor)], ["Duration", `${fine(a.duration)} s`], ["Splash radius", fine(a.radius)]];
     case "burst":
-      return [["Blast radius", num(a.radius)]];
+      return [["Blast radius", fine(a.radius)]];
     case "frost":
-      return [["Slow", percent(1 - a.factor)], ["Slow duration", `${num(a.duration)} s`], ["Damage to slowed aliens", `+${percent(a.expose)}`]];
+      return [["Slow", percent(1 - a.factor)], ["Slow duration", `${fine(a.duration)} s`], ["Damage to slowed aliens", `+${percent(a.expose)}`]];
   }
 }
 
@@ -30,9 +33,51 @@ function attackRows(a: Attack, factor: number): Rows {
 export const towerRows = (stats: TowerLevel, factor = 1): Rows => [
   ...(stats.damage ? ([["Damage", num(stats.damage * factor)]] as Rows) : []),
   ...attackRows(stats.attack, factor),
-  ["Range", num(stats.range)],
-  ["Fires every", `${num(stats.interval)} s`],
+  ["Range", fine(stats.range)],
+  ["Fires every", `${fine(stats.interval)} s`],
 ];
+
+/** The same for the workshop, with what makes towers comparable. */
+export const shopRows = (stats: TowerLevel, price: number): Rows => [
+  ...towerRows(stats),
+  ...(stats.damage && stats.attack.kind !== "spray" ? ([["Damage per second", num(stats.damage / stats.interval)]] as Rows) : []),
+  ["Price", String(price)],
+];
+const LESS_IS_BETTER = ["Fires every", "Minimum range", "Price"];
+/** Whether a value got better, or worse; nothing when it is the same. */
+export function change(label: string, from: string, to: string): "better" | "worse" | undefined {
+  const by = parseFloat(to) - parseFloat(from);
+  if (by) return by > 0 === LESS_IS_BETTER.includes(label) ? "worse" : "better";
+}
+
+/** Every value a part may change, as a player reads it. */
+const FIT: { [K in keyof Fit]: (v: number, tower: TowerKind) => string } = {
+  damage: (v) => `${signed(v - 1)} damage`,
+  dps: (v) => `${signed(v - 1)} damage per second`,
+  chill: (v) => `${percent(v - 1)} stronger slow`,
+  expose: (v) => `slowed aliens take ${percent(v)} more damage`,
+  pierce: (v) => `pierces ${v} more alien${v > 1 ? "s" : ""}`,
+  armor: (v) => `ignores ${percent(v)} of armor`,
+  jumps: (v) => (v > 0 ? `+${v} chain jump` : `${-v} chain jump less`),
+  keep: (v) => `each jump loses ${percent(v)} less damage`,
+  radius: (v, tower) => `${signed(v - 1)} ${tower === "acid" ? "splash" : "blast"} radius`,
+  minRange: (v) => `${signed(v - 1)} minimum range`,
+  range: (v) => `${v > 0 ? "+" : "−"}${fine(Math.abs(v))} range`,
+  duration: (v, tower) => `${tower === "acid" ? "damage" : "slow"} lasts ${percent(v - 1)} longer`,
+  rate: (v) => `fires ${percent(Math.abs(v - 1))} ${v > 1 ? "faster" : "slower"}`,
+  price: (v) => `costs ${percent(1 - v)} less`,
+  stun: (v) => `stuns on this tower are ${percent(1 - v)} shorter`,
+};
+/** What a part does, good things first. */
+export function partText(id: PartId) {
+  const { fit, tower = "railgun" } = PARTS[id];
+  const good = (key: keyof Fit) => fit[key]! > PLAIN[key] !== (key === "price" || key === "minRange" || key === "stun");
+  const keys = (Object.keys(FIT) as (keyof Fit)[]).filter((k) => fit[k] !== undefined).sort((a, b) => Number(good(b)) - Number(good(a)));
+  const text = keys.map((k) => FIT[k](fit[k]!, tower)).join(", ");
+  return text[0].toUpperCase() + text.slice(1);
+}
+/** Of what parts do, the part no row of values shows. */
+export const partEffects = (fit: Fit) => [fit.armor && FIT.armor(fit.armor, "railgun"), fit.stun < 1 && FIT.stun(fit.stun, "railgun")].flatMap((t) => (t ? [t[0].toUpperCase() + t.slice(1)] : []));
 
 export const targetText = (def: TowerDef) => def.targets.length === 2 ? "Ground and air" : def.targets[0] === "air" ? "Air only" : "Ground only";
 
@@ -99,6 +144,7 @@ export function cellText(cell: CellKind, { ground = 1, bypass }: Partial<Mods> =
   if (cell === "vent") return `Heat vent: fires ${num((1 / (1 - (1 - VENT_PACE) * ground) - 1) * 100)}% faster`;
   if (cell === "raised") return `Raised cell: +${num(RAISED_RANGE * ground)} range${bypass ? ", ignores all alien resistances" : ""}`;
 }
+export const resistText = (pierce: number) => (pierce < 1 ? `Ignores ${percent(pierce)} of alien resistances` : "Ignores all alien resistances");
 export const adaptText = (type: DamageType) => `The Hive Mind is now resistant to ${type} damage`;
 
 export function graftText(g: Graft) {

@@ -144,6 +144,8 @@ export interface Mission {
   potent?: TowerKind[];
   /** Second genomes, always at level I. */
   twins?: Partial<Record<TowerKind, Genome>>;
+  /** Weapon parts fitted to every tower of a type, at most one per slot. */
+  parts?: Partial<Record<TowerKind, PartId[]>>;
   mods?: Mods;
   /** Factor on all alien health. */
   toughness?: number;
@@ -160,6 +162,45 @@ export type MutationKind = "plating" | "heatscale" | "insulation" | "mucus" | "f
 /** Mutation levels the whole swarm carries. */
 export type Swarm = Partial<Record<MutationKind, number>>;
 export type Genome = "chitin" | "spore" | "synapse";
+
+/** Where a weapon part goes; a tower's genome has a place of its own. */
+export type Slot = "barrel" | "power" | "base";
+export type PartId =
+  | "long-rail" | "twin-rail" | "slugs" | "darts"
+  | "wide-bore" | "short-bore" | "heavy-shells" | "autoloader"
+  | "wide-coil" | "focus-coil" | "bank" | "discharge"
+  | "wide-nozzle" | "pressure" | "concentrate" | "sticky"
+  | "long-flak" | "quad" | "fuse" | "heavy-flak"
+  | "deep-cold" | "brittle" | "wide-field" | "lasting"
+  | "mount" | "frame" | "shield";
+
+/** What parts change. Factors are 1 and additions 0 without them. */
+export interface Fit {
+  damage: number;
+  /** Factor on the damage per second of acid. */
+  dps: number;
+  /** Factor on the shots per second. */
+  rate: number;
+  range: number;
+  price: number;
+  /** Factor on blast and splash radius. */
+  radius: number;
+  minRange: number;
+  pierce: number;
+  /** Share of an alien's armor that is ignored. */
+  armor: number;
+  jumps: number;
+  /** Added to the share of damage a chain keeps with every jump. */
+  keep: number;
+  /** Factor on how long acid and slows last. */
+  duration: number;
+  /** Factor on how strong a slow is. */
+  chill: number;
+  /** Added to the extra damage slowed aliens take. */
+  expose: number;
+  /** Factor on how long stuns of the tower last. */
+  stun: number;
+}
 
 /** What a genome adds to a tower's hits. */
 export type Graft = { name: string } & (

@@ -1,0 +1,157 @@
+import { RUN } from "../content/act";
+import { GENOMES, GENOME_KINDS, HYBRIDS, second } from "../content/genomes";
+import { ACTS } from "../content/missions";
+import { PARTS, SLOTS, partsFor, slotName } from "../content/parts";
+import { modsOf } from "../content/relics";
+import { TOWERS, TOWER_KINDS } from "../content/towers";
+import { type Run, type Step, buyPart, canSplice, fitPart, owns, payerOf, splice, splicePrice, stepOf } from "../run/run";
+import { buildPrice, towerStats } from "../sim/combat";
+import { fitOf } from "../sim/fit";
+import { LEVELS } from "../content/economy";
+import { type Genes, genesOf, graftsOf, pierceOf } from "../sim/mutation";
+import type { Genome, PartId, Slot, TowerKind } from "../sim/types";
+import { change, graftText, partEffects, partText, resistText, roman, shopRows, targetText } from "./facts";
+
+export type Place = Slot | "genome";
+/** What the player looks at in the workshop. */
+export interface Bench {
+  tower: TowerKind;
+  place: Place;
+  /** The option being tried on, not bought yet. */
+  pick?: PartId | Genome;
+  level: number;
+}
+export const openBench = (): Bench => ({ tower: "railgun", place: "barrel", level: 1 });
+const PLACES: Place[] = [...SLOTS, "genome"];
+
+const isGenome = (pick: Bench["pick"]): pick is Genome => !!pick && pick in GENOMES;
+const plenty = (run: Run): Run => ({ ...run, genomes: { chitin: 99, spore: 99, synapse: 99 } });
+
+/** The run as it would be with the option the player tries on, whether it can be paid or not. */
+export function tryOn(run: Run, { tower, pick }: Bench): Run {
+  if (!pick) return run;
+  if (isGenome(pick)) return splice(plenty(run), tower, pick);
+  if (run.parts?.[tower]?.includes(pick)) return run;
+  return owns(run, tower, pick) ? fitPart(run, tower, pick) : buyPart(plenty(run), tower, pick);
+}
+
+/** Whether there is a part or mutation the player could pay for now. */
+export const canSpend = (run: Run) =>
+  TOWER_KINDS.some((t) => GENOME_KINDS.some((g) => canSplice(run, t, g) && stepOf(run, t, g) !== "replace" && stepOf(run, t, g) !== "swap") || (!!payerOf(run) && SLOTS.some((s) => partsFor(t, s).some((p) => !owns(run, t, p)))));
+
+/** What the large model shows: the tower with the option on it, and which piece of it is new. */
+export function exhibitOf(run: Run, bench: Bench): { kind: TowerKind; level: number; genes: Genes; fresh?: PartId | "genome" | "twin" } {
+  const { tower, pick, level } = bench;
+  const genes = genesOf(tryOn(run, bench), tower);
+  const was = genesOf(run, tower);
+  const fresh = isGenome(pick) ? (genes.twin !== was.twin ? "twin" : "genome") : pick;
+  return { kind: tower, level, genes, ...(fresh && { fresh }) };
+}
+
+const topOf = (run: Run) => ACTS[run.act - 1].missions[0].maxLevel ?? LEVELS;
+
+/** Values and effects of a tower type as the run would bring it into the next mission. */
+function valuesOf(run: Run, tower: TowerKind, level: number) {
+  const mission = { hybrids: run.hybrids, potent: run.potent, twins: run.twins, parts: run.parts, mods: modsOf(run.relics) };
+  const stats = towerStats(mission, { kind: tower, level });
+  const pierce = pierceOf(mission, { kind: tower });
+  return {
+    rows: shopRows(stats, level === 1 ? buildPrice(mission, tower) : stats.cost),
+    effects: [...graftsOf(mission, tower).map(graftText), ...(pierce ? [resistText(pierce)] : []), ...partEffects(fitOf(mission, tower))],
+  };
+}
+
+function valuesHtml(run: Run, bench: Bench) {
+  const now = valuesOf(run, bench.tower, bench.level);
+  const next = valuesOf(tryOn(run, bench), bench.tower, bench.level);
+  const later = new Map(next.rows);
+  const rows = [...now.rows.map(([label, value]) => [label, value, later.get(label) ?? "0"]), ...next.rows.filter(([label]) => !now.rows.some(([l]) => l === label)).map(([label, value]) => [label, "0", value])];
+  // What the chosen option says itself is not repeated.
+  const said = bench.pick && aboutOf(run, bench);
+  const effects = next.effects.filter((t) => t !== said || now.effects.includes(t));
+  const gone = now.effects.filter((t) => !next.effects.includes(t));
+  const list = [...effects.map((t) => `<li${now.effects.includes(t) ? "" : ' class="better"'}>${t}</li>`), ...gone.map((t) => `<li class="gone">${t}</li>`)];
+  return `${list.length ? `<ul class="effects">${list.join("")}</ul>` : ""}<ul class="rows">${rows
+    .map(([label, from, to]) => {
+      const turn = change(label, from, to);
+      return `<li><span>${label}</span><b>${from}</b>${turn ? `<em class="${turn}">${to}</em>` : ""}</li>`;
+    })
+    .join("")}</ul>`;
+}
+
+const STEPS: Record<Step, string> = { mutate: "Mutate", replace: "Replace", upgrade: "Upgrade to II", add: "Add", swap: "Replace second" };
+
+/** What stands in a slot. */
+function inside(run: Run, tower: TowerKind, place: Place) {
+  if (place !== "genome") {
+    const part = run.parts?.[tower]?.find((p) => PARTS[p].slot === place);
+    return part && PARTS[part].name;
+  }
+  const { genome, second, twin } = genesOf(run, tower);
+  return genome && `${GENOMES[genome].name}${second ? " II" : ""}${twin ? ` + ${GENOMES[twin].name}` : ""}`;
+}
+
+function optionsHtml(run: Run, { tower, place, pick }: Bench) {
+  const option = (id: string, name: string, text: string, state: string, on: boolean, color = "") =>
+    `<button class="option${id === pick ? " picked" : ""}${on ? " fitted" : ""}" data-pick="${id}" aria-pressed="${id === pick}"${color ? ` style="--g:${color}"` : ""}><b>${name}</b><small>${state}</small><span>${text}</span></button>`;
+  if (place !== "genome")
+    return partsFor(tower, place)
+      .map((id) => {
+        const on = !!run.parts?.[tower]?.includes(id);
+        return option(id, PARTS[id].name, partText(id), on ? "Installed" : owns(run, tower, id) ? "Owned" : "", on);
+      })
+      .join("");
+  const { genome, second: full, twin } = genesOf(run, tower);
+  return GENOME_KINDS.map((g) => {
+    const first = g === genome;
+    const graft = HYBRIDS[tower][g];
+    return option(g, GENOMES[g].name, graftText(first && full ? second(graft) : graft), first ? `Mutation ${full ? "II" : "I"}` : g === twin ? "Second genome" : "", first || g === twin, GENOMES[g].color);
+  }).join("");
+}
+
+/** What the option does, for screens too small to say it on every one of them. */
+function aboutOf(run: Run, { tower, place, pick }: Bench) {
+  if (!pick) return place === "genome" ? "Tap a genome to try it on." : "Tap a part to try it on.";
+  if (!isGenome(pick)) return partText(pick);
+  const graft = HYBRIDS[tower][pick];
+  return graftText(run.hybrids[tower] === pick && run.potent?.includes(tower) ? second(graft) : graft);
+}
+
+/** The one button that acts, and why it may not. */
+function actHtml(run: Run, { tower, place, pick }: Bench) {
+  const button = (text: string, off = false, plain = false) => `<button class="go${plain ? " plain" : ""}" data-a="install"${off ? " disabled" : ""}>${text}</button>`;
+  if (!pick) return button(place === "genome" ? "Choose a genome" : "Choose a part", true, true);
+  if (isGenome(pick)) {
+    const step = stepOf(run, tower, pick);
+    const price = splicePrice(run, tower, pick);
+    if (!step) return button(run.potent?.includes(tower) || run.twins?.[tower] === pick ? "Max level" : "Level II from Act II on", true, true);
+    return button(`${STEPS[step]} · ${price} ${GENOMES[pick].name}`, !canSplice(run, tower, pick));
+  }
+  if (run.parts?.[tower]?.includes(pick)) return button("Remove", false, true);
+  if (owns(run, tower, pick)) return button("Install · owned");
+  const payer = payerOf(run);
+  return payer ? button(`Install · ${RUN.part} ${GENOMES[payer].name}`) : button(`Needs ${RUN.part} genome`, true);
+}
+
+export function workshopHtml(run: Run, bench: Bench, icon: (kind: TowerKind) => string, genomes: string) {
+  const { tower, place, level } = bench;
+  const def = TOWERS[tower];
+  const name = graftsOf(run, tower)[0]?.name ?? def.name;
+  return `<div class="panel strip"><b class="game">Workshop</b><span class="genomes">${genomes}</span><button data-a="close-shop">Back</button></div>
+  <div class="shop">
+    <nav class="panel racks" aria-label="Towers">${TOWER_KINDS.map((t) => `<button data-rack="${t}" class="${t === tower ? "on" : ""}" aria-pressed="${t === tower}" title="${TOWERS[t].name}"><img src="${icon(t)}" alt=""><span>${TOWERS[t].name}</span><i>${PLACES.map((p) => `<u class="${inside(run, t, p) ? "on" : ""}"></u>`).join("")}</i></button>`).join("")}</nav>
+    <section class="stand"><div class="turntable" data-turn></div>
+      <header><h1>${name}</h1><p>${def.type ? `<span class="type ${def.type}">${def.type} damage</span> · ` : ""}${targetText(def)}</p></header>
+      <div class="seg3 grades" role="group" aria-label="Level">${Array.from({ length: topOf(run) }, (_, i) => `<button data-grade="${i + 1}" class="${level === i + 1 ? "on" : ""}" aria-pressed="${level === i + 1}">${i ? "" : "<span>Level</span> "}${roman(i + 1)}</button>`).join("")}</div>
+    </section>
+    <section class="panel outfit">
+      <div class="slots" role="group" aria-label="Slots">${PLACES.map((p) => {
+        const has = inside(run, tower, p);
+        return `<button data-place="${p}" class="${p === place ? "on" : ""}${has ? " full" : ""}" aria-pressed="${p === place}"><small>${p === "genome" ? "Genome" : slotName(tower, p)}</small><b>${has ?? "Empty"}</b></button>`;
+      }).join("")}</div>
+      <div class="details"><div class="options">${optionsHtml(run, bench)}</div><p class="about">${aboutOf(run, bench)}</p>${valuesHtml(run, bench)}</div>
+      ${actHtml(run, bench)}
+      <p class="dim all">Applies to all ${def.name === "Flak" ? "Flak towers" : `${def.name}s`} for the rest of the run.</p>
+    </section>
+  </div>`;
+}

@@ -1,7 +1,8 @@
-import { Color, Group, Mesh } from "three";
+import { type BufferGeometry, Color, Group, Mesh } from "three";
 import { GENOMES } from "../content/genomes";
 import type { Genes } from "../sim/mutation";
-import type { Genome, TowerKind } from "../sim/types";
+import type { Genome, PartId, TowerKind } from "../sim/types";
+import { fit } from "./fittings";
 import { ACID, COPPER, DARK, EMBER, FROST, ION, LAMP, ORANGE, STEEL, VOLT } from "./palette";
 import { shared } from "./shared";
 import { type Finish, Parts, SOLID, TISSUE, ball, box, cyl, limb, plate, ring, slab, turned } from "./surface";
@@ -363,13 +364,45 @@ function overgrown(coat: Finish, genome: Genome): Finish {
   return { color: color.getHex(), rough: genome === "chitin" ? 0.4 : 0.28, skin: genome === "chitin" ? "chitin" : "flesh" };
 }
 
-export function createModel(kind: TowerKind | "drill", level: number, { genome, second = false, twin }: Genes = {}): Model {
-  const key = `${kind}-${level}-${genome}-${second}-${twin}`;
+/** What a tower's look depends on, as a key. */
+export const lookKey = ({ genome, second = false, twin, parts = [] }: Genes) => `${genome}-${second}-${twin}-${parts.join("+")}`;
+
+/** A piece of a tower that can be new on it. */
+export type Piece = PartId | "genome" | "twin";
+type Sizes = Record<"base" | "head" | "barrel", number>;
+
+/** Builds a tower piece by piece: the weapon, its parts, then whatever grows over them. `seen` is told what every piece added. */
+function assemble(kind: TowerKind | "drill", level: number, { genome, second = false, twin, parts = [] }: Genes, seen?: (piece: Piece, design: Design, from: Sizes) => void) {
+  const coat = genome ? overgrown(COAT[kind], genome) : COAT[kind];
+  const design = DESIGNS[kind](level, coat);
+  if (kind === "drill") return design;
+  const add = (piece: Piece, work: () => void) => {
+    const from = { base: design.base.length, head: design.head.length, barrel: design.barrel.length };
+    work();
+    seen?.(piece, design, from);
+  };
+  for (const part of parts) add(part, () => fit(design, kind, part, level, coat));
+  if (genome) add("genome", () => grow(design, kind, genome, level + (second ? 2 : 0)));
+  if (genome && twin) add("twin", () => grow(design, kind, twin, 1, true));
+  return design;
+}
+
+/** The shapes of one piece alone, to light it up; they belong to the caller. */
+export function pieceOf(kind: TowerKind, level: number, genes: Genes, wanted: Piece) {
+  const out: Partial<Record<keyof Sizes, BufferGeometry>> = {};
+  assemble(kind, level, genes, (piece, design, from) => {
+    if (piece !== wanted) return;
+    for (const where of ["base", "head", "barrel"] as const) if (design[where].length > from[where]) out[where] = design[where].slice(from[where], design[where].length).build();
+  });
+  return out;
+}
+
+export function createModel(kind: TowerKind | "drill", level: number, genes: Genes = {}): Model {
+  const { genome } = genes;
+  const key = `${kind}-${level}-${lookKey(genes)}`;
   let d = cache.get(key);
   if (!d) {
-    const design = DESIGNS[kind](level, genome ? overgrown(COAT[kind], genome) : COAT[kind]);
-    if (genome && kind !== "drill") grow(design, kind, genome, level + (second ? 2 : 0));
-    if (genome && twin && kind !== "drill") grow(design, kind, twin, 1, true);
+    const design = assemble(kind, level, genes);
     d = { ...design, base: shared(design.base.build()), head: shared(design.head.build()), barrel: shared(design.barrel.build()) };
     cache.set(key, d);
   }
