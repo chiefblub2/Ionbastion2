@@ -124,7 +124,7 @@ Run `npm test` and `npm run build` before every push. Every push to `main` deplo
 
 ## Release
 
-- The version is in `package.json`; the title and the data layer show it.
+- The version is in `package.json` (`0.5.0-beta`); the title shows it in short (`versionText`: "0.5 Beta"), the data layer as it is.
 - `public/licenses.txt` holds the licenses of everything the built game contains; a test fails when a dependency is missing in it.
 - `index.html` names the live address for link previews (`public/preview.jpg`, 1200 × 630).
 - `frame` in `main.ts` stops after five failed pictures in a row and shows `giveUp`. A mission that breaks while it is rebuilt starts over (`replay`).
