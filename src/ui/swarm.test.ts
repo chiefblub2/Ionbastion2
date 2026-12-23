@@ -38,9 +38,9 @@ test("hints lead from the first tower over the drill to the swarm, one at a time
   seen.tool = "drill";
   expect(hint({})?.text).toMatch(/crystal/);
   expect(hint({ drills: [{}] as never })?.at).toBe("wave");
-  expect(hint({ wave: 2, status: "wave" })?.text).toMatch(/digging/);
+  expect(hint({ wave: 2, status: "wave" })?.text).toMatch(/mining/);
   expect(hint({ wave: 3 })?.text).toMatch(/upgrade/);
   seen.selected = true;
-  expect(hint({ kills: 5, dealt: { kinetic: 1, thermal: 9, shock: 0, acid: 0 } })?.text).toMatch(/thermal/);
+  expect(hint({ kills: 5, dealt: { kinetic: 1, thermal: 9, shock: 0, acid: 0 } })?.text).toMatch(/resistant/);
   expect(hint({ wave: 5 })).toBeUndefined();
 });

@@ -1,9 +1,9 @@
 import type { Genome, Graft, TowerKind } from "../sim/types";
 
 export const GENOMES: Record<Genome, { name: string; color: string; role: string }> = {
-  chitin: { name: "Chitin", color: "#ffb35a", role: "Hits crack shells: the victim takes more damage from everything" },
-  spore: { name: "Spore", color: "#9dff6a", role: "Infested aliens burst when they die and hurt their neighbours" },
-  synapse: { name: "Synapse", color: "#c58bff", role: "Every few shots paralyse what they hit" },
+  chitin: { name: "Chitin", color: "#ffb35a", role: "Hits make the target take more damage" },
+  spore: { name: "Spore", color: "#9dff6a", role: "Targets explode on death and damage nearby aliens" },
+  synapse: { name: "Synapse", color: "#c58bff", role: "Every few shots stun the target" },
 };
 export const GENOME_KINDS = Object.keys(GENOMES) as Genome[];
 

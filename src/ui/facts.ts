@@ -12,15 +12,15 @@ function attackRows(a: Attack, factor: number): Rows {
     case "rail":
       return a.pierce ? [["Pierces", num(a.pierce)]] : [];
     case "shell":
-      return [["Blast radius", num(a.radius)], ["Dead zone", num(a.minRange)]];
+      return [["Blast radius", num(a.radius)], ["Minimum range", num(a.minRange)]];
     case "chain":
-      return [["Jumps", num(a.jumps)], ["Kept per jump", percent(a.falloff)]];
+      return [["Chain jumps", num(a.jumps)], ["Damage per jump", percent(a.falloff)]];
     case "spray":
-      return [["Acid per second", num(a.dps * factor)], ["Acid lasts", `${num(a.duration)} s`], ["Splash radius", num(a.radius)]];
+      return [["Damage per second", num(a.dps * factor)], ["Duration", `${num(a.duration)} s`], ["Splash radius", num(a.radius)]];
     case "burst":
-      return [["Burst radius", num(a.radius)]];
+      return [["Blast radius", num(a.radius)]];
     case "frost":
-      return [["Slows by", percent(1 - a.factor)], ["Slow lasts", `${num(a.duration)} s`]];
+      return [["Slow", percent(1 - a.factor)], ["Slow duration", `${num(a.duration)} s`]];
   }
 }
 
@@ -29,24 +29,24 @@ export const towerRows = (stats: TowerLevel, factor = 1): Rows => [
   ...(stats.damage ? ([["Damage", num(stats.damage * factor)]] as Rows) : []),
   ...attackRows(stats.attack, factor),
   ["Range", num(stats.range)],
-  ["Every", `${num(stats.interval)} s`],
+  ["Fires every", `${num(stats.interval)} s`],
 ];
 
-export const targetText = (def: TowerDef) => `hits ${def.targets.length === 2 ? "ground and air" : def.targets[0] === "air" ? "only flyers" : "only ground"}`;
+export const targetText = (def: TowerDef) => def.targets.length === 2 ? "Ground and air" : def.targets[0] === "air" ? "Air only" : "Ground only";
 
 export function alienTraits(def: AlienDef): string[] {
   const out: string[] = [];
   if (def.phases) out.push("boss");
-  if (def.layer === "air") out.push("flies");
+  if (def.layer === "air") out.push("flying");
   if (def.armor) out.push(`armor ${def.armor}`);
-  if (def.bite) out.push("bites drills");
-  if (def.split) out.push("splits");
-  if (def.heal) out.push("heals");
+  if (def.bite) out.push("attacks drills");
+  if (def.split) out.push("splits on death");
+  if (def.heal) out.push("heals others");
   if (def.burrow) out.push("burrows");
-  if (def.crust) out.push(`crust stops ${def.crust} hits`);
-  if (def.flare) out.push("silences towers when it dies");
-  if (def.warm && !def.phases) out.push("cannot be slowed");
-  if (def.shield) out.push(`others nearby take ${percent(def.shield.share)} less damage`);
+  if (def.crust) out.push(`blocks the first ${def.crust} hits`);
+  if (def.flare) out.push("stuns nearby towers on death");
+  if (def.warm && !def.phases) out.push("immune to slow");
+  if (def.shield) out.push(`nearby aliens take ${percent(def.shield.share)} less damage`);
   return out;
 }
 
@@ -54,8 +54,8 @@ export const perMinute = (perSecond: number) => Math.round(perSecond * 60);
 
 /** What the drill card says it is doing. */
 export function drillText(digging: boolean, left: boolean) {
-  if (!left) return "This deposit is empty";
-  return digging ? "Digging as long as the wave runs" : "Waiting: it digs only while a wave runs";
+  if (!left) return "Deposit is empty";
+  return digging ? "Mining ore" : "Idle: drills only work during waves";
 }
 
 /** What a cleared wave paid, by its sources. */
@@ -66,27 +66,29 @@ const ROMAN = ["", "I", "II", "III", "IV"];
 export const roman = (level: number) => ROMAN[level];
 export const signed = (v: number) => `${v > 0 ? "+" : "−"}${Math.abs(Math.round(v * 100))}%`;
 
-/** What a mutation does at a level, its weak side last. */
-export function mutationText(kind: MutationKind, level: number) {
+/** What a mutation gives the aliens at a level: the main effect first, their weak side last. */
+export function mutationParts(kind: MutationKind, level: number) {
   const m = MUTATIONS[kind];
   const parts: string[] = [];
-  if (m.resists) parts.push(`${percent(RESIST[level])} less ${m.resists} damage`);
-  if (m.regrow) parts.push(`regrows ${num(m.regrow * level * 100)}% health per second`);
-  if (m.armor) parts.push(`+${num(m.armor * level)} armor for every alien`);
+  if (m.resists) parts.push(`+${percent(RESIST[level])} ${m.resists} resistance`);
+  if (m.regrow) parts.push(`Regenerates ${num(m.regrow * level * 100)}% HP per second`);
+  if (m.armor) parts.push(`+${num(m.armor * level)} armor`);
   if (m.more) parts.push(`${signed(m.more * level)} aliens`);
   if (m.speed) parts.push(`${signed(m.speed * level)} speed`);
-  if (m.hp) parts.push(`${signed(m.hp * level)} health`);
-  if (m.weakTo) parts.push(`${percent(WEAKNESS * level)} more ${m.weakTo} damage`);
-  return parts.join(", ");
+  if (m.hp) parts.push(`${signed(m.hp * level)} HP`);
+  if (m.weakTo) parts.push(`${percent(WEAKNESS * level)} weaker to ${m.weakTo} damage`);
+  return parts;
 }
+export const mutationText = (kind: MutationKind, level: number) => mutationParts(kind, level).join(", ");
+export const mutationName = (kind: MutationKind, level: number) => `${MUTATIONS[kind].name} ${roman(level)}`;
 
 export function graftText(g: Graft) {
   switch (g.kind) {
     case "crack":
-      return `Hit aliens take ${percent(g.share)} more damage for ${num(g.time)} s`;
+      return `Hits make the target take ${percent(g.share)} more damage for ${num(g.time)}\u00a0s`;
     case "spores":
-      return `Hit aliens that die within ${num(g.time)} s burst for ${percent(g.share)} of their health`;
+      return `Targets that die within ${num(g.time)}\u00a0s explode for ${percent(g.share)} of their max HP`;
     case "stun":
-      return `Every ${g.every}${g.every === 2 ? "nd" : g.every === 3 ? "rd" : "th"} shot paralyses for ${num(g.time)} s`;
+      return `Every ${g.every}${g.every === 2 ? "nd" : g.every === 3 ? "rd" : "th"} shot stuns the target for ${num(g.time)}\u00a0s`;
   }
 }

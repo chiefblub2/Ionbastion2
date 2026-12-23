@@ -1,6 +1,6 @@
 # ION BASTION 2: XENO
 
-A single-player roguelite tower defense in 3D, in the browser. The swarm adapts to the damage you deal, and what it leaves behind lets you splice its evolution into your own towers.
+A single-player roguelite tower defense in 3D, in the browser. The aliens become resistant to the damage type you use most, and the genomes they drop let you mutate your own towers.
 
 > Early development: one complete act is playable (a vertical slice). See [docs/design.md](docs/design.md) for the design and progress.
 
@@ -20,8 +20,8 @@ npm run build    # production build to dist/
 ## How a run works
 
 1. Hold the Ion Core through four missions. Build beside the path, drill ore, spend it.
-2. After each mission the swarm grows resistant to the damage type that hurt it most. The act map shows what comes next.
-3. Mutated aliens leave genomes. In a camp, repair the core or splice genomes into hybrid towers.
+2. After each mission the aliens become resistant to the damage type you used most. The act map shows what comes next.
+3. Mutated aliens drop genomes. In a camp, repair the core or use genomes to mutate towers.
 4. Core damage stays with you. If the core falls, the run is over.
 
 The game saves on its own, also in the middle of a wave.
@@ -35,6 +35,7 @@ The game saves on its own, also in the middle of a wave.
 | `N` · Space · `X` | Start the wave · pause · speed 1–3× |
 | Drag, `WASD` · right drag, `Q` `E` · wheel · `R` | Move · turn · zoom · reset the camera |
 | Right click, Esc | Cancel |
+| `I` | Modifiers: active mutations, mutated towers and relics |
 | `F` | Frame rate |
 
 Built with TypeScript, Three.js and Vite. Every model is generated in code. Notes for contributors are in [CLAUDE.md](CLAUDE.md).

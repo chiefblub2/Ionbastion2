@@ -1,4 +1,3 @@
-import { mostDealt } from "../run/run";
 import type { State } from "../sim/types";
 
 export interface Hint {
@@ -18,14 +17,14 @@ export interface Seen {
 export function guideOf(s: State, seen: Seen, touch = false): Hint | undefined {
   if (s.status === "won" || s.status === "lost" || s.wave > 4) return;
   const tap = touch ? "Tap" : "Click";
-  if (!s.towers.length) return { at: "railgun", text: touch ? "Tap the Railgun, then a cell beside the path. Tap the cell again to build." : "Pick the Railgun below and place it beside the path. Bends cover the most ground." };
-  if (s.wave === 0) return { at: "wave", text: "The Railgun fires by itself. Start the wave." };
+  if (!s.towers.length) return { at: "railgun", text: touch ? "Tap the Railgun, then a cell next to the path. Tap the cell again to build." : "Select the Railgun and place it next to the path. Corners cover the most path." };
+  if (s.wave === 0) return { at: "wave", text: "The Railgun fires automatically. Start the wave." };
   if (!s.drills.length) {
-    if (s.wave === 1 && s.status === "wave") return { text: "Every kill pays ore. You can build at any time, also during a wave." };
-    if (seen.tool === "drill") return { text: touch ? "Tap a glowing crystal. Tap it again to build." : "Set it on a glowing crystal. The richest ones lie beside the path." };
-    return { at: "drill", text: `Ore pays for all towers. ${tap} the Drill, then a green crystal: it earns more in every wave.` };
+    if (s.wave === 1 && s.status === "wave") return { text: "Every kill gives ore. You can build at any time, even during a wave." };
+    if (seen.tool === "drill") return { text: touch ? "Tap a glowing crystal. Tap it again to build." : "Place it on a glowing crystal. Crystals near the path hold the most ore." };
+    return { at: "drill", text: `You need ore to build towers. ${tap} the Drill and place it on a green crystal to mine more.` };
   }
-  if (s.wave <= 2) return s.status === "ready" ? { at: "wave", text: "Drills dig only while a wave runs. Start the next one." } : { text: "Your drill is digging. The ore is yours to spend right away." };
+  if (s.wave <= 2) return s.status === "ready" ? { at: "wave", text: "Drills only work during waves. Start the next wave." } : { text: "Your drill is mining ore. You can spend it right away." };
   if (!seen.selected) return { text: `${tap} a tower to upgrade it or change its target.` };
-  if (s.kills) return { text: `The swarm learns: next mission it will resist ${mostDealt(s.dealt)} damage, which hurts it most. Mix your towers.` };
+  if (s.kills) return { text: "Aliens become resistant to the damage type you use most. Use different towers." };
 }

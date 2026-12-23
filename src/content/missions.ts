@@ -162,6 +162,6 @@ export const RIFT_MISSIONS: Mission[] = [
 
 /** Every act: its name, what its last stop says and its missions in play order, the last one with the boss. */
 export const ACTS = [
-  { name: "The Colony", boss: "The Hive Matriarch waits here. Hold, and the way into the rifts is open.", missions: MISSIONS },
-  { name: "Ember Rifts", boss: "The Pyre Tyrant waits here. Hold, and the run is won.", missions: RIFT_MISSIONS },
+  { name: "The Colony", boss: "Boss: Hive Matriarch. Win to reach Act II.", missions: MISSIONS },
+  { name: "Ember Rifts", boss: "Boss: Pyre Tyrant. Win to complete the run.", missions: RIFT_MISSIONS },
 ];

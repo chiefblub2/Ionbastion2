@@ -197,6 +197,15 @@ async function mission(width: number, height: number, notch: number) {
   const between = await page.evaluate(() => [document.querySelector(".top")!.getBoundingClientRect().right, document.querySelector(".bottom")!.getBoundingClientRect().left]);
   assert.ok(news.x >= between[0] && news.x + news.width <= between[1] && news.height < height * 0.5, "the news cover the columns or half of the board");
   await shot("news");
+  await page.tap('[data-a="more"]');
+  assert.deepEqual(await flaws(page), []);
+  await page.tap('[data-a="mods"]');
+  const mods = (await page.locator(".mods").boundingBox())!;
+  assert.ok(mods.x >= between[0] && mods.x + mods.width <= between[1] && mods.y + mods.height <= height, "the modifiers cover the columns");
+  assert.deepEqual(await flaws(page), []);
+  await shot("modifiers");
+  await tap({ x: 18, y: 1 });
+  assert.ok(!(await page.locator(".mods").isVisible()));
   const spot = await page.evaluate(() => {
     const { game, command } = (window as never as Hook).__xeno;
     for (let i = 5 * 20 + 6; ; i++) if (!game.blocked(i % 20, Math.floor(i / 20))) return command({ type: "build", tower: "acid", x: i % 20, y: Math.floor(i / 20) }) && { x: i % 20, y: Math.floor(i / 20) };

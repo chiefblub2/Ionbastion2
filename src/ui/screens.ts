@@ -7,7 +7,7 @@ import { RELICS, modsOf } from "../content/relics";
 import { TOWERS, TOWER_KINDS } from "../content/towers";
 import { DAMAGE_TYPES, type Run, type Stop, actOf, canRepair, canSplice, forecast, newsOf } from "../run/run";
 import type { AlienKind, GameMap, Genome, MutationKind, RelicKind, Swarm, TowerKind } from "../sim/types";
-import { alienTraits, graftText, mutationText, roman } from "./facts";
+import { alienTraits, graftText, mutationName, mutationText, roman } from "./facts";
 import { damageBar, sharesOf, towersHtml } from "./swarm";
 
 export interface ScreenActions {
@@ -34,13 +34,13 @@ function sketch(map: GameMap) {
 
 /** Mutations of a swarm; those new at a stop say where they come from. */
 function swarmList(swarm: Swarm, { learned, wild }: ReturnType<typeof newsOf> = {}) {
-  const from = (k: MutationKind) => [k === learned && `learned from your ${MUTATIONS[k].resists} damage`, k === wild && "grows wild here"].filter(Boolean).join(", ");
+  const from = (k: MutationKind) => [k === learned && `from your ${MUTATIONS[k].resists} damage`, k === wild && "map mutation"].filter(Boolean).join(", ");
   const kinds = MUTATION_KINDS.filter((k) => swarm[k]);
-  if (!kinds.length) return `<p class="dim">Not mutated yet</p>`;
+  if (!kinds.length) return `<p class="dim">None</p>`;
   return `<ul class="swarm">${kinds
     .map((k) => {
       const up = from(k);
-      return `<li${up ? ' class="up"' : ""}><b>${MUTATIONS[k].name} ${roman(swarm[k]!)}${up ? ` <em>${up}</em>` : ""}</b><span>${mutationText(k, swarm[k]!)}</span></li>`;
+      return `<li${up ? ' class="up"' : ""}><b>${mutationText(k, swarm[k]!)}</b><span>${mutationName(k, swarm[k]!)}${up ? ` · <em>${up}</em>` : ""}</span></li>`;
     })
     .join("")}</ul>`;
 }
@@ -71,14 +71,14 @@ function track(run: Run) {
 }
 
 function stopCard(run: Run, stop: Stop, lane: number, icon: Icon) {
-  if (stop.kind === "camp") return `<article class="panel stop"><h2>Camp</h2><p>Repair the core by ${RUN.repair}, or use the Splice Lab to turn towers into hybrids. ${run.relics.includes("crew") ? "Your Field Crew does both." : "One of the two."}</p><button class="go" data-choose="${lane}">Enter camp</button></article>`;
+  if (stop.kind === "camp") return `<article class="panel stop"><h2>Camp</h2><p>${run.relics.includes("crew") ? `Repair the core (+${RUN.repair} HP) and mutate towers.` : `Choose one: repair the core (+${RUN.repair} HP) or mutate towers.`}</p><button class="go" data-choose="${lane}">Enter camp</button></article>`;
   const { waves } = ACTS[run.act - 1].missions[stop.stage];
   const kinds = [...new Set(waves.flat().map((g) => g.alien))] as AlienKind[];
   return `<article class="panel stop${stop.elite ? " elite" : ""}">
-    <header><div><h2>${stop.map.name}</h2><p>${stop.elite ? `Elite: aliens have ${Math.round((RUN.elite.toughness - 1) * 100)}% more health. Brings double genomes.` : isBoss(run, stop) ? ACTS[run.act - 1].boss : `${waves.length} waves`}</p></div>${sketch(stop.map)}</header>
-    <div class="stop-body"><section><h3>The swarm here</h3>${towersHtml({ swarm: forecast(run, stop), hybrids: run.hybrids, mods: modsOf(run.relics) }, (t) => icon(t, run.hybrids[t]))}${swarmList(forecast(run, stop), newsOf(run, stop))}</section>
-    <section><h3>Aliens</h3><p class="aliens">${kinds.map((k) => `<span class="alien ${k}" title="${alienTraits(ALIENS[k]).join(", ") || "no special traits"}">${ALIENS[k].name}</span>`).join("")}</p></section></div>
-    <button class="go" data-choose="${lane}">Deploy</button></article>`;
+    <header><div><h2>${stop.map.name}</h2><p>${stop.elite ? `Elite: aliens have +${Math.round((RUN.elite.toughness - 1) * 100)}% HP. Double genome reward.` : isBoss(run, stop) ? ACTS[run.act - 1].boss : `${waves.length} waves`}</p></div>${sketch(stop.map)}</header>
+    <div class="stop-body"><section><h3>Alien mutations</h3>${towersHtml({ swarm: forecast(run, stop), hybrids: run.hybrids, mods: modsOf(run.relics) }, (t) => icon(t, run.hybrids[t]))}${swarmList(forecast(run, stop), newsOf(run, stop))}</section>
+    <section><h3>Aliens</h3><p class="aliens">${kinds.map((k) => `<span class="alien ${k}" title="${alienTraits(ALIENS[k]).join(", ") || "no special abilities"}">${ALIENS[k].name}</span>`).join("")}</p></section></div>
+    <button class="go" data-choose="${lane}">Start mission</button></article>`;
 }
 
 type RewardStep = "act" | "swarm" | "harvest" | "relic";
@@ -101,26 +101,28 @@ const REWARD: Record<RewardStep, (run: Run, icon: Icon) => string> = {
   act: (run) => {
     const last = run.log.at(-1)!;
     const next = ACTS[run.act];
-    return `<h1>The Matriarch falls</h1><p class="lead">${last.core < run.core ? `Crews bring the core from ${last.core} back to ${run.core}/${run.maxCore}.` : `The core stands at ${run.core}/${run.maxCore}.`}</p>
-    <section class="panel note next-act"><h3>Act ${roman(run.act + 1)}: ${next.name}</h3><p>The swarm fled into burning ground. New aliens wait there.</p><p>Towers on <b>heat vents</b> fire faster.</p><p>Every tower and drill can now reach <b>level ${roman(next.missions[0].maxLevel!)}</b>.</p></section>`;
+    return `<h1>Hive Matriarch defeated</h1><p class="lead">${last.core < run.core ? `Core repaired: ${last.core} → ${run.core}/${run.maxCore}` : `Core: ${run.core}/${run.maxCore}`}</p>
+    <section class="panel note next-act"><h3>Act ${roman(run.act + 1)}: ${next.name}</h3><p>New maps and new aliens.</p><p>Towers on <b>heat vents</b> fire faster.</p><p>The max level of towers and drills is now <b>level ${roman(next.missions[0].maxLevel!)}</b>.</p></section>`;
   },
   swarm: (run, icon) => {
     const kind = run.adapting!;
     const type = MUTATIONS[kind].resists!;
     const swarm = { ...run.swarm, [kind]: Math.min(MAX_MUTATION, (run.swarm[kind] ?? 0) + 1) };
+    const level = swarm[kind]!;
+    const had = run.swarm[kind] ?? 0;
     const { dealt } = run;
     const shares = dealt && sharesOf(dealt);
-    return `<h1>The swarm adapts</h1><p class="lead">It learns to resist whatever hurts it most.</p>
-    <section class="panel note adapts">${dealt ? `<h3>Your damage in ${run.log.at(-1)!.name}</h3>${damageBar(dealt)}<p class="legend">${DAMAGE_TYPES.filter((t) => shares![t]).map((t) => `<span class="dmg ${t}">${t} <b>${shares![t]}%</b></span>`).join("")}</p>` : ""}
-      <p class="answer"><span class="dmg ${type}">${type}</span> hurt it most. It grows <b>${MUTATIONS[kind].name} ${roman(swarm[kind]!)}</b>: ${mutationText(kind, swarm[kind]!)}.</p>
-      <h3>Your towers in the next mission</h3>${towersHtml({ swarm, hybrids: run.hybrids, mods: modsOf(run.relics) }, (t) => icon(t, run.hybrids[t])) || "<p>No tower is weaker or stronger for it.</p>"}</section>`;
+    return `<h1>Aliens adapted</h1><p class="lead">Aliens gain resistance to the damage type you used most.</p>
+    <section class="panel note adapts">${dealt ? `<h3>Damage dealt</h3>${damageBar(dealt)}<p class="legend">${DAMAGE_TYPES.filter((t) => shares![t]).map((t) => `<span class="dmg ${t}">${t} <b>${shares![t]}%</b></span>`).join("")}</p>` : ""}
+      <p class="answer">You dealt mostly <span class="dmg ${type}">${type} damage</span>. ${level === had ? "This mutation is already at its max level" : had ? "Mutation upgraded" : "New mutation"}: <b>${mutationText(kind, level)}</b> <small>${mutationName(kind, level)}</small></p>
+      <h3>Your towers next mission</h3>${towersHtml({ swarm, hybrids: run.hybrids, mods: modsOf(run.relics) }, (t) => icon(t, run.hybrids[t])) || "<p>No effect on your towers.</p>"}</section>`;
   },
-  harvest: (run) => `<h1>Harvest</h1><p class="lead">Mutated aliens left genomes behind.</p>
+  harvest: (run) => `<h1>Genomes collected</h1><p class="lead">Dropped by mutated aliens.</p>
     <section class="panel note"><p class="gains">${GENOME_KINDS.filter((g) => run.harvest[g]).map((g) => `<span>${chip(g, run.harvest[g]!)}<small>${GENOMES[g].role}</small></span>`).join("")}</p>
-    <p>A camp splices genomes into your towers. The hybrids gain that effect and cut through most of the swarm's resistances.</p></section>`,
+    <p>Use them in a camp to mutate your towers. Mutated towers gain this effect and ignore most resistances.</p></section>`,
   relic: (run) => {
     const strong = run.phase === "act";
-    return `<h1>Choose a ${strong ? "strong " : ""}relic</h1><p class="lead">${strong ? "It changes a rule for the rest of the run." : "It helps for the rest of the run."}</p>
+    return `<h1>Choose a ${strong ? "strong " : ""}relic</h1><p class="lead">${strong ? "Strong relics change a rule. Active for the rest of the run." : "Active for the rest of the run."}</p>
     <div class="choices${strong ? " strong" : ""}">${run.offers.map((r) => `<button class="panel relic" data-relic="${r}"><b>${RELICS[r].name}</b><span>${RELICS[r].text}</span></button>`).join("")}</div>`;
   },
 };
@@ -128,18 +130,18 @@ const REWARD: Record<RewardStep, (run: Run, icon: Icon) => string> = {
 function campHtml(run: Run, genome: Genome, icon: Icon) {
   const crew = run.relics.includes("crew");
   const repaired = run.campUsed === "repair" || run.campUsed === "both";
-  const why = run.campUsed === "repair" && !crew ? "The camp spent its time on repairs" : run.genomes[genome] < RUN.spliceGenomes ? `Needs ${RUN.spliceGenomes} ${GENOMES[genome].name} genome${RUN.spliceGenomes > 1 ? "s" : ""}. Mutated aliens leave them` : "";
+  const why = run.campUsed === "repair" && !crew ? "You already repaired the core in this camp" : run.genomes[genome] < RUN.spliceGenomes ? `Needs ${RUN.spliceGenomes} ${GENOMES[genome].name} genome${RUN.spliceGenomes > 1 ? "s" : ""}. Mutated aliens drop them` : "";
   const full = run.core >= run.maxCore;
-  return `<h1>Camp</h1><p class="lead">${crew ? "Repair the core and work in the Splice Lab. Your Field Crew has time for both." : "Repair the core or work in the Splice Lab. There is time for one of them."}</p>
-    <div class="camp"><section class="panel note"><h3>Repair</h3><p>${repaired ? `Done. The core stands at ${run.core}/${run.maxCore}.` : full ? "The core is intact." : `Core ${run.core}/${run.maxCore} rises to ${Math.min(run.maxCore, run.core + RUN.repair)}.`}</p>
-      <button class="act" data-a="repair"${canRepair(run) ? "" : " disabled"}>Repair ${RUN.repair}</button>${run.campUsed === "splice" && !crew ? '<p class="dim">You chose the lab.</p>' : ""}</section>
-    <section class="panel lab" style="--g:${GENOMES[genome].color}"><header><h3>Splice Lab</h3><div class="seg3">${GENOME_KINDS.map((g) => `<button data-genome="${g}" class="${g === genome ? "on" : ""}" style="--g:${GENOMES[g].color}">${GENOMES[g].name} <b>${run.genomes[g]}</b></button>`).join("")}</div></header>
-      <p>${GENOMES[genome].role}. Hybrids also cut through most of the swarm's resistances. All towers of the type change for the rest of the run.</p>
+  return `<h1>Camp</h1><p class="lead">${crew ? "Repair the core and mutate towers. Field Crew lets you do both." : "Choose one: repair the core or mutate towers."}</p>
+    <div class="camp"><section class="panel note"><h3>Repair</h3><p>${repaired ? `Core repaired: ${run.core}/${run.maxCore}` : full ? "The core is at full HP." : `Core: ${run.core} → ${Math.min(run.maxCore, run.core + RUN.repair)}/${run.maxCore}`}</p>
+      <button class="act" data-a="repair"${canRepair(run) ? "" : " disabled"}>Repair +${RUN.repair} HP</button>${run.campUsed === "splice" && !crew ? '<p class="dim">You already mutated a tower in this camp.</p>' : ""}</section>
+    <section class="panel lab" style="--g:${GENOMES[genome].color}"><header><h3>Tower Lab</h3><div class="seg3">${GENOME_KINDS.map((g) => `<button data-genome="${g}" class="${g === genome ? "on" : ""}" style="--g:${GENOMES[g].color}">${GENOMES[g].name} <b>${run.genomes[g]}</b></button>`).join("")}</div></header>
+      <p>${GENOMES[genome].role}. Mutated towers ignore most resistances. Applies to all towers of this type for the rest of the run.</p>
       <div class="splices">${TOWER_KINDS.map((t) => {
         const own = run.hybrids[t] === genome;
-        return `<div class="splice${own ? " own" : ""}"><img src="${icon(t, genome)}" alt=""><b>${HYBRIDS[t][genome].name}</b><small>${TOWERS[t].name}</small><span>${graftText(HYBRIDS[t][genome])}</span>${own ? "<em>Spliced</em>" : `<button class="act" data-splice="${t}"${canSplice(run, t, genome) ? "" : " disabled"}>${run.hybrids[t] ? "Replace" : "Splice"} · ${RUN.spliceGenomes} ${GENOMES[genome].name}</button>`}</div>`;
+        return `<div class="splice${own ? " own" : ""}"><img src="${icon(t, genome)}" alt=""><b>${HYBRIDS[t][genome].name}</b><small>${TOWERS[t].name}</small><span>${graftText(HYBRIDS[t][genome])}</span>${own ? "<em>Active</em>" : `<button class="act" data-splice="${t}"${canSplice(run, t, genome) ? "" : " disabled"}>${run.hybrids[t] ? "Replace" : "Mutate"} · ${RUN.spliceGenomes} ${GENOMES[genome].name}</button>`}</div>`;
       }).join("")}</div><p class="dim">${why}</p></section></div>
-    <button class="go" data-a="leave">Move on</button>`;
+    <button class="go" data-a="leave">Leave camp</button>`;
 }
 
 function resultHtml(run: Run) {
@@ -147,9 +149,9 @@ function resultHtml(run: Run) {
   const { missions } = ACTS[0];
   /** Old runs that ended with the first act are shorter. */
   const acts = ACTS.map((a, i) => ({ name: a.name, log: run.log.slice(i * missions.length, (i + 1) * missions.length) })).filter((a) => a.log.length);
-  return `<h1>${won ? "The hive is broken" : "The core is lost"}</h1><p class="lead">${won ? run.log.length > missions.length ? "The Tyrant's fire is out. The rifts cool, and the colony breathes again." : "The Matriarch is dead and the colony breathes again." : `Your run ends at ${run.log.at(-1)?.name ?? "Landfall"}.`}</p>
+  return `<h1>${won ? "Victory" : "Defeat"}</h1><p class="lead">${won ? `You defeated the ${run.log.length > missions.length ? "Pyre Tyrant" : "Hive Matriarch"} and completed the run.` : `Core destroyed in ${run.log.at(-1)?.name ?? "Landfall"}.`}</p>
     <table class="panel log"><tr><th>Mission</th><th>Killed</th><th>Ore mined</th><th>Core</th></tr>${acts.map((a) => `${acts.length > 1 ? `<tr class="act-row"><th colspan="4">${a.name}</th></tr>` : ""}${a.log.map((l) => `<tr><td>${l.name}</td><td>${l.kills}</td><td>${l.mined}</td><td>${l.core}</td></tr>`).join("")}`).join("")}</table>
-    <section class="panel note"><h3>The swarm you bred</h3>${swarmList(run.swarm)}</section>
+    <section class="panel note"><h3>Alien mutations</h3>${swarmList(run.swarm)}</section>
     <button class="go" data-a="start">New run</button>`;
 }
 
@@ -217,9 +219,9 @@ export class Screens {
     this.root.className = `screen${this.screen === "title" ? " title" : ""}`;
     if (this.screen === "title" || !run) {
       const open = run && run.phase !== "won" && run.phase !== "lost";
-      this.root.innerHTML = `<div class="name"><p>Ion Bastion 2</p><h1>Xeno</h1><p class="pitch">The swarm learns from every shot. Harvest what it becomes.</p>
+      this.root.innerHTML = `<div class="name"><p>Ion Bastion 2</p><h1>Xeno</h1><p class="pitch">Defend the core against aliens that adapt to your damage.</p>
         ${open ? `<button class="go" data-a="resume">Continue run</button>` : ""}
-        <button class="go${open ? " plain" : ""}" data-a="start">${open ? (this.sure ? "Give up the open run?" : "New run") : "Start run"}</button></div>`;
+        <button class="go${open ? " plain" : ""}" data-a="start">${open ? (this.sure ? "Abandon current run?" : "New run") : "Start run"}</button></div>`;
       return;
     }
     if (!this.genome) this.genome = "chitin";

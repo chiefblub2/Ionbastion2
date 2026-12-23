@@ -1,0 +1,36 @@
+import { expect, test } from "vitest";
+import { GENOMES, HYBRIDS } from "../content/genomes";
+import { ACTS } from "../content/missions";
+import { MAX_MUTATION, MUTATIONS, MUTATION_KINDS } from "../content/mutations";
+import { RELICS } from "../content/relics";
+import { ALIENS } from "../content/aliens";
+import { TOWERS, TOWER_KINDS } from "../content/towers";
+import { alienTraits, graftText, mutationName, mutationText } from "./facts";
+import { verdictOf } from "./swarm";
+
+const swarm = Object.fromEntries(MUTATION_KINDS.map((k, i) => [k, 1 + (i % 2)]));
+const sentences = [
+  ...Object.values(RELICS).map((r) => r.text),
+  ...Object.values(GENOMES).map((g) => g.role),
+  ...Object.values(TOWERS).map((t) => t.role),
+  ...Object.values(HYBRIDS).flatMap((h) => Object.values(h).map(graftText)),
+  ...Object.values(ALIENS).flatMap(alienTraits),
+  ...ACTS.map((a) => a.boss),
+  ...MUTATION_KINDS.flatMap((k) => Array.from({ length: MAX_MUTATION }, (_, i) => mutationText(k, i + 1))),
+  ...TOWER_KINDS.map((k) => verdictOf({ swarm }, k)?.text ?? ""),
+];
+
+test("a damage type never stands alone, and nobody has to guess what a word means", () => {
+  for (const text of sentences) {
+    expect(text).not.toMatch(/\b(kinetic|thermal|shock|acid)\b(?! (damage|resistance))/i);
+    expect(text).not.toMatch(/\b(swarm|hybrids?|splic\w+|silenc\w+|paralys\w+|burst|crust|hull)\b/i);
+  }
+});
+
+test("mutations say their main effect first and are named by level", () => {
+  for (const k of MUTATION_KINDS) {
+    const { resists, weakTo } = MUTATIONS[k];
+    if (resists) expect(mutationText(k, 2)).toMatch(new RegExp(`^\\+\\d+% ${resists} resistance, \\d+% weaker to ${weakTo} damage$`));
+    expect(mutationName(k, 2)).toBe(`${MUTATIONS[k].name} II`);
+  }
+});

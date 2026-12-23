@@ -3,7 +3,7 @@ import { TOWERS, TOWER_KINDS } from "../content/towers";
 import { towerFactor } from "../sim/mutation";
 import { DAMAGE_TYPES } from "../run/run";
 import type { Mission, State, TowerKind } from "../sim/types";
-import { roman, signed } from "./facts";
+import { mutationName, signed } from "./facts";
 
 /** What decides how well a tower does against a swarm. */
 export type Front = Pick<Mission, "swarm" | "hybrids" | "mods">;
@@ -22,8 +22,8 @@ export function verdictOf(front: Front, kind: TowerKind): Verdict | undefined {
   const factor = towerFactor(front, kind);
   if (!type || Math.abs(factor - 1) < 0.005) return;
   const swarm = Object.entries(front.swarm ?? {}) as [keyof typeof MUTATIONS, number][];
-  const why = swarm.filter(([k]) => MUTATIONS[k].resists === type || MUTATIONS[k].weakTo === type).map(([k, level]) => `${MUTATIONS[k].name} ${roman(level)}`);
-  return { factor, short: signed(factor - 1), text: `${signed(factor - 1)} ${type} damage: ${why.join(", ")}` };
+  const why = swarm.filter(([k]) => MUTATIONS[k][factor < 1 ? "resists" : "weakTo"] === type).map(([k, level]) => mutationName(k, level));
+  return { factor, short: signed(factor - 1), text: `${signed(factor - 1)} damage: aliens ${factor < 1 ? "resist" : "are weak to"} ${type} damage (${why.join(", ")})` };
 }
 
 /** Which towers the swarm makes weaker and which stronger, as pictures with their factor. */

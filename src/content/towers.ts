@@ -3,7 +3,7 @@ import type { TowerDef, TowerKind } from "../sim/types";
 export const TOWERS: Record<TowerKind, TowerDef> = {
   railgun: {
     name: "Railgun",
-    role: "Precise shots at one target",
+    role: "Precise shots at a single target",
     type: "kinetic",
     targets: ["ground", "air"],
     levels: [
@@ -15,7 +15,7 @@ export const TOWERS: Record<TowerKind, TowerDef> = {
   },
   mortar: {
     name: "Mortar",
-    role: "Slow shells that hit an area",
+    role: "Slow shells with area damage, ground only",
     type: "thermal",
     targets: ["ground"],
     levels: [
@@ -27,7 +27,7 @@ export const TOWERS: Record<TowerKind, TowerDef> = {
   },
   arc: {
     name: "Arc Coil",
-    role: "Lightning that jumps through a crowd",
+    role: "Lightning that chains between aliens",
     type: "shock",
     targets: ["ground", "air"],
     levels: [
@@ -39,7 +39,7 @@ export const TOWERS: Record<TowerKind, TowerDef> = {
   },
   acid: {
     name: "Acid Sprayer",
-    role: "Burns through armor over time",
+    role: "Damage over time that ignores armor",
     type: "acid",
     targets: ["ground"],
     levels: [
@@ -51,7 +51,7 @@ export const TOWERS: Record<TowerKind, TowerDef> = {
   },
   flak: {
     name: "Flak",
-    role: "Bursts among flyers, blind to the ground",
+    role: "Area damage against flying aliens only",
     type: "kinetic",
     targets: ["air"],
     levels: [
@@ -63,7 +63,7 @@ export const TOWERS: Record<TowerKind, TowerDef> = {
   },
   cryo: {
     name: "Cryo Field",
-    role: "Slows everything around it",
+    role: "Slows all aliens in range",
     targets: ["ground", "air"],
     levels: [
       { cost: 80, damage: 0, range: 1.8, interval: 1, attack: { kind: "frost", factor: 0.68, duration: 1.3 } },

@@ -79,7 +79,7 @@ function enter() {
   journal = restored ? saved : newJournal(mission);
   load(restored ?? new Game(mission));
   play();
-  if (saved?.mission === mission.id && saved.entries.length && !restored) hud.toast("The game was updated: this mission starts over", true);
+  if (saved?.mission === mission.id && saved.entries.length && !restored) hud.toast("The game was updated. This mission restarts", true);
 }
 
 function play() {
@@ -177,6 +177,7 @@ function show() {
     guide: run.act === 1 && run.column === 0,
     learns: run.act < ACTS.length || run.column < actOf(run.seed, run.act).length - 1,
     news: newsOf(run, stopOf(run)),
+    relics: run.relics,
   } : {});
   hud.hide(hidden);
   fit();
@@ -224,6 +225,7 @@ bindBoard(board, {
     if (tool) refresh();
   },
   click: (at, again) => {
+    hud.fold();
     if (tool && at) return place(at, again);
     selected = at && unitAt(at)?.id;
     refresh();
@@ -243,7 +245,10 @@ addEventListener("keydown", (e) => {
   if (e.code === "Space") {
     e.preventDefault();
     paused = !paused;
-  } else if (e.key === "Escape") pick(undefined);
+  } else if (e.key === "Escape") {
+    hud.fold();
+    pick(undefined);
+  } else if (e.key === "i") hud.modifiers();
   else if (e.key === "n") command({ type: "wave" });
   else if (e.key === "x") speed = speed === 3 ? 1 : speed + 1;
   else if (e.key === "u" && selected) command({ type: "upgrade", id: selected });
@@ -332,7 +337,7 @@ function depositLabels() {
       const near = same(d, hover);
       // Away from the edges of the board, where the panels are.
       const below = d.y < game.mission.map.height / 2;
-      return { at: view.project({ x: d.x, y: d.y + (below ? 0.6 : 0) }, below ? 0 : 0.75), near, below, text: near ? `${d.left} ore · ${d.left > price ? `paid back after ${seconds} s` : "less than the drill costs"}` : `${d.left} ore` };
+      return { at: view.project({ x: d.x, y: d.y + (below ? 0.6 : 0) }, below ? 0 : 0.75), near, below, text: near ? `${d.left} ore · ${d.left > price ? `pays off after ${seconds} s` : "less than the drill costs"}` : `${d.left} ore` };
     });
 }
 

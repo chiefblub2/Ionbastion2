@@ -3,13 +3,14 @@ import { ANSWER, MAX_MUTATION, MUTATIONS, MUTATION_KINDS } from "../content/muta
 import { DRILL } from "../content/economy";
 import { TOWERS, TOWER_KINDS } from "../content/towers";
 import { GENOMES, HYBRIDS } from "../content/genomes";
+import { RELICS } from "../content/relics";
 import { phaseOf } from "../sim/aliens";
 import { towerStats } from "../sim/combat";
 import { type Game, sellValue, topLevel } from "../sim/game";
 import { waveOf } from "../sim/mutation";
 import { depositAt, drillMaxHp, drillPrice, drillRate, repairPrice, opens } from "../sim/mining";
-import type { AlienKind, Command, Drill, MutationKind, Point, Priority, Refusal, Tower, TowerKind } from "../sim/types";
-import { alienTraits, drillText, graftText, mutationText, perMinute, roman, targetText, towerRows } from "./facts";
+import type { AlienKind, Command, Drill, MutationKind, Point, Priority, Refusal, RelicKind, Tower, TowerKind } from "../sim/types";
+import { alienTraits, drillText, graftText, mutationName, mutationParts, mutationText, perMinute, targetText, towerRows } from "./facts";
 import { COMPACT, touching } from "./device";
 import { type Hint, type Seen, guideOf } from "./guide";
 import { damageBar, sharesOf, towersHtml, verdictOf } from "./swarm";
@@ -18,18 +19,21 @@ import { type newsOf, mostDealt } from "../run/run";
 export type Tool = TowerKind | "drill";
 export const TOOLS: Tool[] = [...TOWER_KINDS, "drill"];
 const PRIORITIES: Priority[] = ["first", "last", "strong", "close"];
+const PRIORITY_NAMES: Record<Priority, string> = { first: "First", last: "Last", strong: "Strongest", close: "Closest" };
+/** What opens over the board and closes with the next press anywhere. */
+const WINDOWS = ["more", "forecast", "mods"];
 
 const REFUSALS: Record<Refusal, string> = {
   over: "The mission is over",
-  "off-board": "Outside the board",
+  "off-board": "Outside the map",
   blocked: "You can't build here",
-  occupied: "Something already stands here",
-  "no-deposit": "Drills need a deposit",
+  occupied: "This cell is occupied",
+  "no-deposit": "Drills must be placed on ore crystals",
   exhausted: "This deposit is empty",
   "no-ore": "Not enough ore",
-  missing: "It's gone",
-  "max-level": "Already at the top level",
-  intact: "Nothing to repair",
+  missing: "No longer available",
+  "max-level": "Already at max level",
+  intact: "Already at full HP",
   "wave-running": "A wave is already running",
 };
 
@@ -73,6 +77,7 @@ export interface HudRun {
   learns?: boolean;
   /** What the swarm grew for this mission. */
   news?: ReturnType<typeof newsOf>;
+  relics?: RelicKind[];
 }
 
 const el = <T extends HTMLElement>(root: ParentNode, q: string) => root.querySelector<T>(q)!;
@@ -87,30 +92,36 @@ export class Hud {
 
   constructor(host: HTMLElement, private game: Game, actions: HudActions, private icon: (tool: Tool) => string, private run: HudRun) {
     this.root = document.createElement("div");
+    const mods = this.modsHtml();
     this.root.className = "hud";
     this.root.innerHTML = `
       <div class="labels"></div>
       <header class="top">
         <div class="panel stats">
-          <div class="stat ore" title="Ore: pays for everything on this map"><i></i><b data-t="ore"></b><span>Ore</span></div>
-          <div class="stat core" title="Ion Core: at 0 the run ends"><i></i><b data-t="core"></b><span>Core</span></div>
+          <div class="stat ore" title="Ore: used to build and upgrade towers and drills"><i></i><b data-t="ore"></b><span>Ore</span></div>
+          <div class="stat core" title="Core HP: the run ends at 0"><i></i><b data-t="core"></b><span>Core</span></div>
         </div>
         <div class="panel wave" data-a="forecast">
           <div class="wave-head"><b data-t="wave"></b><span data-t="phase"></span></div>
           <div class="next"><div class="forecast" data-h="forecast"></div>
-          <div class="swarm-now">${MUTATION_KINDS.filter((k) => game.mission.swarm?.[k]).map((k) => `<span title="${mutationText(k, game.mission.swarm![k]!)}">${MUTATIONS[k].name} ${roman(game.mission.swarm![k]!)}<small>${mutationText(k, game.mission.swarm![k]!)}</small></span>`).join("")}</div>
+          <div class="swarm-now">${MUTATION_KINDS.filter((k) => game.mission.swarm?.[k]).map((k) => {
+            const level = game.mission.swarm![k]!;
+            const [effect, ...rest] = mutationParts(k, level);
+            return `<span title="${mutationText(k, level)} (${mutationName(k, level)})">${effect}<small>${[...rest, mutationName(k, level)].join(" · ")}</small></span>`;
+          }).join("")}</div>
           <p class="learns" data-h="learns"></p></div>
-          <div class="learning" title="The swarm adapts to the damage type that hurts it most. This bar shows what you have dealt so far."></div>
+          <div class="learning" title="Damage dealt in this mission. Aliens become resistant to the type you use most."></div>
         </div>
         <div class="panel controls">
           <button data-a="pause" title="Pause (Space)"></button>
           <button data-a="speed" title="Game speed (X)"></button>
-          <button data-a="more" class="more" aria-label="Sound, graphics and menu">☰</button>
+          <button data-a="more" class="more" aria-label="Modifiers, sound, graphics and menu">☰</button>
           <button data-a="whole" class="whole" aria-label="Show the whole board">⤢</button>
           <div class="extras">
+            ${mods ? '<button data-a="mods" title="Active mutations and relics (I)">Modifiers</button>' : ""}
             <button data-a="sound" title="Sound"></button>
             <button data-a="quality" title="Graphics quality"></button>
-            <button data-a="menu" title="Back to the menu; the mission is kept">Menu</button>
+            <button data-a="menu" title="Main menu. Your progress is saved">Menu</button>
           </div>
         </div>
       </header>
@@ -120,25 +131,26 @@ export class Hud {
       <button class="confirm" data-a="place" aria-label="Build here" hidden>✓</button>
       <div class="panel guide" hidden></div>
       <div class="panel guide news" hidden>${this.newsHtml()}</div>
+      <div class="panel mods">${mods}</div>
       <div class="toast" role="status"></div>
       <footer class="bottom">
         <div class="panel tools">${TOOLS.map((t, i) => {
           const genome = t === "drill" ? undefined : game.mission.hybrids?.[t];
           const name = t === "drill" ? "Drill" : genome ? HYBRIDS[t][genome].name : TOWERS[t].name;
-          const role = t === "drill" ? "Digs ore on a deposit while a wave runs" : TOWERS[t].role;
+          const role = t === "drill" ? "Mines ore during waves. Place it on an ore crystal" : TOWERS[t].role;
           const verdict = t === "drill" ? undefined : verdictOf(game.mission, t);
           const mark = t === "drill" ? '<em class="mark good">+Ore</em>' : verdict ? `<em class="mark ${verdict.factor < 1 ? "bad" : "good"}">${verdict.short}</em>` : "";
           return `<button class="tool ${t}" data-tool="${t}" title="${role}${verdict ? `. ${verdict.text}` : ""}">${mark}<kbd>${i + 1}</kbd><img src="${icon(t)}" alt=""><span>${name}</span><b data-t="price-${t}"></b></button>`;
         }).join("")}</div>
         <button class="go" data-a="wave"><span data-t="go"></span><kbd>N</kbd></button>
       </footer>
-      <div class="turn"><svg viewBox="0 0 48 48" aria-hidden="true"><rect x="15" y="5" width="18" height="34" rx="3"/><path d="M8 30a18 18 0 0 0 16 15l-4-4m4 4-4 3"/></svg><p>Turn your phone sideways to play</p><button class="go plain" data-a="menu">Menu</button></div>
+      <div class="turn"><svg viewBox="0 0 48 48" aria-hidden="true"><rect x="15" y="5" width="18" height="34" rx="3"/><path d="M8 30a18 18 0 0 0 16 15l-4-4m4 4-4 3"/></svg><p>Rotate your phone to play</p><button class="go plain" data-a="menu">Menu</button></div>
       <div class="end" hidden><div class="panel"><h1 data-t="end-title"></h1><p data-t="end-text"></p><div class="end-acts"><button class="go" data-a="next">Continue</button></div></div></div>`;
     host.append(this.root);
     this.root.addEventListener("click", (e) => {
       const b = (e.target as HTMLElement).closest<HTMLElement>("button, .wave");
       // Small windows of the compact layout close with the next press anywhere.
-      for (const open of ["more", "forecast"]) this.root.classList.toggle(`show-${open}`, b?.dataset.a === open && !this.root.classList.contains(`show-${open}`));
+      for (const open of WINDOWS) this.root.classList.toggle(`show-${open}`, b?.dataset.a === open && !this.root.classList.contains(`show-${open}`));
       if (!b) return;
       b.blur();
       const { tool, a, id, priority } = b.dataset;
@@ -177,9 +189,23 @@ export class Hud {
   private newsHtml() {
     const { news = {} } = this.run;
     const { swarm } = this.game.mission;
-    const line = (k: MutationKind | undefined, why: string) => (k && swarm?.[k] ? `<p><b>${MUTATIONS[k].name} ${roman(swarm[k])}</b> ${why}: ${mutationText(k, swarm[k])}</p>` : "");
-    const lines = line(news.learned, `Its answer to your ${news.learned && MUTATIONS[news.learned].resists} damage`) + (news.wild === news.learned ? "" : line(news.wild, "Grows wild here"));
-    return lines && `<h3>The swarm has changed</h3>${lines}${towersHtml(this.game.mission, this.icon)}`;
+    const line = (k: MutationKind | undefined, why: string) => (k && swarm?.[k] ? `<p><b>${mutationText(k, swarm[k])}</b> ${mutationName(k, swarm[k])} · ${why}</p>` : "");
+    const lines = line(news.learned, `from your ${news.learned && MUTATIONS[news.learned].resists} damage`) + (news.wild === news.learned ? "" : line(news.wild, "map mutation"));
+    return lines && `<h3>New alien mutations</h3>${lines}${towersHtml(this.game.mission, this.icon)}`;
+  }
+
+  /** Everything that changes this mission: mutations of the aliens, mutated towers, relics. Empty groups are left out. */
+  private modsHtml() {
+    const { swarm = {}, hybrids = {} } = this.game.mission;
+    const group = (title: string, items: string[], after = "") => (items.length ? `<section><h3>${title}</h3><ul>${items.join("")}</ul>${after}</section>` : "");
+    return (
+      group("Aliens", MUTATION_KINDS.filter((k) => swarm[k]).map((k) => `<li><b>${mutationText(k, swarm[k]!)}</b><small>${mutationName(k, swarm[k]!)}</small></li>`), towersHtml(this.game.mission, this.icon)) +
+      group("Towers", TOWER_KINDS.filter((k) => hybrids[k]).map((k) => {
+        const hybrid = HYBRIDS[k][hybrids[k]!];
+        return `<li class="hybrid"><img src="${this.icon(k)}" alt=""><b>${hybrid.name}</b><small>${graftText(hybrid)}</small></li>`;
+      })) +
+      group("Relics", (this.run.relics ?? []).map((r) => `<li><b>${RELICS[r].name}</b><small>${RELICS[r].text}</small></li>`))
+    );
   }
 
   refuse(reason: Refusal) {
@@ -235,7 +261,7 @@ export class Hud {
     this.html("pause", el(this.root, '[data-a="pause"]'), v.paused ? "▶" : "❚❚");
     el(this.root, '[data-a="pause"]').classList.toggle("active", v.paused);
     this.html("speed", el(this.root, '[data-a="speed"]'), `${v.speed}×`);
-    this.html("quality", el(this.root, '[data-a="quality"]'), v.quality);
+    this.html("quality", el(this.root, '[data-a="quality"]'), `Graphics ${v.quality}`);
     this.html("sound", el(this.root, '[data-a="sound"]'), `Sound ${v.sound}`);
     if (v.selected && "kind" in v.selected) this.seen.selected = true;
     this.seen.tool = v.tool;
@@ -255,6 +281,7 @@ export class Hud {
       const { name, phases } = ALIENS[boss.kind];
       this.text("boss", name);
       this.text("boss-phase", `Phase ${phases!.indexOf(phaseOf(boss)!) + 1} of ${phases!.length}`);
+      bar.style.setProperty("--below", `${Math.round(el(this.root, ".wave").getBoundingClientRect().bottom) + 10}px`);
       el(bar, "i").style.setProperty("--share", String(Math.max(0, boss.hp / boss.maxHp)));
     }
     this.card(v.selected);
@@ -273,7 +300,7 @@ export class Hud {
     const over = ended && performance.now() >= (this.endAt ?? 0);
     el(this.root, ".end").hidden = !over;
     if (over) {
-      this.text("end-title", s.status === "won" ? `${this.game.mission.name} holds` : "Core lost");
+      this.text("end-title", s.status === "won" ? "Mission complete" : "Core destroyed");
       this.text("end-text", `${s.kills} aliens killed · ${s.mined} ore mined`);
     }
   }
@@ -287,8 +314,9 @@ export class Hud {
     el(this.root, ".learns").hidden = bar.hidden;
     if (bar.hidden) return;
     const kind = ANSWER[top];
-    const level = Math.min(MAX_MUTATION, (this.game.mission.swarm?.[kind] ?? 0) + 1);
-    this.html("learns", el(this.root, ".learns"), `Learning from your <b class="dmg ${top}">${top}</b> damage: ${MUTATIONS[kind].name} ${roman(level)} next mission`);
+    const had = this.game.mission.swarm?.[kind] ?? 0;
+    const level = Math.min(MAX_MUTATION, had + 1);
+    this.html("learns", el(this.root, ".learns"), `Most damage: <b class="dmg ${top}">${top}</b>. Aliens ${level === had ? `already have max ${top} resistance` : `gain ${top} resistance next mission`}.`);
     this.html("learning", bar, damageBar(sharesOf(dealt)));
   }
 
@@ -325,7 +353,7 @@ export class Hud {
       const genome = mission.hybrids?.[unit.kind];
       const graft = genome && HYBRIDS[unit.kind][genome];
       title = graft?.name ?? def.name;
-      sub = `${def.type ? `<span class="type ${def.type}">${def.type}</span> ` : ""}${targetText(def)}${unit.stunned ? " · silenced" : ""}`;
+      sub = `${def.type ? `<span class="type ${def.type}">${def.type} damage</span> · ` : ""}${targetText(def)}${unit.stunned ? " · stunned" : ""}`;
       if (graft) graftNote = `<p class="graft" style="--g:${GENOMES[genome].color}">${graftText(graft)}</p>`;
       cost = up?.cost;
       const verdict = verdictOf(mission, unit.kind);
@@ -336,7 +364,7 @@ export class Hud {
         current.map(([label, value]) => row(label, value, later.get(label))).join("") +
         [...later].filter(([label]) => !current.some(([l]) => l === label)).map(([label, value]) => row(label, "0", value)).join("") +
         row("Kills", String(unit.kills));
-      if (now.attack.kind !== "frost") extra += `<div class="seg" role="group" aria-label="Target priority">${PRIORITIES.map((p) => `<button data-priority="${p}" data-id="${unit.id}" class="${unit.priority === p ? "on" : ""}">${p}</button>`).join("")}</div>`;
+      if (now.attack.kind !== "frost") extra += `<div class="seg" role="group" aria-label="Target priority">${PRIORITIES.map((p) => `<button data-priority="${p}" data-id="${unit.id}" class="${unit.priority === p ? "on" : ""}">${PRIORITY_NAMES[p]}</button>`).join("")}</div>`;
     } else {
       const deposit = depositAt(state, unit.x, unit.y)!;
       const up = unit.level < top ? DRILL[unit.level] : undefined;
@@ -344,12 +372,12 @@ export class Hud {
       const more = up ? opens(mission, deposit, unit.level + 1) : 0;
       const digs = deposit.left > 0 || !!mission.mods?.seep;
       const rate = (level: number) => String(perMinute(drillRate(mission, level) * (deposit.left ? 1 : (mission.mods?.seep ?? 0))));
-      sub = !digs && more ? "This deposit is empty: upgrade to dig deeper" : drillText(state.status === "wave", digs);
+      sub = !digs && more ? "Deposit is empty: upgrade to mine deeper" : drillText(state.status === "wave", digs);
       cost = up?.cost;
       rows =
         row("Ore per minute", rate(unit.level), up && rate(unit.level + 1)) +
         row("Ore left", `${deposit.left}/${deposit.total}`, more ? `+${more}` : undefined) +
-        row("Hull", `${Math.max(0, unit.hp)}/${drillMaxHp(mission, unit)}`, up && String(drillMaxHp(mission, { ...unit, level: unit.level + 1 })));
+        row("HP", `${Math.max(0, unit.hp)}/${drillMaxHp(mission, unit)}`, up && String(drillMaxHp(mission, { ...unit, level: unit.level + 1 })));
       if (unit.hp < drillMaxHp(mission, unit)) extra = `<button class="act" data-a="repair" data-id="${unit.id}">Repair <b>${repairPrice(mission, unit)}</b></button>`;
     }
     this.html(
@@ -357,14 +385,19 @@ export class Hud {
       card,
       `<div class="card-head"><h2>${title}</h2><span class="pips">${pips}</span><button data-a="close" aria-label="Close">✕</button></div>
        <p>${sub}</p><div class="values">${verdictNote}<ul>${rows}</ul>${graftNote}</div>${extra}
-       <div class="acts">${cost === undefined ? `<span class="max">Top level</span>` : `<button class="act main${state.ore < cost ? " poor" : ""}" data-a="upgrade" data-id="${unit.id}">Upgrade <b>${cost}</b></button>`}
+       <div class="acts">${cost === undefined ? `<span class="max">Max level</span>` : `<button class="act main${state.ore < cost ? " poor" : ""}" data-a="upgrade" data-id="${unit.id}">Upgrade <b>${cost}</b></button>`}
        <button class="act" data-a="sell" data-id="${unit.id}">Sell <b>+${sellValue(mission, unit.spent)}</b></button></div>`,
     );
   }
 
   /** Closes what was opened over the board. */
   fold() {
-    this.root.classList.remove("show-more", "show-forecast");
+    this.root.classList.remove(...WINDOWS.map((w) => `show-${w}`));
+  }
+
+  /** Opens or closes the list of everything that changes the rules here. */
+  modifiers() {
+    this.root.classList.toggle("show-mods");
   }
 
   /** Where the interface covers the sides of the board. */

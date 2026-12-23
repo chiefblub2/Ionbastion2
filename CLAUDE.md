@@ -40,6 +40,14 @@ Run `npm test` and `npm run build` before every push. Every push to `main` deplo
 - Everything is English: code, comments, docs and player-facing text.
 - Tests assert rules and relations, not tuning numbers.
 
+## Texts
+
+- Write what other tower defense games write: *stunned, slowed, resistance, weak to, HP, armor, range, upgrade, max level, boss*. Short and direct, like a tooltip: "Every 4th shot stuns the target for 0.9 s". No headlines, no mood lines where something is explained, and no explaining of common words either.
+- A damage type is always followed by "damage" or "resistance" (`ui/texts.test.ts`); only the legend of the damage bar and names stand alone.
+- Players read *aliens, mutation, mutated tower, Tower Lab, genome*. "Swarm", "hybrid" and "splice" are names in the code only.
+- Mutations: the effect first (`mutationText`), the name as a small label (`mutationName`).
+- During a mission everything active is in the Modifiers panel (`modsHtml` in `hud.ts`, key `I`). The simulation knows relics only as `Mods`, so their names come through `HudRun.relics`.
+
 ## Run
 
 - `src/run/run.ts` is pure: every step takes a `Run` and returns the next one. The stops of an act (`actOf(seed, act)`) follow from the seed and are never stored. `content/act.ts` holds the tuning, `ACTS` in `content/missions.ts` the acts.
