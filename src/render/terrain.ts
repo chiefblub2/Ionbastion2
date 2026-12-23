@@ -16,12 +16,12 @@ import {
 import type { GameMap } from "../sim/types";
 import { lookOf } from "./biome";
 import { layerOf } from "./bake";
-import { paintGround } from "./ground";
+import { NERVE, paintGround } from "./ground";
 import { fbm } from "./noise";
 import { COPPER, DARK, ORANGE, PAINT, STEEL } from "./palette";
 import { PATH_DEPTH, RAISED_HEIGHT, samplePath, worldX, worldZ } from "./space";
 import type { Quality } from "./quality";
-import { Parts, SOLID, WORLD, atmosphere, useSkins, box, cyl, plate, ring } from "./surface";
+import { Parts, SOLID, WORLD, atmosphere, useSkins, ball, box, cyl, limb, plate, ring, turned } from "./surface";
 
 const MARGIN = 4;
 const PIXELS = 10;
@@ -45,7 +45,9 @@ export function wildHeight(map: GameMap, x: number, z: number) {
   const ridge = fbm(x * 0.11 + 40, z * 0.11 + 40, 5, 5);
   // Lower towards the viewer, so the near edge never hides the board.
   const near = z > map.height / 2 ? 0.25 : 1;
-  return rise * near * (ridge * ridge * 11 - 0.6) + (fbm(x * 0.8, z * 0.8, 9, 3) - 0.5) * 0.35 * smoothstep(0.2, 2, out);
+  // The hive has walls, the open land only hills.
+  const wall = map.biome === "hive" ? smoothstep(3.5, 9, out) * near * 4.5 : 0;
+  return wall + rise * near * (ridge * ridge * 11 - 0.6) + (fbm(x * 0.8, z * 0.8, 9, 3) - 0.5) * 0.35 * smoothstep(0.2, 2, out);
 }
 
 /** Where the swarm's maw opens, and which way it faces. */
@@ -262,7 +264,29 @@ function platforms(map: GameMap) {
       for (const [dx, dz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) parts.add(box(0.12, 0.05, 0.12, 0.012), ORANGE, { at: [x + dx * 0.4, 0.035, z + dz * 0.4] });
       return;
     }
+    if (cell === "nerve") {
+      // A bare knot of nerves; its strands run out under the bone.
+      parts.add(ball(0.3, 18), { color: 0x8a5a78, rough: 0.35, skin: "flesh" }, { at: [x, -0.05, z], scale: [1, 0.4, 1] });
+      for (let k = 0; k < 9; k++) {
+        const a = k * 0.698 + 0.2;
+        const at = (r: number, y: number, bend: number): [number, number, number] => [x + Math.cos(a + bend) * r, y, z + Math.sin(a + bend) * r];
+        parts.add(limb([at(0.02, 0.09, 0), at(0.2, 0.07, 0.25), at(0.34, 0.03, -0.1), at(0.47, 0.012, 0.12)], 0.026, 0.009, 5, 8), { color: NERVE, rough: 0.3, glow: 1.3 });
+      }
+      return;
+    }
     if (cell !== "raised") return;
+    if (map.biome === "hive") {
+      // The end of a bone breaks through the floor, worn flat.
+      const [bone, meat] = [{ color: 0xc4bcae, rough: 0.62, skin: "concrete" as const }, { color: 0x55272a, rough: 0.45, skin: "flesh" as const }];
+      const top = RAISED_HEIGHT;
+      parts.add(turned([[0.52, -0.05], [0.49, 0.05], [0.465, 0.15], [0.46, top - 0.08], [0.45, top - 0.03], [0.42, top], [0.34, top + 0.005], [0.31, top - 0.02], [0, top - 0.02]], 28), bone, { at: [x, 0, z] });
+      for (let k = 0; k < 9; k++) {
+        const a = k * 0.698 + x;
+        const at = (r: number, y: number, bend: number): [number, number, number] => [x + Math.cos(a + bend) * r, y, z + Math.sin(a + bend) * r];
+        parts.add(limb([at(0.6, -0.04, 0), at(0.53, 0.05, 0.1), at(0.47, 0.12 + (k % 3) * 0.05, 0.05), at(0.455, 0.2 + (k % 3) * 0.05, 0.12)], 0.07, 0.012, 6, 6), meat);
+      }
+      return;
+    }
     const h = RAISED_HEIGHT;
     parts.add(box(0.98, h - 0.05, 0.98, 0.05), DARK, { at: [x, (h - 0.05) / 2 - 0.02, z] });
     parts.add(plate(0.67, 0.09, 4, 0.03), STEEL, { at: [x, h - 0.09, z] });

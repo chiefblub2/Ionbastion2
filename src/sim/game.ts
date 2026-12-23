@@ -76,7 +76,7 @@ export class Game {
     const { map } = this.mission;
     if (x < 0 || y < 0 || x >= map.width || y >= map.height) return "off-board";
     const cell = map.cells[y * map.width + x];
-    if (cell !== "build" && cell !== "raised" && cell !== "vent") return "blocked";
+    if (cell !== "build" && cell !== "raised" && cell !== "vent" && cell !== "nerve") return "blocked";
     if (this.state.towers.some((t) => t.x === x && t.y === y)) return "occupied";
   }
 

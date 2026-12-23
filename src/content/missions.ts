@@ -1,5 +1,5 @@
 import type { AlienKind, Mission, SpawnGroup, SpecialKind } from "../sim/types";
-import { CRADLE, CRUCIBLE, GATE, LANDFALL, REACH, SLAG, SPAN, YARD } from "./maps";
+import { CRADLE, CRUCIBLE, GATE, GULLET, LANDFALL, REACH, SLAG, SPAN, YARD } from "./maps";
 
 const g = (alien: AlienKind, count: number, interval: number, delay = 0): SpawnGroup => ({ alien, count, interval, delay });
 
@@ -377,3 +377,6 @@ export const ACTS = [
   { name: "The Colony", boss: "Boss: Hive Matriarch. Win to reach Act II.", missions: MISSIONS },
   { name: "Ember Rifts", boss: "Boss: Pyre Tyrant. Win to complete the run.", missions: RIFT_MISSIONS },
 ];
+
+/** Missions that no act has yet, for `?mission=`. */
+export const DRAFTS: Mission[] = [{ ...ACTS[1].missions[0], id: "gullet", name: "The Gullet", map: GULLET }];

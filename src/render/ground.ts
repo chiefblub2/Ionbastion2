@@ -8,6 +8,7 @@ import { worldX, worldZ } from "./space";
 /** How far the sharp picture reaches beyond the board, and how far the light from the ground is known. */
 export const NEAR = 1.5;
 const GLOW_REACH = 6;
+export const NERVE = 0xb9a2ff;
 
 /** Paints the whole ground at once: colour and roughness, and height, own light and openness. */
 const GROUND = /* glsl */ `
@@ -16,7 +17,7 @@ in vec2 vUv; layout(location = 0) out vec4 height; layout(location = 1) out vec4
 uniform sampler2D uNoise; uniform sampler2D uBoard; uniform sampler2D uHills; uniform sampler2DArray uTone; uniform sampler2DArray uRelief;
 uniform vec4 uArea; uniform vec2 uHalf; uniform float uMargin; uniform vec2 uWide;
 uniform vec3 uSoil[2]; uniform vec3 uSlab[2]; uniform vec3 uCover[2]; uniform vec3 uRock[2]; uniform vec3 uCreep[2];
-uniform float uLava; uniform float uCrust; uniform float uWet;
+uniform float uLava; uniform float uCrust; uniform float uWet; uniform float uHive; uniform float uLength;
 ${TILING}
 float grey(vec3 c){ return dot(c, vec3(.3, .5, .2)); }
 vec4 noise4(vec2 w){ return texture(uNoise, w); }
@@ -37,14 +38,16 @@ void main(){
   float cliff = smoothstep(.16, .42, length(bump) + (b.g - .5) * .25) * step(.1, away);
 
   /* Soil, with rock breaking through where it is steep or high. */
-  Skin so = both(${layerOf("soil")}, w, .42, c.a), ro = both(${layerOf("rock")}, w, .3, b.a);
+  bool hive = uHive > 0.;
+  Skin so = both(hive ? ${layerOf("flesh")} : ${layerOf("soil")}, w, hive ? .3 : .42, c.a), ro = both(hive ? ${layerOf("flesh")} : ${layerOf("rock")}, w, hive ? .19 : .3, b.a);
   float stony = clamp(max(cliff, smoothstep(.66, .8, a.a * .6 + b.r * .4) * .9), 0., 1.);
   stony = smoothstep(.35, .65, stony + (ro.h - so.h) * .7);
+  if (hive) { so.rough -= .36; ro.rough -= .2; }
   vec3 col = mix(mix(uSoil[0], uSoil[1], smoothstep(.3, .7, b.r)) * so.tone, mix(uRock[0], uRock[1], smoothstep(.3, .7, c.r)) * ro.tone, stony);
   float rough = mix(.95 + so.rough, .84 + ro.rough, stony), h = mix(.1 + so.h * .42, .14 + ro.h * .85, stony), open = mix(so.open, ro.open, stony);
 
   /* The colony's floor: one cast slab per cell, some cut in two, a few of steel. Each lies a little differently, some are broken or gone. */
-  vec2 p = w + uHalf, cell = floor(p); float cut = h12(cell + 3.1), sort = h12(cell + 8.3);
+  vec2 p = w + uHalf, cell = floor(p); float cut = hive ? 1. : h12(cell + 3.1), sort = hive ? .5 : h12(cell + 8.3);
   vec2 parts = cut < .1 ? vec2(2., 1.) : cut < .2 ? vec2(1., 2.) : vec2(1.);
   vec2 q = (p - cell) * parts, id = cell + floor(q) / parts; q = fract(q);
   vec2 to = min(q, 1. - q) / parts; vec2 own = h22(id * 3.7 + 11.);
@@ -57,30 +60,38 @@ void main(){
   float broken = smoothstep(.5, .64, a.g * .5 + b.b * .3 + own.x * .32) * (1. - steel);
   float crack = smoothstep(.024, .006, split.y / 9. * 8. + (f.r - .5) * .012) * broken;
   float lost = step(.975, own.x) + smoothstep(.57, .74, a.r * .45 + b.g * .55) + broken * step(.86, split.z);
+  if (hive) {
+    // A scute of bone per cell, grown and not cast: round corners, a wavy hem.
+    float turn = .2 + .16 * own.x; vec2 k = max(abs(q - .5) - (.485 - turn), 0.);
+    border = turn - length(k) + (b.g - .5) * .05 + (c.r - .5) * .045; corner = 1.; lost = step(.985, own.x) + smoothstep(.66, .78, a.r * .45 + b.g * .55); crack *= .7;
+  }
   float slab = (floor_ ? d.b : 0.) * smoothstep(.016, .026, border) * smoothstep(.0, .01, corner) * (1. - clamp(lost * (1. - steel), 0., 1.)) * (1. - crack);
-  Skin co = skin(${layerOf("concrete")}, w * .47 + own * 5.), me = skin(${layerOf("metal")}, w * .5 + own * 3.);
+  Skin co = skin(${layerOf("concrete")}, w * (hive ? .9 : .47) + own * 5.), me = skin(${layerOf("metal")}, w * .5 + own * 3.);
   float lie = .5 + (own.y - .5) * .16 + dot(q - .5, h22(id + 9.) - .5) * .14 + broken * (split.w - .5) * .2;
   float bevel = smoothstep(.016, .06, min(border, corner * .7 + .016));
   vec3 stone = mix(uSlab[0], uSlab[1], own.y * .7 + c.g * .3) * co.tone * mix(1.3, 1., bevel) * (.86 + .22 * own.x);
+  // Bone grows in rings, and the flesh around it stains the hem.
+  float year = hive ? smoothstep(.3, .0, abs(fract(border * 13. + b.a * 2.) - .5)) * smoothstep(.34, .06, border) : 0.;
+  if (hive) stone = mix(stone, uSoil[1] * .9, smoothstep(.17, .0, border + (c.a - .5) * .16) * .7) * (1. - year * .22);
   // Faded markings of the old landing field.
   float worn = smoothstep(.4, .56, c.r * .5 + f.g * .25 + co.h * .25);
   float frame = step(.11, border) * step(border, .15) * step(.8, sort), stripes = step(.5, fract((q.x + q.y * 1.) * 4.)) * step(.91, sort) * step(border, .11) * step(.035, border);
-  stone = mix(stone, vec3(.42, .17, .045) * (.7 + co.tone.g * .4), max(frame, stripes) * worn * .8);
+  stone = mix(stone, vec3(.42, .17, .045) * (.7 + co.tone.g * .4), max(frame, stripes) * worn * (hive ? 0. : .8));
   // Tread plate: raised diamonds.
   vec2 dia = fract(vec2(p.x + p.y, p.x - p.y) * 5.) - .5; float tread = smoothstep(.34, .26, abs(dia.x) + abs(dia.y) * .5);
   stone = mix(stone, uSlab[0] * .8 * me.tone * (.8 + .5 * tread), steel);
   stone *= mix(1., .62, smoothstep(.13, .0, border) * smoothstep(.35, .6, c.r)) * mix(1., .7, smoothstep(.5, .7, b.r * .5 + a.b * .5));
   col = mix(col * mix(1., .5, d.b * step(away, .001)), stone, slab);
   rough = mix(rough, mix(.8 + co.rough, .5 + me.rough, steel), slab);
-  h = mix(h, lie + mix(co.h * .1, tread * .07 * step(.09, border), steel) - (1. - bevel) * .1, slab); open = mix(open, co.open, slab);
+  h = mix(h, lie - year * .06 + mix(co.h * .1, tread * .07 * step(.09, border), steel) - (1. - bevel) * .1, slab); open = mix(open, co.open, slab);
 
   /* What grows: from the seams outwards. In the rifts it is ash instead. */
-  Skin mo = both(uLava > 0. ? ${layerOf("soil")} : ${layerOf("moss")}, w, uLava > 0. ? .6 : .55, b.b);
+  Skin mo = both(hive ? ${layerOf("flesh")} : uLava > 0. ? ${layerOf("soil")} : ${layerOf("moss")}, w, uLava > 0. ? .6 : .55, b.b);
   float gap = (1. - smoothstep(.0, .16, border)) * d.b;
   float grow = a.g * .42 + b.a * .33 + c.r * .25 + gap * .12 - slab * .035 - stony * .1;
   float cover = smoothstep(.0, .06, grow - .535 + (mo.h - .5) * .16);
   vec3 green = mix(uCover[0], uCover[1], smoothstep(.35, .7, c.a * .6 + a.b * .2 + b.r * .4)) * mo.tone;
-  col = mix(col, green, cover); rough = mix(rough, .96, cover); h = mix(h, max(h, .2) + mo.h * .34, cover); open = mix(open, mo.open, cover);
+  col = mix(col, green, cover); rough = mix(rough, hive ? .6 : .96, cover); h = mix(h, max(h, .2) + mo.h * .34, cover); open = mix(open, mo.open, cover);
 
   /* Water stands where it is low and bare. */
   float pool = uWet * smoothstep(.57, .63, noise4(w * .06 + .7).r * .7 + c.g * .3) * (1. - cover) * smoothstep(.62, .38, h) * (1. - stony) ;
@@ -89,7 +100,19 @@ void main(){
 
   /* The swarm's way. */
   float reach = d.r + (b.r - .5) * .4 + (c.g - .5) * .22; float heat = 0.;
-  if (uCrust < .5) {
+  if (hive) {
+    // A gullet: rings of muscle across the way that light glows between, inside a swollen lip.
+    float along = d.g * uLength, ring = abs(fract(along * 1.5 + (b.r - .5) * .55 + d.r * d.r * .5) - .5) * 2.;
+    float creep = smoothstep(.74, .68, reach), sore = smoothstep(1.25, .7, reach) * near;
+    float lip = smoothstep(.42, .56, reach) * smoothstep(.74, .6, reach), bed = smoothstep(.56, .4, reach);
+    Skin fl = both(${layerOf("flesh")}, w, .5, c.r);
+    float muscle = smoothstep(.0, .6, ring);
+    vec3 meat = mix(uCreep[0], uCreep[1], muscle * .75 + fl.h * .3 - .1) * mix(vec3(1.), fl.tone, .8);
+    meat = mix(meat, uSoil[1] * 1.35 * fl.tone, lip * .75);
+    col = mix(col * mix(1., .5, sore), meat, creep); rough = mix(rough, .3 + fl.rough * .6 + lip * .2, creep);
+    h = mix(h, .16 + muscle * .42 * bed + fl.h * .2 + lip * .62, creep); open = mix(open, fl.open, creep);
+    heat = (smoothstep(.13, .03, ring + (c.g - .5) * .05) + smoothstep(.5, .0, ring) * .16) * smoothstep(.56, .3, reach + (b.g - .5) * .1) * mix(.45, 1., smoothstep(.35, .6, b.a)) * creep;
+  } else if (uCrust < .5) {
     // Vessels: a few thick ones that glow, thin dark ones between them.
     vec2 net = w + (b.rg - .5) * 1.5 + (c.rg - .5) * .16;
     bool here = reach < 1.1; vec4 vein = here ? cells(net / 8., 8., 8.) : vec4(9.), twig = here ? cells((net + (c.ga - .5) * .2) / 8., 21., 9.) : vec4(9.);
@@ -215,6 +238,8 @@ export function paintGround(renderer: WebGLRenderer, map: GameMap, look: BiomeLo
       uLava: { value: look.lava },
       uCrust: { value: look.creep.crust },
       uWet: { value: look.wet },
+      uHive: { value: look.hive ? 1 : 0 },
+      uLength: { value: map.path.length - 1 },
     };
     const raw = new WebGLRenderTarget(w, h, { ...exact, count: 2 });
     raw.textures[1].type = UnsignedByteType;
@@ -239,7 +264,7 @@ export function paintGround(renderer: WebGLRenderer, map: GameMap, look: BiomeLo
   const far = make(farArea, sharp / 5);
 
   const spots: { at: Vector4; tint: Color }[] = map.cells.flatMap((cell, i) =>
-    cell === "vent" ? [{ at: new Vector4(worldX(map, i % map.width), worldZ(map, Math.floor(i / map.width)), 1.1, 0.5), tint: new Color(0xff5a18) }] : [],
+    cell === "vent" || cell === "nerve" ? [{ at: new Vector4(worldX(map, i % map.width), worldZ(map, Math.floor(i / map.width)), 1.1, 0.5), tint: new Color(cell === "vent" ? 0xff5a18 : NERVE) }] : [],
   );
   for (const d of map.deposits) spots.push({ at: new Vector4(worldX(map, d.x), worldZ(map, d.y), 0.95, 0.24), tint: new Color(0x25d6a8) });
   const from = map.path[0];

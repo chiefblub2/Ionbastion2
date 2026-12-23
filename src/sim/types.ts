@@ -10,10 +10,10 @@ export interface Point {
   y: number;
 }
 
-/** Raised cells give a tower range, vents make it fire faster. */
-export type CellKind = "build" | "raised" | "vent" | "path" | "rock" | "deposit";
+/** Raised cells give a tower range, vents make it fire faster, nerve cells let it ignore resistances. */
+export type CellKind = "build" | "raised" | "vent" | "nerve" | "path" | "rock" | "deposit";
 /** The landscape; it changes the picture only. */
-export type Biome = "colony" | "ember";
+export type Biome = "colony" | "ember" | "hive";
 
 export interface GameMap {
   id: string;

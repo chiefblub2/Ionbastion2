@@ -7,7 +7,7 @@ import "./ui/phone.css";
 import { bindBoard } from "./input";
 import { snap } from "./touch";
 import { Sound } from "./audio/sound";
-import { ACTS } from "./content/missions";
+import { ACTS, DRAFTS } from "./content/missions";
 import { TOWER_KINDS } from "./content/towers";
 import { modelIcons } from "./render/icons";
 import { IDLE_RATE, PLAY_RATE, Pace } from "./render/pace";
@@ -40,7 +40,7 @@ app.append(board);
 
 const query = new URLSearchParams(location.search);
 /** `?mission=<id>` opens one mission outside any run, for scripts and testing. */
-const single = ACTS.flatMap((a) => a.missions).find((m) => m.id === query.get("mission"));
+const single = [...ACTS.flatMap((a) => a.missions), ...DRAFTS].find((m) => m.id === query.get("mission"));
 const sound = new Sound();
 let run = loadRun();
 let journal: Journal | undefined;

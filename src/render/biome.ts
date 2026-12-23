@@ -36,6 +36,8 @@ export interface BiomeLook {
   growth: number;
   /** What drifts over the board: its colour, how fast it rises, how often. */
   air: { color: number; rise: number; size: number; rate: number; ash: number };
+  /** Inside a living thing: the ground is flesh, plates of bone take the place of floor slabs, the way is a gullet. */
+  hive?: true;
 }
 
 export const BIOMES: Record<Biome, BiomeLook> = {
@@ -80,6 +82,28 @@ export const BIOMES: Record<Biome, BiomeLook> = {
     ichor: { glow: 0xff6a24, blood: 0x1c0d0a, haze: 0x33211c },
     growth: 0.3,
     air: { color: 0xff8a3a, rise: 0.45, size: 0.03, rate: 0.4, ash: 0.25 },
+  },
+  hive: {
+    haze: 0x1c1012,
+    fog: 0.02,
+    sun: { color: 0xffecd2, power: 4.4 },
+    rim: { color: 0xff9a80, power: 1.5 },
+    sky: { above: 0xd8b8a8, below: 0x3a1a1a, power: 0.6 },
+    dome: { horizon: 0xb89a8c, zenith: 0x5e4644, glare: 0xfff0dc },
+    soil: [0x392124, 0x5c3633],
+    slab: [0x84807a, 0xb4aca0],
+    cover: [0x3e1f23, 0x6d3a36],
+    rock: [0x3f2527, 0x6c4540],
+    lava: 0,
+    creep: { ground: [0x1a0a10, 0x5c2430], vein: 0xffcf94, crust: 0, shine: 3.4 },
+    wet: 0.45,
+    canopy: 0.55,
+    mist: { color: 0x33201f, thick: 0.9, high: 1.2, board: 0.22 },
+    nest: { flesh: 0x55272a, ridge: 0xb8ab98, shell: 0x3e1d22, glow: 0xffd9b4 },
+    ichor: { glow: 0xffc890, blood: 0x2a0606, haze: 0x4a1a18 },
+    growth: 0.8,
+    air: { color: 0xffe6c8, rise: 0.06, size: 0.03, rate: 0.14, ash: 0 },
+    hive: true,
   },
 };
 

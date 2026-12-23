@@ -1,8 +1,9 @@
 import { BoxGeometry, ConeGeometry, BufferGeometry, Color, Float32BufferAttribute, Group, InstancedMesh, type Material, Matrix4, Mesh, Quaternion, Vector3 } from "three";
 import { depositSize } from "../content/economy";
 import { pathDistance } from "../sim/path";
-import type { GameMap } from "../sim/types";
+import type { Biome, GameMap } from "../sim/types";
 import { lookOf } from "./biome";
+import { createChest, cysts, eggs, fang, horns, lights, polyp, spine, splinters, stalk } from "./hive";
 import { fbm, hash01 } from "./noise";
 import { BIO, BONE, CONCRETE, DARK, FLESH, ION, LAMP, ORANGE, PAINT, ROCK, RUBBER, SHELL, STEEL } from "./palette";
 import { PATH_DEPTH, worldX, worldZ } from "./space";
@@ -259,7 +260,7 @@ const bulbs = () => {
 };
 
 /** An abandoned colony habitat, in the jungle overgrown. */
-function ruin(vines: boolean) {
+function ruin(vines?: number) {
   const p = new Parts();
   p.add(plate(0.5, 0.07, 8, 0.02), DARK);
   p.add(turned([[0.43, 0], [0.43, 0.3], [0.4, 0.42], [0.28, 0.54], [0.12, 0.6], [0, 0.61]], 16), PAINT, { at: [0, 0.06, 0] });
@@ -274,7 +275,7 @@ function ruin(vines: boolean) {
     const a = 1.6 + i * 0.8;
     const c = Math.cos(a);
     const s = Math.sin(a);
-    p.add(limb([[c * 0.6, 0, s * 0.6], [c * 0.47, 0.2, s * 0.47], [c * 0.38, 0.45, s * 0.38], [c * 0.15, 0.62, s * 0.15 + 0.05]], 0.035, 0.01, 6, 9), { color: 0x245444, rough: 0.85 });
+    p.add(limb([[c * 0.6, 0, s * 0.6], [c * 0.47, 0.2, s * 0.47], [c * 0.38, 0.45, s * 0.38], [c * 0.15, 0.62, s * 0.15 + 0.05]], 0.035, 0.01, 6, 9), { color: vines, rough: 0.7, skin: "flesh" });
   }
   return p.build();
 }
@@ -292,6 +293,49 @@ const crates = () => {
   p.add(cyl(0.1, 0.1, 0.27, 16), { color: 0x2f6f7c, metal: 0.4, rough: 0.5 }, { at: [-0.25, 0.135, -0.25] });
   p.add(cyl(0.1, 0.1, 0.27, 16), { color: 0x2f6f7c, metal: 0.4, rough: 0.5 }, { at: [0.3, 0.1, 0.3], rot: [Math.PI / 2, 0, 0.6] });
   return p.build();
+};
+
+interface Pieces {
+  /** Two low pieces, two tall ones, two that lie inside the board; the first four again, simple, for far away. */
+  models: BufferGeometry[];
+  far: (BufferGeometry | undefined)[];
+  /** The first tall piece does not bend in the wind. */
+  rigid?: true;
+  rubble: BufferGeometry[];
+  teeth: BufferGeometry[];
+  grass: BufferGeometry;
+  ferns: BufferGeometry;
+  /** Lights between the plants; without them the ferns stand in their place. */
+  glowing?: BufferGeometry;
+}
+const PIECES: Record<Biome, () => Pieces> = {
+  colony: () => ({
+    models: [rocks(1), rocks(12), jungleTree(1), jungleTree(4), ruin(0x245444), crates()],
+    far: [rocks(1, 3), rocks(12, 3), jungleTree(1, true), jungleTree(4, true)],
+    rubble: [debris(5), debris(1)],
+    teeth: [crag(9, 0x565d5e), crag(2, 0x565d5e)],
+    grass: tuft([0x3a7048, 0x55803f, 0x2a5a45]),
+    ferns: fern(),
+    glowing: bulbs(),
+  }),
+  ember: () => ({
+    models: [cinders(1), columns(2), charredTree(1), charredTree(4), ruin(), crates()],
+    far: [cinders(1, 3), undefined, charredTree(1, true), charredTree(4, true)],
+    rubble: [debris(5), debris(1)],
+    teeth: [crag(9, 0x35323a), crag(2, 0x35323a)],
+    grass: tuft([0x3a2e2a, 0x54423a, 0x2a2322]),
+    ferns: sinter(),
+  }),
+  hive: () => ({
+    models: [cysts(1), spine(2), horns(1), stalk(4), ruin(0x5e2b2b), eggs()],
+    far: [cysts(1, true), spine(2, true), horns(1, true), stalk(4, true)],
+    rigid: true,
+    rubble: [splinters(5), splinters(1)],
+    teeth: [fang(1), fang(2)],
+    grass: tuft([0x8a3a32, 0xb8685a, 0x5e2024]),
+    ferns: polyp(),
+    glowing: lights(),
+  }),
 };
 
 export function createScenery(map: GameMap, pathDistance: (x: number, z: number) => number, density: number) {
@@ -315,10 +359,9 @@ export function createScenery(map: GameMap, pathDistance: (x: number, z: number)
     const scale = tree ? 0.8 + hash01(i, 9) * Math.min(1.5, out * 0.2) : 0.7 + hash01(i, 9) ** 2 * Math.min(3, out * 0.5);
     groups[(tree ? 2 : 0) + (hash01(i, 10) < 0.5 ? 1 : 0)].push({ x, y: wildHeight(map, x, z) - 0.05, z, turn: hash01(i, 11) * 6.28, scale, tint: 0.7 + hash01(i, 12) * 0.5 });
   }
-  const models = map.biome === "ember" ? [cinders(1), columns(2), charredTree(1), charredTree(4), ruin(false), crates()] : [rocks(1), rocks(12), jungleTree(1), jungleTree(4), ruin(true), crates()];
-  const far = map.biome === "ember" ? [cinders(1, 3), undefined, charredTree(1, true), charredTree(4, true)] : [rocks(1, 3), rocks(12, 3), jungleTree(1, true), jungleTree(4, true)];
+  const { models, far, rigid, rubble: broken, teeth: peaks, grass: hair, ferns: herbs, glowing: glow } = PIECES[map.biome ?? "colony"]();
   models.forEach((g, i) => {
-    const material = i === 2 || i === 3 ? PLANT : SOLID;
+    const material = (i === 2 && !rigid) || i === 3 ? PLANT : SOLID;
     // Only pieces whose shadow can reach the picture's centre pay for one.
     const near = (p: Spot) => outside(map, p.x, p.z) < 4.5;
     group.add(scatter(g, material, groups[i].filter(near)), scatter(far[i] ?? g, material, groups[i].filter((p) => !near(p)), false));
@@ -339,9 +382,8 @@ export function createScenery(map: GameMap, pathDistance: (x: number, z: number)
     const out = outside(map, x, z);
     if (out > 4) teeth.push({ x, y: wildHeight(map, x, z) - 0.3, z, turn: hash01(i, 97) * 6.28, scale: 0.9 + hash01(i, 98) * Math.min(2.4, out * 0.22), tint: 0.7 + hash01(i, 99) * 0.4 });
   }
-  const stone = map.biome === "ember" ? 0x35323a : 0x565d5e;
-  group.add(scatter(debris(1), SOLID, rubble.filter((_, i) => i % 2)), scatter(debris(5), SOLID, rubble.filter((_, i) => !(i % 2))));
-  group.add(scatter(crag(2, stone), SOLID, teeth.filter((_, i) => i % 2), false), scatter(crag(9, stone), SOLID, teeth.filter((_, i) => !(i % 2)), false));
+  broken.forEach((g, i) => group.add(scatter(g, SOLID, rubble.filter((_, k) => k % 2 === i))));
+  peaks.forEach((g, i) => group.add(scatter(g, SOLID, teeth.filter((_, k) => k % 2 === i), false)));
 
   const grass: Spot[] = [];
   const ferns: Spot[] = [];
@@ -366,8 +408,10 @@ export function createScenery(map: GameMap, pathDistance: (x: number, z: number)
     else if (cell === "rock" && roll < 0.125) glowing.push(spot);
     else grass.push(spot);
   }
-  if (map.biome === "ember") group.add(scatter(tuft([0x3a2e2a, 0x54423a, 0x2a2322]), PLANT, grass, false), scatter(sinter(), SOLID, [...ferns, ...glowing]));
-  else group.add(scatter(tuft([0x3a7048, 0x55803f, 0x2a5a45]), PLANT, grass, false), scatter(fern(), PLANT, ferns), scatter(bulbs(), PLANT, glowing, false));
+  group.add(scatter(hair, PLANT, grass, false));
+  if (glow) group.add(scatter(herbs, PLANT, ferns), scatter(glow, PLANT, glowing, false));
+  else group.add(scatter(herbs, SOLID, [...ferns, ...glowing]));
+  if (map.biome === "hive") group.add(createChest(map));
   return group;
 }
 
