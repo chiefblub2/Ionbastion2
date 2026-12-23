@@ -6,16 +6,19 @@ export type TrapperTower = "saw" | "minelayer" | "gate" | "vent" | "harpoon" | "
 export type TowerKind = GunnerTower | TrapperTower;
 export type AlienKind = "skitter" | "mite" | "gnawer" | "bulwark" | "drifter" | "broodsac" | "mender" | "burrower" | "matriarch"
   | "cinderling" | "slagback" | "emberwing" | "ashweaver" | "tyrant"
-  | "ravager" | "shade" | "carrier" | "binder" | "hivemind";
+  | "ravager" | "shade" | "carrier" | "binder" | "hivemind"
+  | "frostling" | "stalker" | "revenant" | "rimecaller" | "frostwing" | "glacier" | "warden"
+  | "sandling" | "scarab" | "locust" | "dustcaller" | "skimmer" | "delver" | "sandworm"
+  | "sparkmite" | "magmaw" | "larva" | "boneguard";
 
 export interface Point {
   x: number;
   y: number;
 }
 
-/** Raised cells give a tower range, vents make it fire faster, nerve cells let it ignore resistances. */
-export type CellKind = "build" | "raised" | "vent" | "nerve" | "path" | "rock" | "deposit";
-export type RaceId = "colony" | "ember" | "hive";
+/** Raised cells give a tower range, vents make it fire faster, nerve cells let it ignore resistances, its hits slow from ice cells, and kills bring more ore from ruins. */
+export type CellKind = "build" | "raised" | "vent" | "nerve" | "ice" | "ruin" | "path" | "rock" | "deposit";
+export type RaceId = "colony" | "ember" | "hive" | "frost" | "dune";
 /** The landscape is that of the race living there; it changes the picture only. */
 export type Biome = RaceId;
 /** Who builds the towers; each builder has its own set. */
@@ -115,6 +118,24 @@ export interface AlienDef {
   veil?: number;
   /** While it lives, others within `radius` pass this share of what hits them on to each other. */
   link?: { radius: number; share: number };
+  /** Loses its armor below this share of its health. */
+  brittle?: number;
+  /** Armor gained by the time its health is gone. */
+  hardens?: number;
+  /** The first time it dies it freezes for `time` seconds and comes back with this share of its health. */
+  rises?: { share: number; time: number };
+  /** Once below this share of its health it leaps `cells` forward. */
+  leap?: { cells: number; below: number };
+  /** Towers within `radius` suffer from it while it lives. */
+  aura?: { what: Hardship; radius: number; share: number };
+  /** The same for `time` seconds after its death. */
+  remains?: { what: Hardship; radius: number; share: number; time: number };
+  /** Share of its full health one hit can take at most. Damage over time adds up as usual. */
+  cap?: number;
+  /** Of every `period` cells it flies the last `above`. */
+  glide?: { period: number; above: number };
+  /** Speed factor until it loses health for the first time. */
+  dash?: number;
   /** Boss phases, from full health down; the last one whose `below` share is reached counts. */
   phases?: BossPhase[];
 }
@@ -134,7 +155,15 @@ export interface BossPhase {
   burrow?: { period: number; below: number };
   /** A heat wave silences towers for `time` seconds and burns drills. */
   heat?: { radius: number; time: number; every: number; burn: number };
+  /** Towers within `radius` suffer from a storm for `time` seconds. */
+  storm?: { what: Hardship; radius: number; share: number; time: number; every: number };
+  /** Leaps `cells` forward every so many seconds. */
+  leap?: { cells: number; every: number };
+  /** Share of its full health one hit can take at most. */
+  cap?: number;
 }
+/** What aliens do to towers besides stunning them: cold makes them fire slower, dust takes range from them. */
+export type Hardship = "cold" | "dust";
 
 export interface SpawnGroup {
   alien: AlienKind;
@@ -297,6 +326,9 @@ export interface Tower {
   kills: number;
   /** Seconds it stays silenced; absent when it is not. */
   stunned?: number;
+  /** What a storm still does to it. */
+  cold?: { share: number; left: number };
+  dust?: { share: number; left: number };
   /** Synapse hybrids and the Overcharger: shots fired, and whether the last one paralyses. */
   shots?: number;
   charged?: boolean;
@@ -339,6 +371,14 @@ export interface Alien {
   screech?: number;
   heat?: number;
   regrow?: number;
+  storm?: number;
+  spring?: number;
+  /** Frozen after its first death: seconds until it comes back. */
+  ice?: number;
+  risen?: true;
+  /** Cells it still flies in a leap; `leapt` once it has used its only one. */
+  leap?: number;
+  leapt?: true;
   /** A boss that adapts: what it resists now, seconds until it changes, and the damage it took since. */
   guard?: DamageType;
   adapt?: number;
@@ -434,6 +474,9 @@ export type GameEvent =
   | { type: "shielded"; at: Point; left: number }
   | { type: "screech"; alien: number; at: Point; radius: number }
   | { type: "heat"; alien: number; at: Point; radius: number }
+  | { type: "storm"; what: Hardship; at: Point; radius: number }
+  | { type: "freeze"; alien: number; at: Point }
+  | { type: "leap"; alien: number; at: Point }
   | { type: "crust"; alien: number; at: Point; left: number }
   | { type: "flare"; at: Point; radius: number }
   | { type: "pop"; at: Point; radius: number }

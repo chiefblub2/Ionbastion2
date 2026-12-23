@@ -1,6 +1,6 @@
 import { ACTS } from "../content/act";
 import { SPECIALS } from "../content/race";
-import { HOMES, RACES, stagesOf } from "../content/races";
+import { HOMES, RACES, RACE_IDS, stagesOf } from "../content/races";
 import { expect, test } from "vitest";
 import { RUN } from "../content/act";
 import { GENOME_KINDS, HYBRIDS, second } from "../content/genomes";
@@ -21,13 +21,17 @@ const total = (waves: Parameters<typeof waveHp>[0][]) => waves.reduce((sum, w) =
 const at = (seed: number, act: number, column: number) => ({ seed, act, column, races: HOMES });
 
 test("every wave list of a mission is about equally strong, wave by wave", () => {
-  for (const missions of HOMES.map((_, i) => stagesOf(i + 1)))
-    for (const { waves, others } of missions)
-      for (const list of others) {
-        expect(list).toHaveLength(waves.length);
-        expect(total(list) / total(waves)).toBeCloseTo(1, 1);
-        list.forEach((w, i) => expect(Math.abs(waveHp(w) / waveHp(waves[i]) - 1), `wave ${i + 1}`).toBeLessThan(0.15));
-      }
+  // Wherever a race turns up, its waves are as strong as those the act was tuned with. A few big ones cannot be split evenly.
+  for (const act of ACTS.map((_, i) => i + 1))
+    for (const race of RACE_IDS)
+      stagesOf(act, race).forEach(({ waves, others, name }, stage) => {
+        const home = stagesOf(act)[stage].waves;
+        for (const list of [waves, ...others]) {
+          expect(list).toHaveLength(home.length);
+          expect(Math.abs(total(list) / total(home) - 1), `${name} in act ${act}`).toBeLessThan(0.06);
+          list.forEach((w, i) => expect(Math.abs(waveHp(w) / waveHp(home[i]) - 1), `${name} in act ${act}, wave ${i + 1}`).toBeLessThan(race === HOMES[act - 1] ? 0.2 : 0.3));
+        }
+      });
 });
 
 test("the same seed gives the same waves, other seeds other lists and special waves", () => {

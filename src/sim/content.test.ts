@@ -1,4 +1,4 @@
-import { HOMES, stagesOf } from "../content/races";
+import { HOMES, RACE_IDS, stagesOf } from "../content/races";
 import { expect, test } from "vitest";
 import { ALIENS } from "../content/aliens";
 import { parseMap } from "../content/maps";
@@ -122,9 +122,9 @@ test("the Matriarch changes phase, lays brood and silences towers", () => {
 });
 
 test("every alien appears, and each act ends with its boss", () => {
-  const missions = HOMES.flatMap((_, i) => stagesOf(i + 1));
+  const missions = RACE_IDS.flatMap((race) => stagesOf(1, race));
   expect([...new Set(missions.flatMap((m) => m.waves.flat().map((g) => g.alien)))].sort()).toEqual(Object.keys(ALIENS).sort());
-  for (const missions of HOMES.map((_, i) => stagesOf(i + 1))) {
+  for (const missions of RACE_IDS.flatMap((race) => HOMES.map((_, i) => stagesOf(i + 1, race)))) {
     const bosses = missions.flatMap((m, i) => m.waves.flatMap((w, j) => w.filter((g) => ALIENS[g.alien].phases).map(() => [i, j])));
     expect(bosses).toEqual([[missions.length - 1, missions.at(-1)!.waves.length - 1]]);
   }

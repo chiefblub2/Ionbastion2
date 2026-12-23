@@ -2,31 +2,12 @@ import { BufferAttribute, type BufferGeometry, DynamicDrawUsage, Euler, Group, I
 import { ALIENS } from "../content/aliens";
 import type { AlienKind, Swarm as Mutations } from "../sim/types";
 import { mutate } from "./xeno";
+import { type Weights, hue, jointed, leg, walk } from "./bodies/kit";
+import { DUNE_BODIES } from "./bodies/dune";
+import { EXTRA_BODIES } from "./bodies/extra";
+import { FROST_BODIES } from "./bodies/frost";
 import { BIO, BONE, FLESH, SHELL } from "./palette";
-import { CHITIN, CHITIN_DEPTH, type Finish, Parts, type Placement, ball, limb, ring, slab, turned } from "./surface";
-
-type Weights = NonNullable<Placement["limb"]>;
-type Spot = [number, number, number];
-
-/** A leg with joints: thigh, knee cap, shin and claw. `at`: hip, knee, foot. */
-function jointed(p: Parts, [hip, knee, foot]: [Spot, Spot, Spot], thick: number, finish: Finish, weights: Weights, cap: Finish = finish) {
-  const mix = (a: Spot, b: Spot, t: number, up = 0): Spot => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t + up, a[2] + (b[2] - a[2]) * t];
-  const ankle = mix(knee, foot, 0.72);
-  p.add(limb([hip, mix(hip, knee, 0.55, thick * 0.5), knee], thick, thick * 0.62, 5, 3), finish, { limb: weights });
-  p.add(limb([mix(hip, knee, 0.86, thick * 0.35), knee, mix(knee, foot, 0.16)], thick * 0.95, thick * 0.85, 5, 2), cap, { limb: weights });
-  p.add(limb([knee, mix(knee, foot, 0.4, thick * 0.25), ankle], thick * 0.72, thick * 0.4, 5, 3), finish, { limb: weights });
-  p.add(limb([mix(knee, foot, 0.62), ankle, foot], thick * 0.55, 0.002, 5, 2), BONE, { limb: weights });
-}
-
-/** Bodies look along +x. Legs move by vertex weights, so a whole swarm is one draw call per kind. */
-const leg = (p: Parts, x: number, side: number, phase: number, size: number, reach: number, finish = SHELL) => {
-  const s = size;
-  const weights: Weights = (v) => {
-    const w = Math.min(1, Math.max(0, (Math.abs(v.z) / s - 0.1) / 0.5));
-    return [phase, 0.13 * s * w, 0.13 * s * w, 0];
-  };
-  jointed(p, [[x, 0.2 * s, side * 0.1 * s], [x + reach * 0.45, 0.45 * s, side * 0.37 * s], [x + reach, 0, side * 0.62 * s]], 0.052 * s, finish, weights);
-};
+import { CHITIN, CHITIN_DEPTH, Parts, ball, limb, ring, slab, turned } from "./surface";
 
 function skitter() {
   const p = new Parts();
@@ -73,7 +54,6 @@ function gnawer() {
   return p.build();
 }
 
-const hue = (color: number, glow = 1.6) => ({ ...BIO, color, glow });
 
 /** A skitter's young: few faces, because they come by the dozen. */
 function mite() {
@@ -381,10 +361,6 @@ function tyrant() {
 /** Everything born in the hive is pale: bone over raw flesh, so it stands out in the dark trench. */
 const PALE = { color: 0xb8a593, metal: 0, rough: 0.46, skin: "chitin" as const };
 const RAW = { ...FLESH, color: 0x9a4450 };
-const walk = (i: number, side: number, s: number, from: number, to: number): Weights => (v) => {
-  const w = Math.min(1, Math.max(0, (Math.abs(v.z) - from) / (to - from)));
-  return [i * 2.1 + (side > 0 ? Math.PI : 0), 0.15 * s * w, 0.14 * s * w, 0];
-};
 
 /** A lean hunter leaning on two scythes, open red veins along its flanks. */
 function ravager() {
@@ -565,10 +541,14 @@ function hivemind() {
   return p.build();
 }
 
-const BODIES: Record<AlienKind, () => BufferGeometry> = { skitter, mite, gnawer, bulwark, drifter, broodsac, mender, burrower, matriarch, cinderling, slagback, emberwing, ashweaver, tyrant, ravager, shade, carrier, binder, hivemind };
+const BODIES: Record<AlienKind, () => BufferGeometry> = { skitter, mite, gnawer, bulwark, drifter, broodsac, mender, burrower, matriarch, cinderling, slagback, emberwing, ashweaver, tyrant, ravager, shade, carrier, binder, hivemind, ...FROST_BODIES, ...DUNE_BODIES, ...EXTRA_BODIES };
 
 /** Stride per cell walked; flyers beat their wings with time instead. */
-export const STRIDE: Record<AlienKind, number> = { skitter: 15, mite: 22, gnawer: 10, bulwark: 9, drifter: 9, broodsac: 12, mender: 11, burrower: 9, matriarch: 7, cinderling: 13, slagback: 8, emberwing: 12, ashweaver: 10, tyrant: 6, ravager: 9, shade: 11, carrier: 7, binder: 11, hivemind: 6 };
+export const STRIDE: Record<AlienKind, number> = { skitter: 15, mite: 22, gnawer: 10, bulwark: 9, drifter: 9, broodsac: 12, mender: 11, burrower: 9, matriarch: 7, cinderling: 13, slagback: 8, emberwing: 12, ashweaver: 10, tyrant: 6, ravager: 9, shade: 11, carrier: 7, binder: 11, hivemind: 6,
+  frostling: 16, stalker: 9, revenant: 11, rimecaller: 11, frostwing: 11, glacier: 8, warden: 6,
+  sandling: 17, scarab: 11, locust: 10, dustcaller: 11, skimmer: 14, delver: 9, sandworm: 6,
+  sparkmite: 22, magmaw: 10, larva: 20, boneguard: 8,
+};
 /** Height of a flyer's body over the path. */
 export const FLIGHT = 1.05;
 
@@ -603,25 +583,30 @@ export class Swarm {
   private p = new Vector3();
   private s = new Vector3();
 
-  constructor(kinds: AlienKind[], mutations: Mutations = {}) {
-    for (const kind of kinds) {
-      const g = mutate(BODIES[kind](), ALIENS[kind].size, mutations);
-      if (!g.attributes.limb) g.setAttribute("limb", new BufferAttribute(new Float32Array(g.attributes.position.count * 4), 4));
-      const anim = new InstancedBufferAttribute(new Float32Array(CAPACITY * 4), 4);
-      const flash = new InstancedBufferAttribute(new Float32Array(CAPACITY * 3), 3);
-      for (const a of [anim, flash]) a.setUsage(DynamicDrawUsage);
-      g.setAttribute("anim", anim);
-      g.setAttribute("flash", flash);
-      const mesh = new InstancedMesh(g, CHITIN, CAPACITY);
-      mesh.instanceMatrix.setUsage(DynamicDrawUsage);
-      mesh.customDepthMaterial = CHITIN_DEPTH;
-      mesh.castShadow = mesh.receiveShadow = true;
-      // Instances cover the whole board, so culling by the first pose would hide them.
-      mesh.frustumCulled = false;
-      mesh.count = 0;
-      this.meshes.set(kind, { mesh, anim, flash });
-      this.group.add(mesh);
-    }
+  /** `kinds` are made ready at once; anyone else when they first appear. */
+  constructor(kinds: AlienKind[], private mutations: Mutations = {}) {
+    for (const kind of kinds) this.add(kind);
+  }
+
+  private add(kind: AlienKind) {
+    const g = mutate(BODIES[kind](), ALIENS[kind].size, this.mutations);
+    if (!g.attributes.limb) g.setAttribute("limb", new BufferAttribute(new Float32Array(g.attributes.position.count * 4), 4));
+    const anim = new InstancedBufferAttribute(new Float32Array(CAPACITY * 4), 4);
+    const flash = new InstancedBufferAttribute(new Float32Array(CAPACITY * 3), 3);
+    for (const a of [anim, flash]) a.setUsage(DynamicDrawUsage);
+    g.setAttribute("anim", anim);
+    g.setAttribute("flash", flash);
+    const mesh = new InstancedMesh(g, CHITIN, CAPACITY);
+    mesh.instanceMatrix.setUsage(DynamicDrawUsage);
+    mesh.customDepthMaterial = CHITIN_DEPTH;
+    mesh.castShadow = mesh.receiveShadow = true;
+    // Instances cover the whole board, so culling by the first pose would hide them.
+    mesh.frustumCulled = false;
+    mesh.count = 0;
+    const made = { mesh, anim, flash };
+    this.meshes.set(kind, made);
+    this.group.add(mesh);
+    return made;
   }
 
   begin() {
@@ -629,7 +614,7 @@ export class Swarm {
   }
 
   put(kind: AlienKind, pose: Pose) {
-    const { mesh, anim, flash } = this.meshes.get(kind)!;
+    const { mesh, anim, flash } = this.meshes.get(kind) ?? this.add(kind);
     const i = mesh.count;
     if (i >= CAPACITY) return;
     mesh.count++;

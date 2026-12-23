@@ -5,6 +5,8 @@ const LEGEND: Record<string, CellKind> = {
   "^": "raised",
   v: "vent",
   n: "nerve",
+  i: "ice",
+  r: "ruin",
   "#": "rock",
   "=": "path",
   N: "path",

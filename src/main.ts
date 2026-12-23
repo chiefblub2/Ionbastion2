@@ -1,6 +1,6 @@
 import { BUILDER_IDS } from "./content/builders";
 import { ACTS } from "./content/act";
-import { HOMES, stagesOf } from "./content/races";
+import { HOMES, PLACES, stageOf, stagesOf } from "./content/races";
 import "@fontsource/chakra-petch/latin-400.css";
 import "@fontsource/chakra-petch/latin-600.css";
 import "@fontsource/chakra-petch/latin-700.css";
@@ -50,7 +50,8 @@ app.append(board);
 const query = new URLSearchParams(location.search);
 /** For scripts and testing: `?mission=<id>` opens one mission outside any run, `&builder=<id>` with the towers of that builder. */
 const builder = BUILDER_IDS.find((b) => b === query.get("builder"));
-const asked = HOMES.flatMap((_, i) => stagesOf(i + 1)).find((m) => m.id === query.get("mission"));
+const wanted = PLACES[query.get("mission") ?? ""];
+const asked = wanted && stageOf(+(query.get("act") ?? HOMES.indexOf(wanted.race) + 1) || 1, wanted.race, wanted.stage);
 const single = asked && { ...asked, ...(builder && { builder }) };
 const sound = new Sound();
 let run = loadRun();

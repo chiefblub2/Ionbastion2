@@ -1,5 +1,5 @@
 import { Color, DataTexture, type Texture, UnsignedByteType, Vector2, Vector4, WebGLRenderTarget, type WebGLRenderer } from "three";
-import type { GameMap } from "../sim/types";
+import type { CellKind, GameMap } from "../sim/types";
 import { type SkinTextures, TILING, exact, layerOf, paint, smooth } from "./bake";
 import { type BiomeLook, SUN } from "./biome";
 import { noiseTexture } from "./noise";
@@ -9,6 +9,8 @@ import { worldX, worldZ } from "./space";
 export const NEAR = 1.5;
 const GLOW_REACH = 6;
 export const NERVE = 0xb9a2ff;
+/** Cells with a light of their own. */
+const CELL_LIGHT: Partial<Record<CellKind, number>> = { vent: 0xff5a18, nerve: NERVE, ice: 0x6fb4ff, ruin: 0xffb050 };
 
 /** Paints the whole ground at once: colour and roughness, and height, own light and openness. */
 const GROUND = /* glsl */ `
@@ -18,6 +20,7 @@ uniform sampler2D uNoise; uniform sampler2D uBoard; uniform sampler2D uHills; un
 uniform vec4 uArea; uniform vec2 uHalf; uniform float uMargin; uniform vec2 uWide;
 uniform vec3 uSoil[2]; uniform vec3 uSlab[2]; uniform vec3 uCover[2]; uniform vec3 uRock[2]; uniform vec3 uCreep[2];
 uniform float uLava; uniform float uCrust; uniform float uWet; uniform float uHive; uniform float uLength;
+uniform float uFrozen; uniform vec3 uDrift[2]; uniform vec2 uDrifts; uniform vec3 uHem; uniform float uPlates;
 ${TILING}
 float grey(vec3 c){ return dot(c, vec3(.3, .5, .2)); }
 vec4 noise4(vec2 w){ return texture(uNoise, w); }
@@ -86,7 +89,7 @@ void main(){
   h = mix(h, lie - year * .06 + mix(co.h * .1, tread * .07 * step(.09, border), steel) - (1. - bevel) * .1, slab); open = mix(open, co.open, slab);
 
   /* What grows: from the seams outwards. In the rifts it is ash instead. */
-  Skin mo = both(hive ? ${layerOf("flesh")} : uLava > 0. ? ${layerOf("soil")} : ${layerOf("moss")}, w, uLava > 0. ? .6 : .55, b.b);
+  Skin mo = both(hive ? ${layerOf("flesh")} : uLava + uDrifts.x > 0. ? ${layerOf("soil")} : ${layerOf("moss")}, w, uLava + uDrifts.x > 0. ? .6 : .55, b.b);
   float gap = (1. - smoothstep(.0, .16, border)) * d.b;
   float grow = a.g * .42 + b.a * .33 + c.r * .25 + gap * .12 - slab * .035 - stony * .1;
   float cover = smoothstep(.0, .06, grow - .535 + (mo.h - .5) * .16);
@@ -97,6 +100,25 @@ void main(){
   float pool = uWet * smoothstep(.57, .63, noise4(w * .06 + .7).r * .7 + c.g * .3) * (1. - cover) * smoothstep(.62, .38, h) * (1. - stony) ;
   float damp = uWet * smoothstep(.47, .6, noise4(w * .06 + .7).r * .7 + c.g * .3) * (1. - cover);
   col *= mix(1., .55, max(damp * .8, pool)); rough = mix(rough - damp * .22, .07, pool); h = mix(h, .3, pool); open = mix(open, 1., pool);
+
+  if (uFrozen > 0.) {
+    // Ice over it: dark and smooth, with pale cracks.
+    vec4 sheet = pool > .01 ? cells((w + (b.rg - .5) * .8) / 8., 9., 5.) : vec4(9.); float line = smoothstep(.05, .0, sheet.y / 9. * 8. + (f.r - .5) * .03);
+    col = mix(col, mix(vec3(.035, .075, .13), vec3(.12, .2, .28), c.a * .6 + sheet.z * .3) + line * .22, pool); rough = mix(rough, .09 + line * .4, pool);
+  }
+
+  /* Snow or sand the wind has laid over it: deep in the open, thin on the floor, blown off steep rock and away from the way. */
+  if (uDrifts.x > 0.) {
+    float lay = a.r * .32 + b.g * .38 + c.r * .22 + f.r * .08, out_ = smoothstep(.0, 1.6, away);
+    float bed = lay + (uDrifts.x - .5) * .5 + gap * .07 - slab * .045 + out_ * .2 - cliff * .4 - stony * .06 - pool * .12 - d.a * .25;
+    bed = mix(bed, .0, smoothstep(1.02, .66, d.r + (b.r - .5) * .4 + (c.g - .5) * .2));
+    float deep = smoothstep(.5, .565, bed + (.4 - h) * .05), crest = smoothstep(.55, .75, bed);
+    float wave = sin(dot(w, vec2(6.2, 10.4)) + (b.r - .5) * 13. + (c.r - .5) * 2.6) * .5 + .5; wave = mix(wave, wave * wave, .5) * uDrifts.y;
+    Skin gr = both(${layerOf("soil")}, w, .7, c.g);
+    vec3 fall_ = mix(uDrift[0], uDrift[1], clamp(crest * .7 + (c.r - .5) * .5 + .3 + (wave - .4) * .35 * uDrifts.y, 0., 1.)) * mix(vec3(1.), gr.tone, mix(.22, .5, uDrifts.y));
+    col = mix(col, fall_, deep); rough = mix(rough, .82, deep); open = mix(open, 1., deep * .8);
+    h = mix(h, max(h * .5, .3) + .3 * crest + (b.b - .5) * .25 + wave * .16 + gr.h * .05, deep);
+  }
 
   /* The swarm's way. */
   float reach = d.r + (b.r - .5) * .4 + (c.g - .5) * .22; float heat = 0.;
@@ -135,9 +157,9 @@ void main(){
     Skin cr = both(${layerOf("crust")}, w, .55, c.a);
     float gapes = mix(.004, .026, smoothstep(.42, .68, noise4(w * .27 + .11).r + smoothstep(.5, .1, d.r) * .1)) + (f.r - .5) * .012;
     float plate_ = smoothstep(gapes, gapes + .03, seam);
-    col = mix(col, vec3(.02, .017, .016) * (.6 + c.r) * mix(vec3(1.), so.tone, .5), burnt * .82);
-    col = mix(col, mix(uCreep[0], uCreep[1], floe.z * .7 + cr.h * .4) * cr.tone, creep);
-    rough = mix(rough, .82 + cr.rough, creep);
+    col = mix(col, uHem * (.6 + c.r) * mix(vec3(1.), so.tone, .5), burnt * .82);
+    col = mix(col, mix(uCreep[0], uCreep[1], floe.z * .7 + cr.h * .4) * mix(cr.tone, vec3(1.), uFrozen * .75), creep);
+    rough = mix(rough, uPlates + cr.rough, creep);
     h = mix(h, plate_ * (.42 + floe.w * .3 + cr.h * .28 + smoothstep(.0, .16, seam) * .14 + dot(h22(floe.zw * 53.) - .5, vec2(floe.x)) * .3), creep);
     open = mix(open, cr.open, creep);
     heat = (1. - plate_) * creep * smoothstep(.3, .62, noise4(w * .27 + .11).r + smoothstep(.5, .1, d.r) * .14);
@@ -240,6 +262,11 @@ export function paintGround(renderer: WebGLRenderer, map: GameMap, look: BiomeLo
       uWet: { value: look.wet },
       uHive: { value: look.hive ? 1 : 0 },
       uLength: { value: map.path.length - 1 },
+      uFrozen: { value: look.frozen ? 1 : 0 },
+      uDrift: pair(look.drift?.color ?? [0, 0]),
+      uDrifts: { value: new Vector2(look.drift?.share ?? 0, look.drift?.ripple ?? 0) },
+      uHem: { value: look.creep.plates ? new Color(look.creep.plates.hem) : new Color().setRGB(0.02, 0.017, 0.016) },
+      uPlates: { value: look.creep.plates?.rough ?? 0.82 },
     };
     const raw = new WebGLRenderTarget(w, h, { ...exact, count: 2 });
     raw.textures[1].type = UnsignedByteType;
@@ -264,7 +291,7 @@ export function paintGround(renderer: WebGLRenderer, map: GameMap, look: BiomeLo
   const far = make(farArea, sharp / 5);
 
   const spots: { at: Vector4; tint: Color }[] = map.cells.flatMap((cell, i) =>
-    cell === "vent" || cell === "nerve" ? [{ at: new Vector4(worldX(map, i % map.width), worldZ(map, Math.floor(i / map.width)), 1.1, 0.5), tint: new Color(cell === "vent" ? 0xff5a18 : NERVE) }] : [],
+    CELL_LIGHT[cell] ? [{ at: new Vector4(worldX(map, i % map.width), worldZ(map, Math.floor(i / map.width)), 1.1, 0.5), tint: new Color(CELL_LIGHT[cell]) }] : [],
   );
   for (const d of map.deposits) spots.push({ at: new Vector4(worldX(map, d.x), worldZ(map, d.y), 1.05, 0.5), tint: new Color(0x25d6b0) });
   const from = map.path[0];

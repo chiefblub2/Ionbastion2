@@ -22,8 +22,13 @@ export interface BiomeLook {
   rock: Pair;
   /** Share of molten rock in the ground's cracks. */
   lava: number;
-  /** The swarm's way: its ground, the light in its veins, and the share of broken crust instead of slime. */
-  creep: { ground: Pair; vein: number; crust: number; shine: number };
+  /** The swarm's way: its ground, the light in its veins, and the share of broken crust instead of slime.
+   * A crust that is not burnt: how rough it is, what colour the ground beside it takes, and the light where it gapes widest. */
+  creep: { ground: Pair; vein: number; crust: number; shine: number; plates?: { rough: number; hem: number; core: number } };
+  /** Snow or sand that lies over everything: how much, and how high the wind has rippled it. */
+  drift?: { color: Pair; share: number; ripple: number };
+  /** Standing water is frozen. */
+  frozen?: true;
   /** Share of standing water, and of patches of light under the canopy. */
   wet: number;
   canopy: number;
@@ -34,8 +39,8 @@ export interface BiomeLook {
   ichor: { glow: number; blood: number; haze: number };
   /** Plants per square, against the colony's jungle. */
   growth: number;
-  /** What drifts over the board: its colour, how fast it rises, how often. */
-  air: { color: number; rise: number; size: number; rate: number; ash: number };
+  /** What drifts over the board: its colour, how fast it rises, how often; `ash` falls on it, dark unless `fall` says otherwise. */
+  air: { color: number; rise: number; size: number; rate: number; ash: number; fall?: { color: number; size: number; wind: number } };
   /** Inside a living thing: the ground is flesh, plates of bone take the place of floor slabs, the way is a gullet. */
   hive?: true;
 }
@@ -104,6 +109,51 @@ export const BIOMES: Record<Biome, BiomeLook> = {
     growth: 0.8,
     air: { color: 0xffe6c8, rise: 0.06, size: 0.03, rate: 0.14, ash: 0 },
     hive: true,
+  },
+  frost: {
+    haze: 0x5b7590,
+    fog: 0.019,
+    sun: { color: 0xffe9d2, power: 3.7 },
+    rim: { color: 0x7fa4ff, power: 1.6 },
+    sky: { above: 0xa9c6e6, below: 0x33456a, power: 0.75 },
+    dome: { horizon: 0xc9d8ea, zenith: 0x5f82b0, glare: 0xfff2e0 },
+    soil: [0x3d4652, 0x5c6672],
+    slab: [0x566a80, 0x748a9f],
+    cover: [0x4f6272, 0x78909f],
+    rock: [0x3f4a59, 0x667385],
+    lava: 0,
+    creep: { ground: [0x26405f, 0x6b93b8], vein: 0x2f4dff, crust: 1, shine: 1.7, plates: { rough: 0.24, hem: 0x2c3e57, core: 0x5a86ff } },
+    drift: { color: [0x8398b2, 0xb7c6d6], share: 0.62, ripple: 0 },
+    wet: 0.9,
+    frozen: true,
+    canopy: 0.3,
+    mist: { color: 0x7890ab, thick: 0.8, high: 1, board: 0.16 },
+    nest: { flesh: 0x2c3a5c, ridge: 0x8fb0cf, shell: 0x1c2744, glow: 0x3d58ff },
+    ichor: { glow: 0x7f8cff, blood: 0x141d44, haze: 0x6d84a8 },
+    growth: 0.45,
+    air: { color: 0xdfeaff, rise: 0.05, size: 0.025, rate: 0.12, ash: 0.95, fall: { color: 0xe8f1fb, size: 0.036, wind: 0.75 } },
+  },
+  dune: {
+    haze: 0x7a6349,
+    fog: 0.018,
+    sun: { color: 0xffe4c0, power: 4.2 },
+    rim: { color: 0xd08aff, power: 1.3 },
+    sky: { above: 0xe2c79a, below: 0x5a3a2c, power: 0.6 },
+    dome: { horizon: 0xf0c48a, zenith: 0x8a7a86, glare: 0xffe8c0 },
+    soil: [0x6a4f36, 0x8a6a48],
+    slab: [0x7d6c56, 0x9c8a70],
+    cover: [0x75603f, 0x94805c],
+    rock: [0x7a5236, 0xa87a50],
+    lava: 0,
+    creep: { ground: [0x2c1c16, 0x5f4029], vein: 0xb040ff, crust: 1, shine: 1.5, plates: { rough: 0.8, hem: 0x3a2618, core: 0xe6a8ff } },
+    drift: { color: [0x957652, 0xbc9d70], share: 0.6, ripple: 1 },
+    wet: 0,
+    canopy: 0.2,
+    mist: { color: 0x9a7650, thick: 0.85, high: 1, board: 0.2 },
+    nest: { flesh: 0x5a3a28, ridge: 0xb08a5a, shell: 0x3a2618, glow: 0xb040ff },
+    ichor: { glow: 0xc070ff, blood: 0x24102c, haze: 0x8a6a4a },
+    growth: 0.22,
+    air: { color: 0xe8c890, rise: 0.05, size: 0.03, rate: 0.35, ash: 0.7, fall: { color: 0xc8a068, size: 0.05, wind: 2.6 } },
   },
 };
 

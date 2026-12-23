@@ -6,6 +6,9 @@ import { lookOf } from "./biome";
 import { createChest, cysts, eggs, fang, horns, lights, polyp, spine, splinters, stalk } from "./hive";
 import { fbm, hash01 } from "./noise";
 import { BIO, BONE, CONCRETE, DARK, FLESH, ION, LAMP, ORANGE, PAINT, ROCK, RUBBER, SHELL, STEEL } from "./palette";
+import { lump, crag } from "./rock";
+import { createPieces as dune } from "./dune";
+import { createPieces as frost } from "./frost";
 import { PATH_DEPTH, worldX, worldZ } from "./space";
 import { type Finish, GLASS, Parts, PLANT, SOLID, ball, box, cyl, gem, limb, plate, ring, slab, turned } from "./surface";
 import { outside, nestOf, wildHeight } from "./terrain";
@@ -38,32 +41,6 @@ function scatter(geometry: BufferGeometry, material: Material, spots: Spot[], sh
   return mesh;
 }
 
-/** A boulder: a fine ball cut by random planes into hard faces, with ledges where its layers wear unevenly. */
-function lump(seed: number, detail = 5) {
-  const g = gem(1, detail);
-  const p = g.attributes.position;
-  const v = new Vector3();
-  const cuts = Array.from({ length: 13 }, (_, i) => {
-    const y = 1 - (2 * (i + 0.5)) / 13;
-    const a = i * 2.4 + hash01(seed, i, 60) * 1.6;
-    const r = Math.sqrt(1 - y * y);
-    return { n: new Vector3(Math.cos(a) * r, y, Math.sin(a) * r), d: 0.58 + hash01(seed, i, 61) * 0.34 };
-  });
-  for (let i = 0; i < p.count; i++) {
-    v.fromBufferAttribute(p, i).normalize();
-    let r = 1.12;
-    for (const { n, d } of cuts) {
-      const c = v.dot(n);
-      if (c > 0.05) r = Math.min(r, d / c);
-    }
-    const ledge = (v.y * r * 3.2 + fbm(v.x * 2 + seed, v.z * 2, seed, 2) * 1.4) % 1;
-    r *= 0.95 + 0.05 * Math.min(1, Math.abs(ledge) * 4) + 0.07 * (fbm(v.x * 5 + seed * 7 + v.y * 4, v.z * 5 + v.y * 5.3 + seed, seed, 3) - 0.5);
-    p.setXYZ(i, v.x * r, v.y * r, v.z * r);
-  }
-  g.computeVertexNormals();
-  return g;
-}
-
 /** `fine`: 5 close by, less far from the board. */
 const rocks = (seed: number, fine = 5) =>
   new Parts()
@@ -72,19 +49,6 @@ const rocks = (seed: number, fine = 5) =>
     .add(lump(seed + 5, fine - 2), { ...ROCK, color: 0x67706f }, { at: [-0.28, 0.04, 0.18], scale: [0.16, 0.15, 0.14] })
     .add(lump(seed + 8, fine - 2), { color: 0x2b4a34, rough: 0.95, skin: "moss" }, { at: [-0.05, 0.33, -0.02], scale: [0.31, 0.16, 0.28] })
     .build();
-
-/** A leaning tooth of rock in broken layers, for the edge of the land. */
-function crag(seed: number, color: number) {
-  const p = new Parts();
-  const finish: Finish = { color, rough: 0.9, skin: "rock", grain: 0.5 };
-  for (let i = 0; i < 4; i++) {
-    const a = i * 2.4 + seed;
-    const r = i ? 0.42 : 0;
-    const h = i ? 0.55 + hash01(i, seed, 80) * 0.6 : 1.7;
-    p.add(lump(seed + i * 7, i ? 2 : 3), finish, { at: [Math.cos(a) * r, h * 0.42, Math.sin(a) * r], scale: [0.42 - i * 0.03, h * 0.62, 0.36], rot: [(hash01(i, seed, 81) - 0.5) * 0.4, a, 0.18] });
-  }
-  return p.build();
-}
 
 /** Broken slabs, bent bars and gravel. */
 function debris(seed: number) {
@@ -295,12 +259,12 @@ const crates = () => {
   return p.build();
 };
 
-interface Pieces {
+export interface Pieces {
   /** Two low pieces, two tall ones, two that lie inside the board; the first four again, simple, for far away. */
   models: BufferGeometry[];
   far: (BufferGeometry | undefined)[];
-  /** The first tall piece does not bend in the wind. */
-  rigid?: true;
+  /** How many of the tall pieces do not bend in the wind. */
+  rigid?: 1 | 2;
   rubble: BufferGeometry[];
   teeth: BufferGeometry[];
   grass: BufferGeometry;
@@ -329,13 +293,15 @@ const PIECES: Record<Biome, () => Pieces> = {
   hive: () => ({
     models: [cysts(1), spine(2), horns(1), stalk(4), ruin(0x5e2b2b), eggs()],
     far: [cysts(1, true), spine(2, true), horns(1, true), stalk(4, true)],
-    rigid: true,
+    rigid: 1,
     rubble: [splinters(5), splinters(1)],
     teeth: [fang(1), fang(2)],
     grass: tuft([0x8a3a32, 0xb8685a, 0x5e2024]),
     ferns: polyp(),
     glowing: lights(),
   }),
+  frost: () => frost(ruin(0x8fa9c2), tuft([0x8a9aa6, 0x6f7f8c, 0xa9b8c4])),
+  dune: () => dune(ruin(), tuft([0x9a7e48, 0xb8985a, 0x7a6238])),
 };
 
 export function createScenery(map: GameMap, pathDistance: (x: number, z: number) => number, density: number) {
@@ -359,9 +325,9 @@ export function createScenery(map: GameMap, pathDistance: (x: number, z: number)
     const scale = tree ? 0.8 + hash01(i, 9) * Math.min(1.5, out * 0.2) : 0.7 + hash01(i, 9) ** 2 * Math.min(3, out * 0.5);
     groups[(tree ? 2 : 0) + (hash01(i, 10) < 0.5 ? 1 : 0)].push({ x, y: wildHeight(map, x, z) - 0.05, z, turn: hash01(i, 11) * 6.28, scale, tint: 0.7 + hash01(i, 12) * 0.5 });
   }
-  const { models, far, rigid, rubble: broken, teeth: peaks, grass: hair, ferns: herbs, glowing: glow } = PIECES[map.biome ?? "colony"]();
+  const { models, far, rigid = 0, rubble: broken, teeth: peaks, grass: hair, ferns: herbs, glowing: glow } = PIECES[map.biome ?? "colony"]();
   models.forEach((g, i) => {
-    const material = (i === 2 && !rigid) || i === 3 ? PLANT : SOLID;
+    const material = (i === 2 || i === 3) && i - 2 >= rigid ? PLANT : SOLID;
     // Only pieces whose shadow can reach the picture's centre pay for one.
     const near = (p: Spot) => outside(map, p.x, p.z) < 4.5;
     group.add(scatter(g, material, groups[i].filter(near)), scatter(far[i] ?? g, material, groups[i].filter((p) => !near(p)), false));
@@ -396,7 +362,7 @@ export function createScenery(map: GameMap, pathDistance: (x: number, z: number)
     const cx = Math.round(x + (map.width - 1) / 2);
     const cy = Math.round(z + (map.height - 1) / 2);
     const cell = out ? "rock" : map.cells[cy * map.width + cx];
-    if (cell === "raised" || cell === "vent" || cell === "deposit" || pathDistance(x, z) < 0.85) continue;
+    if (["raised", "vent", "nerve", "ice", "ruin", "deposit"].includes(cell) || pathDistance(x, z) < 0.85) continue;
     const lush = fbm(x * 0.45 + 9, z * 0.45 + 3, 31, 3);
     // Building cells stay readable: plants keep to their seams.
     const seam = Math.max(Math.abs(x + map.width / 2 - 0.5 - cx), Math.abs(z + map.height / 2 - 0.5 - cy));
@@ -575,6 +541,8 @@ function matrix(biome: Biome, seed: number) {
     colony: [{ color: 0x3d4548, rough: 0.92, skin: "rock" }, { color: 0x4d565a, rough: 0.92, skin: "rock" }] as [Finish, Finish],
     ember: [{ color: 0x232126, rough: 0.8, skin: "crust" }, { color: 0x35323a, rough: 0.85, skin: "crust" }] as [Finish, Finish],
     hive: [{ color: 0x4a2426, rough: 0.5, skin: "flesh" }, { color: 0xb9b0a0, rough: 0.62, skin: "concrete" }] as [Finish, Finish],
+    frost: [{ color: 0x46566a, rough: 0.85, skin: "rock" }, { color: 0xb7c9da, rough: 0.6, skin: "rock" }] as [Finish, Finish],
+    dune: [{ color: 0x8a6440, rough: 0.92, skin: "rock" }, { color: 0xa8804f, rough: 0.92, skin: "rock" }] as [Finish, Finish],
   }[biome];
   p.add(lump(seed + 20, 4), body, { at: [0, -0.03, 0], scale: [0.4, 0.14, 0.38] });
   for (let i = 0; i < 9; i++) {

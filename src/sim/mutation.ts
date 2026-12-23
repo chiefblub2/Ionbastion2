@@ -1,4 +1,5 @@
 import { ALIENS } from "../content/aliens";
+import { ICE_SLOW } from "../content/economy";
 import { HYBRIDS, second } from "../content/genomes";
 import { HYBRID_PIERCE, MUTATIONS, MUTATION_KINDS, RESIST, RESIST_CAP, WEAKNESS } from "../content/mutations";
 import { TOWERS } from "../content/towers";
@@ -73,9 +74,22 @@ export function graftsOf(mission: Pick<Mission, "hybrids" | "potent" | "twins">,
 /** Seconds a paralysed alien stays safe from the next one. */
 const RECOVERY = 2.5;
 
-/** The effect of a hybrid's genomes on an alien it hit. */
+/** Slows an alien and lets it take more damage, unless something holds it better already. */
+export function hold({ swarm }: Pick<Mission, "swarm">, alien: Alien, spec: { factor: number; duration: number; expose: number }) {
+  const def = ALIENS[alien.kind];
+  // Bosses shrug off half of it.
+  const full = def.phases ? 1 - (1 - spec.factor) / 2 : spec.factor;
+  const chill = swarmChill(swarm);
+  const factor = chill === 1 ? full : 1 - (1 - full) * chill;
+  if (!def.warm && (!alien.slow || alien.slow.factor >= factor)) alien.slow = { factor, left: spec.duration, expose: spec.expose };
+}
+
+/** What a tower does to every alien it hits besides the damage: the slow of an ice cell and the effects of its genomes. */
 export function infect(mission: Mission, tower: Tower, alien: Alien) {
-  if (alien.hp > 0) for (const graft of graftsOf(mission, tower.kind)) apply(mission, tower, alien, graft);
+  if (alien.hp <= 0) return;
+  const { map, mods } = mission;
+  if (map.cells[tower.y * map.width + tower.x] === "ice") hold(mission, alien, { ...ICE_SLOW, factor: 1 - (1 - ICE_SLOW.factor) * (mods?.ground ?? 1), expose: 0 });
+  for (const graft of graftsOf(mission, tower.kind)) apply(mission, tower, alien, graft);
 }
 
 function apply({ swarm }: Mission, tower: Tower, alien: Alien, graft: Graft) {

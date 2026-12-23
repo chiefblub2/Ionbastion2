@@ -16,9 +16,13 @@ import {
   type WebGLRenderer,
   WebGLRenderTarget,
 } from "three";
+import type { Hardship } from "../sim/types";
 import type { BiomeLook } from "./biome";
 import { hash01, noiseTexture } from "./noise";
 import { WORLD } from "./surface";
+
+/** Cold and dust, as light and as a cloud. */
+const GUST: Record<Hardship, { light: number; body: number }> = { cold: { light: 0x9db4ff, body: 0xc4d4e6 }, dust: { light: 0xe0a860, body: 0xb08a5c } };
 
 const DARKNESS = WORLD.uFlash.value;
 /** Render-only seconds; stops with the pause. */
@@ -639,6 +643,53 @@ export class Effects {
     }
   }
 
+  /** What makes life hard for the towers around: snow and sand circling at the edge of it. */
+  gust(at: Vector3, radius: number, what: Hardship) {
+    const { light, body } = GUST[what];
+    for (let i = 0; i < 3; i++) {
+      const a = this.random() * 6.283;
+      const from = at.clone().add(new Vector3(Math.cos(a) * radius, 0.05 + this.random() * 0.3, Math.sin(a) * radius));
+      const velocity = new Vector3(-Math.sin(a) * 1.5, 0.2, Math.cos(a) * 1.5);
+      if (i) this.puff(this.light, { at: from, velocity, color: new Color(light), life: 0.9, size: 0.05, alpha: 0.85 });
+      else this.puff(this.smoke, { at: from, velocity, color: new Color(body), life: 1.1, size: 0.26, grow: 1.8, alpha: 0.36 });
+    }
+  }
+
+  storm(at: Vector3, radius: number, what: Hardship) {
+    const { light, body } = GUST[what];
+    for (const k of [1, 0.7]) this.shock(at, radius * k, light, 0.6);
+    this.flash(at, light, 2.4, radius * 1.4, 0.5);
+    for (let i = 0; i < 12 + radius * 12; i++) {
+      const a = this.random() * 6.283;
+      const r = Math.sqrt(this.random()) * radius;
+      const velocity = new Vector3(-Math.sin(a) * 3 + Math.cos(a), 0.7, Math.cos(a) * 3 + Math.sin(a));
+      const from = at.clone().add(new Vector3(Math.cos(a) * r, 0.1 + this.random() * 0.5, Math.sin(a) * r));
+      if (i % 2) this.puff(this.smoke, { at: from, velocity, color: new Color(body), life: 1.5, size: 0.4, grow: 2.2, alpha: 0.5 });
+      else this.puff(this.light, { at: from, velocity, color: new Color(light), life: 1.1, size: 0.055 });
+    }
+  }
+
+  /** A tower that suffers from it. */
+  hampered(at: Vector3, what: Hardship) {
+    this.puff(this.smoke, { at: at.clone().add(new Vector3((this.random() - 0.5) * 0.6, this.random() * 0.5, (this.random() - 0.5) * 0.6)), velocity: new Vector3(0.5, 0.15, 0.2), color: new Color(GUST[what].body), life: 0.9, size: 0.2, grow: 1.9, alpha: 0.5 });
+  }
+
+  /** An alien turns to ice, or breaks out of it. */
+  ice(at: Vector3, size: number) {
+    this.flash(at, 0x7f9cff, 2, 1 + size, 0.35);
+    this.burst(12, at, 0xcfe4ff, 2.4, { size: 0.045, life: 0.6, gravity: 5 });
+    this.chips(10, at, 0xb4d2ea, 2.2, 0.06 + size * 0.1);
+    this.burst(4, at, 0xc4d6e8, 0.7, { smoke: true, size: 0.25, grow: 2.2, life: 0.9, alpha: 0.5 });
+  }
+
+  /** Something jumps off: dust, and a ring where it stood. */
+  leap(at: Vector3) {
+    const { haze } = this.look.ichor;
+    this.shock(at, 0.8, new Color(haze).lerp(new Color(0xffffff), 0.4).getHex(), 0.35);
+    this.dust(8, at, 0.35, haze, 0.45);
+    this.chips(5, at, haze, 2.4, 0.07);
+  }
+
   furnace(at: Vector3) {
     this.burst(1, at, 0xff6a20, 0.5, { size: 0.26, grow: 1.5, life: 0.5, up: 2, kind: FIRE, alpha: 0.7 });
     this.burst(2, at, 0xff8a3a, 0.9, { size: 0.04, life: 0.8, up: 2 });
@@ -751,7 +802,9 @@ export class Effects {
   }
 
   /** Flakes that sink from the smoke above. */
-  ash(at: Vector3) {
+  ash(at: Vector3, fall?: { color: number; size: number; wind: number }) {
+    // Snow sinks slowly, sand flies past.
+    if (fall) return this.puff(this.smoke, { at, velocity: new Vector3((1 + this.random() * 0.8) * fall.wind, fall.wind > 2 ? -0.5 : -0.95, (this.random() - 0.4) * fall.wind * 0.7), color: new Color(fall.color), life: 6 + this.random() * 4, size: fall.size * (0.6 + this.random() * 0.8), gravity: 0.01, alpha: 0.85 });
     this.puff(this.smoke, { at, velocity: new Vector3(1.4 + this.random() * 1.6, -1.1, (this.random() - 0.5) * 1.4), color: new Color(0x8a807c), life: 7 + this.random() * 4, size: 0.035 + this.random() * 0.03, gravity: 0.02, alpha: 0.6, kind: CHIP });
   }
 

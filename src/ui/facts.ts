@@ -1,9 +1,9 @@
 import { SPECIALS } from "../content/race";
 import { MUTATIONS, RESIST, WEAKNESS } from "../content/mutations";
-import { RAISED_RANGE, VENT_PACE } from "../content/economy";
+import { ICE_SLOW, RAISED_RANGE, RUIN_BOUNTY, VENT_PACE } from "../content/economy";
 import { PARTS, PLAIN } from "../content/parts";
 import { TOWERS } from "../content/towers";
-import type { AlienDef, Attack, CellKind, DamageType, Fit, Graft, Mission, Mods, MutationKind, PartId, TowerDef, TowerKind, TowerLevel } from "../sim/types";
+import type { AlienDef, Attack, CellKind, DamageType, Fit, Graft, Hardship, Mission, Mods, MutationKind, PartId, TowerDef, TowerKind, TowerLevel } from "../sim/types";
 
 /** Every text about values comes from the data, so it can never promise something else. */
 export const num = (v: number) => String(Math.round(v * 10) / 10);
@@ -103,7 +103,8 @@ export function alienTraits(def: AlienDef): string[] {
   const out: string[] = [];
   if (def.phases) out.push("boss");
   if (def.layer === "air") out.push("flying");
-  if (def.armor) out.push(`armor ${def.armor}`);
+  if (def.glide) out.push("flies part of the way");
+  if (def.armor) out.push(`armor ${def.armor}${def.brittle ? ` above ${percent(def.brittle)} HP` : def.hardens ? `, up to ${def.armor + def.hardens} as it loses HP` : ""}`);
   if (def.bite) out.push("attacks drills");
   if (def.split) out.push("splits on death");
   if (def.heal) out.push("heals others");
@@ -111,6 +112,12 @@ export function alienTraits(def: AlienDef): string[] {
   if (def.crust) out.push(`blocks the first ${def.crust} hits`);
   if (def.flare) out.push("stuns nearby towers on death");
   if (def.warm && !def.phases) out.push("immune to slow");
+  if (def.cap) out.push(`one hit deals at most ${percent(def.cap)} of its HP`);
+  if (def.rises) out.push(`comes back once with ${percent(def.rises.share)} HP`);
+  if (def.leap) out.push(`leaps forward below ${percent(def.leap.below)} HP`);
+  if (def.dash) out.push(`${percent(def.dash - 1)} faster until it takes damage`);
+  if (def.aura) out.push(def.aura.what === "cold" ? `nearby towers fire ${percent(def.aura.share)} slower` : `nearby towers have ${percent(def.aura.share)} less range`);
+  if (def.remains) out.push(`on death, nearby towers fire ${percent(def.remains.share)} slower for ${num(def.remains.time)} s`);
   if (def.fury) out.push(`up to ${percent(def.fury)} faster as it loses HP`);
   if (def.veil) out.push(`takes ${percent(def.veil)} less damage unless slowed or stunned`);
   if (def.link) out.push(`nearby aliens share ${percent(def.link.share)} of the damage they take`);
@@ -156,8 +163,13 @@ export function mutationParts(kind: MutationKind, level: number) {
 export const mutationText = (kind: MutationKind, level: number) => mutationParts(kind, level).join(", ");
 export const mutationName = (kind: MutationKind, level: number) => `${MUTATIONS[kind].name} ${roman(level)}`;
 
+/** What aliens take from a tower at the moment. */
+export const hardshipText = ({ cold, dust }: Record<Hardship, number>) => [cold && `fires ${percent(cold)} slower`, dust && `${percent(dust)} less range`].flatMap((t) => t || []);
+
 /** What the cell under a tower gives it. */
 export function cellText(cell: CellKind, { ground = 1, bypass }: Partial<Mods> = {}) {
+  if (cell === "ice") return `Ice cell: hits slow the target by ${percent((1 - ICE_SLOW.factor) * ground)}`;
+  if (cell === "ruin") return `Ruin: kills give ${percent(RUIN_BOUNTY * ground)} more ore`;
   if (cell === "nerve") return "Nerve cell: ignores all alien resistances";
   if (cell === "vent") return `Heat vent: fires ${num((1 / (1 - (1 - VENT_PACE) * ground) - 1) * 100)}% faster`;
   if (cell === "raised") return `Raised cell: +${num(RAISED_RANGE * ground)} range${bypass ? ", ignores all alien resistances" : ""}`;

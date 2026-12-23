@@ -347,6 +347,31 @@ export const RECIPES = {
     versions: 2, level: -5, bus: "big", gap: 0.15, top: 6000,
     make: (r) => mix(1.5, [thump(96, 38, 0.16, 3), 1], [crack(r, 0.01, 700), 0.6], [ring(1.3, 220, BODY.crystal, 0.35, r), 0.5], [air(r, 1500, 200, 0.14), 0.6, 0.02]),
   },
+  // Ice breaks bright and brittle, a desert shell dry and dull.
+  "death-ice": {
+    versions: 4, level: -9, bus: "body", gap: 0.05, top: 6500,
+    make: (r) => mix(1.2, [crack(r, 0.012, 900), 0.9], [crunch(r, 420, 2600, 0.05), 0.8], ...[0.02, 0.07, 0.15, 0.26].map((at): [Wave, number, number] => [ring(0.5, 430 + r() * 520, BODY.crystal, 0.07, r), 0.28, at + r() * 0.03]), [thump(120, 42, 0.1, 3), 0.9], [squelch(r, 1000, 180, 0.1), 0.6, 0.03]),
+  },
+  freeze: {
+    versions: 3, level: -10, bus: "body", gap: 0.15, top: 6500,
+    make: (r) => mix(1.3, [grains(0.7, (t) => 60 + 260 * Math.min(1, t / 0.4), 700, 3200, 0.008, r), 0.9], [ring(1.1, 340 * (0.94 + r() * 0.12), BODY.crystal, 0.22, r), 0.35, 0.3], [thump(105, 40, 0.12, 3), 0.9, 0.32], [shape(filter(noise(0.7, r), "band", glide(1500, 420, 0.4), 1.6), swell(0.2, 0.2, 0.15)), 0.7]),
+  },
+  leap: {
+    versions: 3, level: -12, bus: "body", gap: 0.12, top: 5200,
+    make: (r) => mix(0.9, [shape(filter(noise(0.6, r), "band", glide(320, 1150, 0.2), 1.3), swell(0.08, 0.14, 0.14)), 1], [shape(growl(0.5, glide(210, 330, 0.12), [620, 1400], 40, r), hit(0.12, 0.02)), 0.7], [thump(125, 45, 0.08, 3), 0.9, 0.42]),
+  },
+  blizzard: {
+    versions: 2, level: -8, bus: "body", gap: 0.35, top: 6000,
+    make: (r) => mix(2.1, [shape(filter(noise(1.9, r), "band", (t) => 620 + 380 * Math.sin(t * 5.2), 2.2), swell(0.18, 0.9, 0.35)), 1.1], [grains(1.4, (t) => 160 * Math.exp(-t / 0.5), 900, 3400, 0.01, r), 0.6], [thump(84, 36, 0.2), 0.9], [ring(1.4, 262, BODY.crystal, 0.3, r), 0.22, 0.05]),
+  },
+  sandstorm: {
+    versions: 2, level: -8, bus: "body", gap: 0.35, top: 4200,
+    make: (r) => mix(2.1, [shape(filter(noise(1.9, r), "band", (t) => 380 + 200 * Math.sin(t * 4.1), 1.4), swell(0.22, 0.9, 0.38)), 1.2], [grains(1.7, (t) => 320 * swell(0.3, 0.7, 0.35)(t), 500, 1900, 0.006, r), 0.9], [thump(72, 32, 0.22), 0.9]),
+  },
+  "death-shell": {
+    versions: 4, level: -9, bus: "body", gap: 0.05, top: 4800,
+    make: (r) => mix(1.1, [crack(r, 0.01, 520), 0.8], [crunch(r, 240, 1500, 0.055), 1], [ring(0.25, 260 + r() * 80, BODY.stone, 0.03, r), 0.6, 0.01], [grains(0.8, (t) => 260 * Math.exp(-t / 0.2), 350, 1500, 0.006, r), 0.7, 0.06], [thump(112, 40, 0.1, 3), 0.9], [squelch(r, 850, 170, 0.1), 0.6, 0.03]),
+  },
 } satisfies Record<string, Recipe>;
 
 export type SoundId = keyof typeof RECIPES;

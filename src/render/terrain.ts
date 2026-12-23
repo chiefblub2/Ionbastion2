@@ -21,6 +21,7 @@ import { fbm } from "./noise";
 import { COPPER, DARK, ORANGE, PAINT, STEEL } from "./palette";
 import { PATH_DEPTH, RAISED_HEIGHT, samplePath, worldX, worldZ } from "./space";
 import type { Quality } from "./quality";
+import { spike } from "./bodies/kit";
 import { Parts, SOLID, WORLD, atmosphere, useSkins, ball, box, cyl, limb, plate, ring, turned } from "./surface";
 
 const MARGIN = 4;
@@ -185,14 +186,15 @@ export function createTerrain(map: GameMap, renderer: WebGLRenderer, quality: Qu
       uBuild: build,
       uVein: { value: new Color(look.creep.vein) },
       uCrust: { value: look.creep.crust },
-      uRain: { value: look.wet },
+      uCore: { value: look.creep.plates ? new Color(look.creep.plates.core) : new Color().setRGB(1, 0.22, 0.02) },
+      uRain: { value: look.frozen ? 0 : look.wet },
     });
     shader.fragmentShader = shader.fragmentShader
       .replace(
         "#include <common>",
         /* glsl */ `#include <common>
         uniform sampler2D uBoard; uniform sampler2D uNear; uniform sampler2D uNearRelief; uniform sampler2D uFar; uniform sampler2D uFarRelief; uniform sampler2DArray uTone; uniform sampler2DArray uRelief;
-        uniform vec2 uNearHalf; uniform vec2 uFarHalf; uniform float uLength; uniform float uBuild; uniform vec3 uVein; uniform float uCrust; uniform float uRain;`,
+        uniform vec2 uNearHalf; uniform vec2 uFarHalf; uniform float uLength; uniform float uBuild; uniform vec3 uVein; uniform float uCrust; uniform vec3 uCore; uniform float uRain;`,
       )
       .replace(
         "#include <color_fragment>",
@@ -230,7 +232,7 @@ export function createTerrain(map: GameMap, renderer: WebGLRenderer, quality: Qu
         bool own = board.r < 1.05 && all(lessThan(abs(w), uHalf + ${(MARGIN - 0.1).toFixed(1)}));
         if (own) {
           float pulse = pow(.5 + .5 * sin(board.g * uLength * .8 - uTime * 2.2), 6.);
-          totalEmissiveRadiance += mix(uVein, vec3(1., .22, .02), form.z * form.z * .55 * uCrust) * form.z * (mix(.3, .55, uCrust) + pulse * 1.1);
+          totalEmissiveRadiance += mix(uVein, uCore, form.z * form.z * .55 * uCrust) * form.z * (mix(.3, .55, uCrust) + pulse * 1.1);
         } else {
           float flow = texture2D(uNoise, w * .3 + vec2(uTime * .012, uTime * .008)).r;
           float heat = smoothstep(.12, 1., form.z) * (.4 + flow);
@@ -272,6 +274,33 @@ function platforms(map: GameMap) {
         const at = (r: number, y: number, bend: number): [number, number, number] => [x + Math.cos(a + bend) * r, y, z + Math.sin(a + bend) * r];
         parts.add(limb([at(0.02, 0.09, 0), at(0.2, 0.07, 0.25), at(0.34, 0.03, -0.1), at(0.47, 0.012, 0.12)], 0.026, 0.009, 5, 8), { color: NERVE, rough: 0.3, glow: 1.3 });
       }
+      return;
+    }
+    if (cell === "ice") {
+      // A coolant plate frozen over: splinters round a hexagon of clear ice.
+      parts.add(plate(0.52, 0.06, 6, 0.02), DARK, { at: [x, -0.02, z] });
+      parts.add(plate(0.42, 0.03, 6, 0.012), { color: 0x2f6fb8, rough: 0.07, glow: 0.5 }, { at: [x, 0.03, z] });
+      parts.add(ring(0.44, 0.02, 6), STEEL, { at: [x, 0.05, z] });
+      for (let k = 0; k < 10; k++) {
+        const a = k * 0.628 + x;
+        const [c, s] = [Math.cos(a), Math.sin(a)];
+        const tall = 0.07 + (k % 3) * 0.045;
+        parts.add(spike([x + c * 0.44, 0, z + s * 0.44], [x + c * 0.5, tall, z + s * 0.5], 0.035, 5, k), { color: 0xc4def2, rough: 0.14 });
+      }
+      return;
+    }
+    if (cell === "ruin") {
+      // The floor of a buried hall: worn blocks around an inlay that still glows.
+      const old = { color: 0xb59a72, rough: 0.85, skin: "concrete" as const };
+      for (let k = 0; k < 4; k++) for (const t of [-1, 1]) {
+        const a = k * Math.PI / 2;
+        const [c, s] = [Math.cos(a), Math.sin(a)];
+        const lift = ((k * 2 + t + 1) % 3) * 0.018;
+        parts.add(box(0.2, 0.1 + lift, 0.42, 0.018), old, { at: [x + c * 0.37 - s * 0.2 * t, 0.02 + lift / 2, z + s * 0.37 + c * 0.2 * t], rot: [0, -a, 0] });
+      }
+      parts.add(box(0.54, 0.05, 0.54, 0.02), { ...old, color: 0x8a7252 }, { at: [x, 0.02, z] });
+      parts.add(ring(0.19, 0.018, 24), { color: 0xffb648, rough: 0.35, metal: 0.4, glow: 0.8 }, { at: [x, 0.05, z] });
+      for (let k = 0; k < 4; k++) parts.add(box(0.1, 0.02, 0.025, 0.006), { color: 0xffb648, rough: 0.35, metal: 0.4, glow: 0.8 }, { at: [x + Math.cos(k * 1.571 + 0.785) * 0.1, 0.05, z + Math.sin(k * 1.571 + 0.785) * 0.1], rot: [0, -k * 1.571 - 0.785, 0] });
       return;
     }
     if (cell !== "raised") return;

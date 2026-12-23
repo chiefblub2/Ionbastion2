@@ -1,8 +1,8 @@
 import { ALIENS } from "../content/aliens";
-import { RAISED_RANGE, VENT_PACE } from "../content/economy";
+import { RAISED_RANGE, RUIN_BOUNTY, VENT_PACE } from "../content/economy";
 import { TOWERS } from "../content/towers";
 import { BASE_MODS } from "../content/relics";
-import { armorOf, canHit, linkedTo, phaseOf, shieldOn, silence, spawn, veilOn } from "./aliens";
+import { armorOf, canHit, linkedTo, phaseOf, shieldOn, silence, spawn, storm, veilOn } from "./aliens";
 import { fitOf, fitted } from "./fit";
 import type { Game } from "./game";
 import { damageFactor, infect, pierceOf } from "./mutation";
@@ -50,7 +50,7 @@ interface Hit {
 
 /** The single way to hurt an alien. */
 export function damage(game: Game, alien: Alien, { amount, type, source, overTime, echo, shared }: Hit) {
-  if (alien.hp <= 0) return;
+  if (alien.hp <= 0 || alien.ice) return;
   const s = game.state;
   const { swarm, map, mods = BASE_MODS } = game.mission;
   if (alien.crust) {
@@ -72,9 +72,11 @@ export function damage(game: Game, alien: Alien, { amount, type, source, overTim
     amount *= 1 - share;
     for (const other of others) damage(game, other, { amount: part, type, source, overTime: true, echo, shared: true });
   }
-  let dealt = Math.min(alien.hp, amount);
   const at = pointAt(map, alien.distance);
   const def = ALIENS[alien.kind];
+  const cap = before ? before.cap : def.cap;
+  if (cap && !overTime) amount = Math.min(amount, alien.maxHp * cap);
+  let dealt = Math.min(alien.hp, amount);
   if (mods.finish && !def.phases && alien.hp - dealt < alien.maxHp * mods.finish) dealt = alien.hp;
   alien.hp -= dealt;
   if (before?.adapt) alien.hurt = { ...alien.hurt, [type]: (alien.hurt?.[type] ?? 0) + dealt };
@@ -86,13 +88,24 @@ export function damage(game: Game, alien: Alien, { amount, type, source, overTim
     if (after && after !== before) game.emit({ type: "phase", alien: alien.id, phase: def.phases!.indexOf(after) + 1 });
     return;
   }
+  if (def.rises && !alien.risen) {
+    // Its first death: it stands frozen until it comes back, and whatever clung to it is gone.
+    alien.risen = true;
+    alien.hp = alien.maxHp * def.rises.share;
+    alien.ice = def.rises.time;
+    for (const mark of ["slow", "acid", "crack", "spores", "stun", "drag"] as const) delete alien[mark];
+    game.emit({ type: "freeze", alien: alien.id, at });
+    return;
+  }
   if (tower) tower.kills++;
   s.kills++;
-  const bounty = Math.round(def.bounty * (mods.bounty ?? 1));
+  const ruin = tower && map.cells[tower.y * map.width + tower.x] === "ruin" ? RUIN_BOUNTY * (mods.ground ?? 1) : 0;
+  const bounty = Math.round(def.bounty * (mods.bounty ?? 1) * (1 + ruin));
   s.ore += bounty;
   s.income.kills += bounty;
   game.emit({ type: "death", alien: alien.id, kind: alien.kind, at, damage: type, bounty });
   for (let i = 0; i < (def.split?.count ?? 0); i++) spawn(game, def.split!.alien, alien.distance + 0.25 - i * 0.16);
+  if (def.remains) storm(game, at, def.remains);
   if (def.flare) {
     silence(game, at, def.flare.radius, def.flare.time);
     game.emit({ type: "flare", at, radius: def.flare.radius });
@@ -115,7 +128,7 @@ export function damage(game: Game, alien: Alien, { amount, type, source, overTim
 export function tickAcid(game: Game, dt: number) {
   for (const alien of [...game.state.aliens]) {
     const acid = alien.acid;
-    if (!acid) continue;
+    if (!acid || alien.ice) continue;
     damage(game, alien, { amount: acid.dps * Math.min(dt, acid.left), type: "acid", source: acid.source, overTime: true });
     acid.left -= dt;
     if (acid.left <= 0) delete alien.acid;

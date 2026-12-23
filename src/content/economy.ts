@@ -4,6 +4,10 @@ export const SELL_SHARE = 0.7;
 export const RAISED_RANGE = 0.6;
 /** Time between shots of a tower on a heat vent, as a factor. */
 export const VENT_PACE = 0.8;
+/** How a hit from a tower on an ice cell slows its target. */
+export const ICE_SLOW = { factor: 0.75, duration: 1.2 };
+/** Extra ore for kills of a tower in a ruin, as a share. */
+export const RUIN_BOUNTY = 0.5;
 /** Ore for every cleared wave: base plus this much per wave number. */
 export const WAVE_BONUS = { base: 14, perWave: 3 };
 /** Extra ore for calling the next wave while the last one is still on its way. It makes up for the time the drills lose. */

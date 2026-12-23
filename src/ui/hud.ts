@@ -6,7 +6,7 @@ import { towersOf } from "../content/builders";
 import { TOWERS } from "../content/towers";
 import { GENOMES, HYBRIDS } from "../content/genomes";
 import { RELICS } from "../content/relics";
-import { phaseOf } from "../sim/aliens";
+import { hardshipOf, phaseOf } from "../sim/aliens";
 import { buildPrice, towerStats } from "../sim/combat";
 import { type Game, canCallEarly, earlyBonus, sellValue, topLevel } from "../sim/game";
 import { waveOf } from "../sim/mutation";
@@ -14,7 +14,7 @@ import { depositAt, drillMaxHp, drillPrice, drillRate, repairPrice, opens } from
 import type { Mission, AlienKind, Command, Drill, Genome, MutationKind, Point, Priority, Refusal, RelicKind, Tower, TowerKind } from "../sim/types";
 import { PARTS } from "../content/parts";
 import { genesOf, graftsOf } from "../sim/mutation";
-import { alienTraits, cellText, drillText, graftText, mutationName, mutationParts, mutationText, partText, perMinute, specialText, targetText, towerRows } from "./facts";
+import { alienTraits, cellText, drillText, graftText, hardshipText, mutationName, mutationParts, mutationText, partText, perMinute, specialText, targetText, towerRows } from "./facts";
 import { COMPACT, touching } from "./device";
 import { byKeys } from "./keys";
 import { type Hint, type Seen, guideOf } from "./guide";
@@ -395,7 +395,7 @@ export class Hud {
       const { second, twin } = genesOf(mission, unit.kind);
       const [graft, other] = graftsOf(mission, unit.kind);
       title = graft?.name ?? def.name;
-      sub = `${def.type ? `<span class="type ${def.type}">${def.type} damage</span> · ` : ""}${targetText(def)}${unit.stunned ? " · stunned" : ""}`;
+      sub = `${def.type ? `<span class="type ${def.type}">${def.type} damage</span> · ` : ""}${targetText(def)}${unit.stunned ? " · stunned" : hardshipText(hardshipOf(this.game, unit)).map((t) => ` · ${t}`).join("")}`;
       const note = (g: Genome, text: string) => `<p class="graft" style="--g:${GENOMES[g].color}">${text}</p>`;
       if (graft) graftNote = note(genome!, `${second ? "Mutation II: " : ""}${graftText(graft)}`) + (other ? note(twin!, graftText(other)) : "");
       const fitted = mission.parts?.[unit.kind];

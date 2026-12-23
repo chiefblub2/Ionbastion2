@@ -1,9 +1,9 @@
 import { ALIENS } from "../content/aliens";
 import { TOWERS } from "../content/towers";
-import { canHit } from "./aliens";
+import { callersOf, canHit, hardshipOf, layerOf } from "./aliens";
 import { around, strike, towerStats } from "./combat";
 import type { Game } from "./game";
-import { graftsOf, infect, swarmChill } from "./mutation";
+import { graftsOf, hold, infect, swarmChill } from "./mutation";
 import { dist, pointAt } from "./path";
 import { lay, leaveCloud, placeFor, throwBlade } from "./traps";
 import type { Alien, Attack, Point, Tower, TowerLevel } from "./types";
@@ -21,16 +21,22 @@ export function attack(game: Game, dt: number) {
   const s = game.state;
   const map = game.mission.map;
   const at = (alien: Alien) => pointAt(map, alien.distance);
+  const callers = callersOf(game);
   for (const tower of s.towers) {
+    const { cold, dust } = hardshipOf(game, tower, callers);
+    for (const what of ["cold", "dust"] as const) if (tower[what] && (tower[what].left -= dt) <= 0) delete tower[what];
     if (tower.stunned) {
       tower.stunned -= dt;
       if (tower.stunned <= 0) delete tower.stunned;
       continue;
     }
-    tower.cooldown = Math.max(0, tower.cooldown - dt);
+    // Cold lets time pass slower for a tower, whatever it counts.
+    const pass = dt * (1 - cold);
+    tower.cooldown = Math.max(0, tower.cooldown - pass);
     if (tower.cooldown > 0) continue;
     const def = TOWERS[tower.kind];
-    const stats = towerStats(game.mission, tower);
+    const own = towerStats(game.mission, tower);
+    const stats = dust ? { ...own, range: own.range * (1 - dust) } : own;
     const min = stats.attack.kind === "shell" ? stats.attack.minRange : 0;
     // Mines need no target, only a free place on the path.
     if (stats.attack.kind === "mines") {
@@ -47,7 +53,7 @@ export function attack(game: Game, dt: number) {
       });
       continue;
     }
-    if (stats.attack.kind === "gate" && !load(tower, stats, dt)) continue;
+    if (stats.attack.kind === "gate" && !load(tower, stats, pass)) continue;
     let target: Alien | undefined;
     for (const alien of s.aliens) {
       if (!canHit(def.targets, alien) || (WANTS[stats.attack.kind] as ((a: Alien, s: Attack) => boolean) | undefined)?.(alien, stats.attack) === false) continue;
@@ -92,16 +98,6 @@ function load(tower: Tower, { interval, attack }: TowerLevel, dt: number) {
   }
   if (attack.kind === "gate" && charge.left >= attack.count) delete tower.charge;
   return charge.left > 0;
-}
-
-/** Slows an alien and lets it take more damage, unless something holds it better already. */
-function hold({ mission }: Game, alien: Alien, spec: { factor: number; duration: number; expose: number }) {
-  const def = ALIENS[alien.kind];
-  // Bosses shrug off half of it.
-  const full = def.phases ? 1 - (1 - spec.factor) / 2 : spec.factor;
-  const chill = swarmChill(mission.swarm);
-  const factor = chill === 1 ? full : 1 - (1 - full) * chill;
-  if (!def.warm && (!alien.slow || alien.slow.factor >= factor)) alien.slow = { factor, left: spec.duration, expose: spec.expose };
 }
 
 type Fire = { [K in Attack["kind"]]: (game: Game, tower: Tower, stats: TowerLevel, spec: Extract<Attack, { kind: K }>, target: Alien, at: (a: Alien) => Point) => void };
@@ -161,7 +157,7 @@ const FIRE: Fire = {
   frost(game, tower, stats, spec, _target, at) {
     game.emit({ type: "frost", tower: tower.id, radius: stats.range });
     for (const alien of around(game, tower, tower, stats.range, at)) {
-      hold(game, alien, spec);
+      hold(game.mission, alien, spec);
       infect(game.mission, tower, alien);
     }
   },
@@ -177,7 +173,7 @@ const FIRE: Fire = {
     const to = at(target);
     game.emit({ type: "harpoon", tower: tower.id, to, alien: target.id, radius: spec.radius });
     for (const alien of around(game, tower, to, spec.radius, at)) {
-      if (ALIENS[alien.kind].layer !== "air") continue;
+      if (layerOf(alien) !== "air" && !alien.down) continue;
       alien.down = { left: spec.duration, time: spec.duration };
       strike(game, tower, alien, stats.damage);
     }
@@ -185,7 +181,7 @@ const FIRE: Fire = {
   pull(game, tower, stats, spec, _target, at) {
     const near = around(game, tower, tower, stats.range, at);
     for (const alien of near) {
-      hold(game, alien, spec);
+      hold(game.mission, alien, spec);
       infect(game.mission, tower, alien);
     }
     const caught = near.filter((a) => !a.drag);
