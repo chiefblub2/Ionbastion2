@@ -68,7 +68,10 @@ test("a second dose costs more, needs the second act and is lost with the genome
   const run = camp();
   expect(splicePrice(run, "railgun", "chitin")).toBe(RUN.second);
   expect(canSplice({ ...run, act: 1 }, "railgun", "chitin")).toBe(false);
-  expect(canSplice(camp({ genomes: { chitin: RUN.second - 1, spore: 9, synapse: 9 } }), "railgun", "chitin")).toBe(false);
+  // Its own type pays first, others fill in, but one of its own is needed.
+  expect(canSplice(camp({ genomes: { chitin: 0, spore: 9, synapse: 9 } }), "railgun", "chitin")).toBe(false);
+  expect(canSplice(camp({ genomes: { chitin: 1, spore: RUN.second - 2, synapse: 0 } }), "railgun", "chitin")).toBe(false);
+  expect(splice(camp({ genomes: { chitin: 1, spore: RUN.second, synapse: 0 } }), "railgun", "chitin").genomes).toEqual({ chitin: 0, spore: 1, synapse: 0 });
   const strong = splice(run, "railgun", "chitin");
   expect(strong.potent).toEqual(["railgun"]);
   expect(strong.genomes.chitin).toBe(9 - RUN.second);

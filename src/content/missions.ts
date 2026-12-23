@@ -384,7 +384,7 @@ export const HIVE_MISSIONS: Stage[] = [
     name: "The Gullet",
     map: GULLET,
     ore: 820,
-    toughness: 4.8,
+    toughness: 4.9,
     waves: [
       mix({ skitter: 19 }),
       mix({ shade: 8, mite: 33 }),
@@ -424,7 +424,7 @@ export const HIVE_MISSIONS: Stage[] = [
     name: "Marrow Works",
     map: MARROW,
     ore: 880,
-    toughness: 6.3,
+    toughness: 6.5,
     waves: [
       mix({ ravager: 5 }),
       mix({ carrier: 3, skitter: 8 }),
@@ -467,7 +467,7 @@ export const HIVE_MISSIONS: Stage[] = [
     name: "The Ossuary",
     map: OSSUARY,
     ore: 960,
-    toughness: 8.7,
+    toughness: 9,
     waves: [
       mix({ shade: 13 }),
       mix({ binder: 2, ravager: 6 }),
@@ -510,7 +510,7 @@ export const HIVE_MISSIONS: Stage[] = [
     name: "The Cortex",
     map: CORTEX,
     ore: 1040,
-    toughness: 7.4,
+    toughness: 7.6,
     waves: [
       mix({ ravager: 4, skitter: 13 }),
       mix({ binder: 2, shade: 19 }),

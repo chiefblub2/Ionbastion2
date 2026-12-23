@@ -258,13 +258,33 @@ export function splicePrice(run: Run, tower: TowerKind, genome: Genome) {
   return step && PRICE[step];
 }
 
-export const canSplice = (run: Run, tower: TowerKind, genome: Genome) =>
-  inWorkshop(run) && run.genomes[genome] >= (splicePrice(run, tower, genome) ?? Infinity);
+type Bill = Partial<Record<Genome, number>>;
+/** The genomes that pay a price: of `own` first, which must be among them, then one after the other of the type there is most of; nothing when there are too few. */
+function billFor(genomes: Run["genomes"], price: number, own?: Genome): Bill | undefined {
+  const left = { ...genomes };
+  const bill: Bill = {};
+  if (own && !left[own]) return undefined;
+  for (let i = price; i > 0; i--) {
+    const next = own && left[own] ? own : GENOME_KINDS.reduce((top, g) => (left[g] > left[top] ? g : top));
+    if (!left[next]) return undefined;
+    left[next]--;
+    bill[next] = (bill[next] ?? 0) + 1;
+  }
+  return bill;
+}
+const pay = ({ genomes }: Run, bill: Bill) => Object.fromEntries(GENOME_KINDS.map((g) => [g, genomes[g] - (bill[g] ?? 0)])) as Run["genomes"];
+
+/** What pays for a tower's next step with a genome. */
+export function spliceBill(run: Run, tower: TowerKind, genome: Genome) {
+  const price = splicePrice(run, tower, genome);
+  return price ? billFor(run.genomes, price, genome) : undefined;
+}
+export const canSplice = (run: Run, tower: TowerKind, genome: Genome) => inWorkshop(run) && !!spliceBill(run, tower, genome);
 
 export function splice(run: Run, tower: TowerKind, genome: Genome): Run {
   if (!canSplice(run, tower, genome)) return run;
   const step = stepOf(run, tower, genome);
-  const paid: Run = { ...run, genomes: { ...run.genomes, [genome]: run.genomes[genome] - splicePrice(run, tower, genome)! } };
+  const paid: Run = { ...run, genomes: pay(run, spliceBill(run, tower, genome)!) };
   if (step === "add" || step === "swap") return { ...paid, twins: { ...run.twins, [tower]: genome } };
   // A new genome starts at level I.
   const others = (run.potent ?? []).filter((t) => t !== tower);
@@ -279,18 +299,8 @@ export function splice(run: Run, tower: TowerKind, genome: Genome): Run {
 /** What the next part of a tower costs: more with every part it has. */
 export const partPrice = (run: Pick<Run, "owned">, tower: TowerKind) => RUN.parts[Math.min(run.owned?.[tower]?.length ?? 0, RUN.parts.length - 1)];
 
-/** The genomes that pay for the next part of a tower, one after the other of the type the player has most of; nothing when there are too few. */
-export function billOf(run: Pick<Run, "genomes" | "owned">, tower: TowerKind): Partial<Record<Genome, number>> | undefined {
-  const left = { ...run.genomes };
-  const bill: Partial<Record<Genome, number>> = {};
-  for (let i = partPrice(run, tower); i > 0; i--) {
-    const most = GENOME_KINDS.reduce((top, g) => (left[g] > left[top] ? g : top));
-    if (!left[most]) return undefined;
-    left[most]--;
-    bill[most] = (bill[most] ?? 0) + 1;
-  }
-  return bill;
-}
+/** What pays for the next part of a tower: genomes of any type. */
+export const billOf = (run: Pick<Run, "genomes" | "owned">, tower: TowerKind) => billFor(run.genomes, partPrice(run, tower));
 
 export const owns = (run: Pick<Run, "owned">, tower: TowerKind, part: PartId) => !!run.owned?.[tower]?.includes(part);
 const matches = (tower: TowerKind, part: PartId) => (PARTS[part].tower ?? tower) === tower;
@@ -308,9 +318,7 @@ export function fitPart(run: Run, tower: TowerKind, part: PartId): Run {
 export function buyPart(run: Run, tower: TowerKind, part: PartId): Run {
   const bill = billOf(run, tower);
   if (!inWorkshop(run) || !bill || owns(run, tower, part) || !matches(tower, part)) return run;
-  const genomes = { ...run.genomes };
-  for (const g of GENOME_KINDS) genomes[g] -= bill[g] ?? 0;
-  return fitPart({ ...run, genomes, owned: { ...run.owned, [tower]: [...(run.owned?.[tower] ?? []), part] } }, tower, part);
+  return fitPart({ ...run, genomes: pay(run, bill), owned: { ...run.owned, [tower]: [...(run.owned?.[tower] ?? []), part] } }, tower, part);
 }
 
 /** Core points a camp repairs, and genomes it gives. */

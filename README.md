@@ -9,8 +9,8 @@ A single-player roguelite tower defense in 3D, in the browser. The aliens become
 | Act II boss: Pyre Tyrant | Act III boss: Hive Mind |
 | --- | --- |
 | ![The Pyre Tyrant between lava and heat vents](docs/images/pyre-tyrant.webp) | ![The Hive Mind among mutated towers](docs/images/hive-mind.webp) |
-| **Choose your next mission** | **Mutate towers in a camp** |
-| ![The act map with two missions to choose from](docs/images/act-map.webp) | ![The Tower Lab in a camp](docs/images/tower-lab.webp) |
+| **Choose your next mission** | **Upgrade towers in the Workshop** |
+| ![The act map with two missions to choose from](docs/images/act-map.webp) | ![The Workshop with a mutated tower and its weapon parts](docs/images/workshop.webp) |
 
 ## How to play
 

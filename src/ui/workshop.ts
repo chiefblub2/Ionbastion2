@@ -3,7 +3,7 @@ import { ACTS } from "../content/missions";
 import { PARTS, SLOTS, partsFor, slotName } from "../content/parts";
 import { modsOf } from "../content/relics";
 import { TOWERS, TOWER_KINDS } from "../content/towers";
-import { type Run, type Step, billOf, buyPart, canSplice, fitPart, owns, partPrice, splice, splicePrice, stepOf } from "../run/run";
+import { type Run, type Step, billOf, buyPart, canSplice, fitPart, owns, partPrice, splice, spliceBill, splicePrice, stepOf } from "../run/run";
 import { buildPrice, towerStats } from "../sim/combat";
 import { fitOf } from "../sim/fit";
 import { LEVELS } from "../content/economy";
@@ -116,6 +116,8 @@ function aboutOf(run: Run, { tower, place, pick }: Bench) {
   return graftText(run.hybrids[tower] === pick && run.potent?.includes(tower) ? second(graft) : graft);
 }
 
+const billText = (bill: Partial<Record<Genome, number>>) => GENOME_KINDS.filter((g) => bill[g]).map((g) => `${bill[g]} ${GENOMES[g].name}`).join(" + ");
+
 /** The one button that acts, and why it may not. */
 function actHtml(run: Run, { tower, place, pick }: Bench) {
   const button = (text: string, off = false, plain = false) => `<button class="go${plain ? " plain" : ""}" data-a="install"${off ? " disabled" : ""}>${text}</button>`;
@@ -124,13 +126,14 @@ function actHtml(run: Run, { tower, place, pick }: Bench) {
     const step = stepOf(run, tower, pick);
     const price = splicePrice(run, tower, pick);
     if (!step) return button(run.potent?.includes(tower) || run.twins?.[tower] === pick ? "Max level" : "Level II from Act II on", true, true);
-    return button(`${STEPS[step]} · ${price} ${GENOMES[pick].name}`, !canSplice(run, tower, pick));
+    const bill = spliceBill(run, tower, pick);
+    return bill ? button(`${STEPS[step]} · ${billText(bill)}`) : button(price === 1 ? `Needs 1 ${GENOMES[pick].name}` : `Needs ${price} genomes, at least 1 ${GENOMES[pick].name}`, true);
   }
   if (run.parts?.[tower]?.includes(pick)) return button("Remove", false, true);
   if (owns(run, tower, pick)) return button("Install · owned");
   const bill = billOf(run, tower);
   const price = partPrice(run, tower);
-  return bill ? button(`Install · ${GENOME_KINDS.filter((g) => bill[g]).map((g) => `${bill[g]} ${GENOMES[g].name}`).join(" + ")}`) : button(`Needs ${price} genome${price > 1 ? "s" : ""}`, true);
+  return bill ? button(`Install · ${billText(bill)}`) : button(`Needs ${price} genome${price > 1 ? "s" : ""}`, true);
 }
 
 export function workshopHtml(run: Run, bench: Bench, icon: (kind: TowerKind) => string, genomes: string) {

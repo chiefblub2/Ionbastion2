@@ -11,9 +11,9 @@ export const RUN = {
   parts: [1, 2, 3],
   /** Genomes a splice costs. */
   spliceGenomes: 1,
-  /** Genomes of its own type that raise a mutated tower to level II, from the second act on. */
+  /** Genomes that raise a mutated tower to level II, from the second act on. One must be of its type, others may fill in. */
   second: 4,
-  /** Genomes that give a mutated tower another one beside its own, from the third act on. */
+  /** The same for another genome beside its own, from the third act on. */
   twin: 5,
   /** Core points a camp repairs. */
   repair: 7,
