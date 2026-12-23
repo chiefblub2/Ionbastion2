@@ -80,6 +80,7 @@ export const MISSIONS: Stage[] = [
     ore: 380,
     core: 20,
     hpGrowth: 0.24,
+    toughness: 1.06,
     waves: [
       [g("skitter", 14, 0.8)],
       [g("broodsac", 4, 2.4), g("skitter", 8, 0.8, 4)],
@@ -123,6 +124,7 @@ export const MISSIONS: Stage[] = [
     ore: 440,
     core: 20,
     hpGrowth: 0.24,
+    toughness: 1.1,
     waves: [
       [g("skitter", 18, 0.6)],
       [g("burrower", 6, 1.8)],
@@ -166,7 +168,7 @@ export const MISSIONS: Stage[] = [
     ore: 520,
     core: 20,
     hpGrowth: 0.24,
-    toughness: 1.1,
+    toughness: 1.22,
     waves: [
       [g("skitter", 24, 0.5)],
       [g("gnawer", 8, 1.5), g("mender", 2, 4, 3)],
@@ -211,7 +213,7 @@ export const RIFT_MISSIONS: Stage[] = [
     name: "Cinder Gate",
     map: GATE,
     ore: 520,
-    toughness: 1.85,
+    toughness: 2,
     waves: [
       [g("cinderling", 14, 0.8)],
       [g("skitter", 26, 0.45), g("cinderling", 8, 1, 4)],
@@ -251,7 +253,7 @@ export const RIFT_MISSIONS: Stage[] = [
     name: "Slag Works",
     map: SLAG,
     ore: 570,
-    toughness: 2.2,
+    toughness: 2.4,
     waves: [
       [g("cinderling", 18, 0.65)],
       [g("emberwing", 10, 1)],
@@ -294,7 +296,7 @@ export const RIFT_MISSIONS: Stage[] = [
     name: "Ashfall Span",
     map: SPAN,
     ore: 620,
-    toughness: 2.8,
+    toughness: 3.1,
     waves: [
       [g("skitter", 34, 0.35)],
       [g("ashweaver", 2, 5, 1), g("cinderling", 18, 0.6)],
@@ -337,7 +339,7 @@ export const RIFT_MISSIONS: Stage[] = [
     name: "The Crucible",
     map: CRUCIBLE,
     ore: 690,
-    toughness: 2.4,
+    toughness: 2.65,
     waves: [
       [g("cinderling", 28, 0.4)],
       [g("slagback", 8, 1.8), g("ashweaver", 2, 5, 3)],
@@ -382,7 +384,7 @@ export const HIVE_MISSIONS: Stage[] = [
     name: "The Gullet",
     map: GULLET,
     ore: 820,
-    toughness: 4.4,
+    toughness: 4.8,
     waves: [
       mix({ skitter: 19 }),
       mix({ shade: 8, mite: 33 }),
@@ -422,7 +424,7 @@ export const HIVE_MISSIONS: Stage[] = [
     name: "Marrow Works",
     map: MARROW,
     ore: 880,
-    toughness: 5.8,
+    toughness: 6.3,
     waves: [
       mix({ ravager: 5 }),
       mix({ carrier: 3, skitter: 8 }),
@@ -465,7 +467,7 @@ export const HIVE_MISSIONS: Stage[] = [
     name: "The Ossuary",
     map: OSSUARY,
     ore: 960,
-    toughness: 8,
+    toughness: 8.7,
     waves: [
       mix({ shade: 13 }),
       mix({ binder: 2, ravager: 6 }),
@@ -508,7 +510,7 @@ export const HIVE_MISSIONS: Stage[] = [
     name: "The Cortex",
     map: CORTEX,
     ore: 1040,
-    toughness: 6.8,
+    toughness: 7.4,
     waves: [
       mix({ ravager: 4, skitter: 13 }),
       mix({ binder: 2, shade: 19 }),

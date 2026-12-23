@@ -5,7 +5,7 @@ import { spawn } from "../sim/aliens";
 import { Game } from "../sim/game";
 import { shareText } from "../ui/screens";
 import { KEPT_RUNS, type RunRecord, dailySeed, dayOf, newRecord, openTo, parseRecord, settle } from "./record";
-import { type Run, choose, missionOf, newRun, repair } from "./run";
+import { type Run, choose, missionOf, newRun, gather, repair } from "./run";
 import { onPaper } from "./sample";
 import { parseRun } from "./storage";
 
@@ -81,7 +81,7 @@ test("every difficulty keeps the rules before it and changes the run", () => {
     const last = missionOf(choose(onPaper(run, boss), 0));
     const game = new Game(last);
     const camp = onPaper(run, (r) => r.phase === "camp");
-    return { rules: rulesOf(difficulty), run, waves: last.specials!.length, alien: spawn(game, "gnawer").maxHp, boss: spawn(game, ACTS[0].boss).maxHp, camp: repair({ ...camp, core: 1 }).core - 1 };
+    return { rules: rulesOf(difficulty), run, waves: last.specials!.length, alien: spawn(game, "gnawer").maxHp, boss: spawn(game, ACTS[0].boss).maxHp, camp: repair({ ...camp, core: 1 }).core - 1, supply: gather(camp, "spore").genomes.spore - camp.genomes.spore };
   };
   const levels = Array.from({ length: MAX_DIFFICULTY + 1 }, (_, d) => at(d));
   const [normal, hp, mutation, repairs, specials, bosses] = levels;
@@ -89,8 +89,9 @@ test("every difficulty keeps the rules before it and changes the run", () => {
   expect(normal.run.swarm).toEqual({});
   expect(hp.alien).toBeGreaterThan(normal.alien);
   expect(Object.values(hp.run.swarm)).toHaveLength(0);
-  expect(Object.values(mutation.run.swarm)).toEqual([1]);
+  expect(Object.values(mutation.run.swarm)).toEqual([rulesOf(2).mutation]);
   expect(repairs.camp).toBeLessThan(mutation.camp);
+  expect(repairs.supply).toBeLessThan(mutation.supply);
   expect(specials.waves).toBeGreaterThan(repairs.waves);
   expect(bosses.boss).toBeGreaterThan(specials.boss);
   expect(bosses.alien).toBe(specials.alien);

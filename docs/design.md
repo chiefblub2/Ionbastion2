@@ -15,7 +15,8 @@
 - **Position:** bends, chokepoints and a few raised cells (more range) make cells differ. The build preview shows range and covered path.
 - **Mining:** drills stand on deposits and work only during waves; every deposit is finite. Each drill level digs faster and reaches deeper, so it opens more of the deposit instead of only emptying it sooner; what is open stays open, also after a sale. Rich deposits lie near the path. Some aliens bite drills in passing; damaged drills can be repaired.
 - **Ore** pays for towers, upgrades and drills and lasts one mission. Kills pay little. It is the only thing drills bring, and it is useful at once.
-- **Genomes** stay with the run and pay for hybrids. In the second act more of the same genome raises a hybrid to level II; another genome starts at level I again. In the third act a tower carries two genomes at once.
+- **Workshop**, open before every mission: each tower type has a slot for its barrel, its power and its base, and one for its genome. A part applies to all towers of the type for the rest of the run, stays with the player and is switched for free. The large model shows it before it is bought.
+- **Genomes** stay with the run and pay for hybrids and parts; every won mission brings one, mutated aliens more. In the second act more of the same genome raises a hybrid to level II; another genome starts at level I again. In the third act a tower carries two genomes at once.
 - **Damage types:** Kinetic, Thermal, Shock, Acid.
 - **Mutation:** the interface shows what the swarm is learning while the player deals the damage, and the next mutation before the route choice. Resistances are capped, and every mutation has a weakness.
 - **Run:** core damage carries over between missions; a loss ends the run.
@@ -59,8 +60,8 @@ Every win opens the next level. A level keeps the rules of those before it.
 | Level | New rule |
 | --- | --- |
 | 1 | Aliens have more HP |
-| 2 | Aliens start with one mutation |
-| 3 | Camps repair less |
+| 2 | Aliens start with a mutation at level II |
+| 3 | Camps repair less and give fewer genomes |
 | 4 | Two special waves per mission, with more HP |
 | 5 | Bosses have more HP |
 
@@ -97,6 +98,7 @@ Not included: multiplayer, editor, campaign, permanent progression, music.
 - [x] 11 Variety: wave lists, special waves, mutation level II, stronger Flak and Cryo Field
 - [x] 12 Third act
 - [x] 13 Reasons for the next run: difficulty 1 to 5, daily run, history
+- [x] 14 Workshop: weapon parts for every tower, shown on the model
 
 Measured on the author's computer: 120 FPS on every quality level. The laptop ran hot at that rate, so the game draws at most 60 frames per second, and 30 while it rests (menu, pause, quiet build phase, window in the background).
 
@@ -108,12 +110,13 @@ Measured on the author's computer: 120 FPS on every quality level. The laptop ra
 - On phones missions are played sideways: the boards are 20 by 13 cells, and held upright a cell would be about half as large.
 - Fingers cover what they touch, so building takes a second tap.
 - The act has two camps, one before the third mission and one before the boss. With one camp a run saw too few hybrids.
-- A camp gives repairs or splices, not both.
+- A camp gives repairs or genomes, not both.
 - The bot won as often without Flak and Cryo Field as with them. Flak now hits harder and wider, and slowed aliens take more damage; without either tower the bot wins clearly less.
 - Each stop adds its own wild mutation, so the route decides part of what the swarm becomes and which genomes it leaves.
 - Hybrids ignore part of the swarm's resistances.
 - The second act draws its randomness from streams of its own, so runs and open missions from before it go on unchanged.
 - Balance of the second act: of the bot runs that reach it, a mixed defense wins about half and a single damage type almost never. The third act follows the same rule; a mixed defense wins about a quarter of all whole runs.
+- Weapon parts are small steps: one is worth a few percent more alien HP, a full set about a fifth (`scripts/strength.ts`). When every part cost one genome, the bot had bought all of them early in the second act and genomes piled up; now the second part of a tower costs 2 and the third 3. Alien HP rose by up to 11% to make up for the parts.
 - The look is dark and cinematic, and still all code: surfaces and ground are painted once by the graphics card, so the picture costs about as much as before the overhaul.
 - Shots light up the ground and every body near them through one small picture of all lights. Real point lights cost every pixel on the screen, lit or not.
 - One renderer serves the whole session. A new one per mission or quality change stayed in memory, held by the shared materials.

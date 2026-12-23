@@ -315,10 +315,31 @@ async function menus(width: number, height: number, notch: number, angle?: numbe
   console.log("ok", size, "menus");
 }
 
+/** A tablet has the layout of the desktop: the bars, the modifiers and the card of a tower fit, with buttons for fingers. */
+async function tablet(width: number, height: number) {
+  const size = `${width}x${height}`;
+  const page = await open(width, height, 0);
+  const run = onPaper(newRun(5), (r) => r.phase === "mission" && r.column === 5);
+  await page.evaluate((run) => (window as never as Hook).__xeno.go(run), run);
+  await page.waitForTimeout(700);
+  assert.deepEqual(await flaws(page), [], size);
+  await picture(page, `${size}-mission`);
+  await page.tap('[data-a="mods"]');
+  const box = (await page.locator(".mods").boundingBox())!;
+  assert.ok(box.y >= 0 && box.y + box.height <= height, `${size}: the modifiers leave the screen`);
+  assert.deepEqual(await flaws(page), [], `${size} modifiers`);
+  for (const line of await page.locator(".mods .hybrid small").all()) assert.ok((await line.boundingBox())!.width > 90, `${size}: a line of the modifiers is squeezed`);
+  await picture(page, `${size}-modifiers`);
+  await page.context().close();
+  console.log("ok", size, "mission");
+}
+
+const TABLETS: [number, number][] = [[1180, 820], [820, 1180]];
 /** `-- mission` or `-- menus` runs one half, a number like `874` one size. */
 const [what = "", only = ""] = [/^[a-z]+$/, /^\d+$/].map((r) => process.argv.slice(2).find((a) => r.test(a)));
 const sizes = SIZES.filter(([w]) => !only || w === Number(only));
 const jobs = [...(what === "menus" ? [] : sizes.map((s) => () => mission(...s))), ...(what === "mission" ? [] : [...sizes, ...(only && only !== "402" ? [] : [[402, 740, 0] as const])].map((s) => () => menus(...(s as unknown as [number, number, number, number | undefined]))))];
+for (const [w, h] of TABLETS) if (!only || w === Number(only)) jobs.push(...(what === "menus" ? [] : [() => tablet(w, h)]), ...(what === "mission" ? [] : [() => menus(w, h, 0)]));
 const failed: unknown[] = [];
 // Three at a time: software WebGL is hungry.
 await Promise.all([0, 1, 2].map(async () => { for (let job = jobs.shift(); job; job = jobs.shift()) await job().catch((e) => failed.push(e)); }));

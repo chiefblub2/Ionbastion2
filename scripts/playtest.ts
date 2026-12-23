@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { PARTS } from "../src/content/parts";
 import type { Game } from "../src/sim/game";
 import type { BoardView } from "../src/render/view";
 import type { Run } from "../src/run/run";
@@ -233,7 +234,8 @@ async function colony({ page, errors, reload, settle, state, click, find, step, 
   await page.click('[data-a="shop"]');
   const install = page.locator('[data-a="install"]');
   await page.click('[data-pick="long-rail"]');
-  assert.match(await page.locator(".rows li:has-text('Range')").innerText(), /3\s+3\.3/);
+  const [from, to] = (await page.locator(".rows li:has-text('Range')").innerText()).match(/[\d.]+/g)!.map(Number);
+  assert.equal((to - from).toFixed(2), PARTS["long-rail"].fit.range!.toFixed(2));
   assert.match(await install.innerText(), /^Install · 1 /);
   await install.click();
   assert.match(await page.locator('[data-place="barrel"]').innerText(), /Long Barrel/);

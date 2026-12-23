@@ -1,10 +1,9 @@
-import { RUN } from "../content/act";
 import { GENOMES, GENOME_KINDS, HYBRIDS, second } from "../content/genomes";
 import { ACTS } from "../content/missions";
 import { PARTS, SLOTS, partsFor, slotName } from "../content/parts";
 import { modsOf } from "../content/relics";
 import { TOWERS, TOWER_KINDS } from "../content/towers";
-import { type Run, type Step, buyPart, canSplice, fitPart, owns, payerOf, splice, splicePrice, stepOf } from "../run/run";
+import { type Run, type Step, billOf, buyPart, canSplice, fitPart, owns, partPrice, splice, splicePrice, stepOf } from "../run/run";
 import { buildPrice, towerStats } from "../sim/combat";
 import { fitOf } from "../sim/fit";
 import { LEVELS } from "../content/economy";
@@ -37,7 +36,7 @@ export function tryOn(run: Run, { tower, pick }: Bench): Run {
 
 /** Whether there is a part or mutation the player could pay for now. */
 export const canSpend = (run: Run) =>
-  TOWER_KINDS.some((t) => GENOME_KINDS.some((g) => canSplice(run, t, g) && stepOf(run, t, g) !== "replace" && stepOf(run, t, g) !== "swap") || (!!payerOf(run) && SLOTS.some((s) => partsFor(t, s).some((p) => !owns(run, t, p)))));
+  TOWER_KINDS.some((t) => GENOME_KINDS.some((g) => canSplice(run, t, g) && stepOf(run, t, g) !== "replace" && stepOf(run, t, g) !== "swap") || (!!billOf(run, t) && SLOTS.some((s) => partsFor(t, s).some((p) => !owns(run, t, p)))));
 
 /** What the large model shows: the tower with the option on it, and which piece of it is new. */
 export function exhibitOf(run: Run, bench: Bench): { kind: TowerKind; level: number; genes: Genes; fresh?: PartId | "genome" | "twin" } {
@@ -129,8 +128,9 @@ function actHtml(run: Run, { tower, place, pick }: Bench) {
   }
   if (run.parts?.[tower]?.includes(pick)) return button("Remove", false, true);
   if (owns(run, tower, pick)) return button("Install · owned");
-  const payer = payerOf(run);
-  return payer ? button(`Install · ${RUN.part} ${GENOMES[payer].name}`) : button(`Needs ${RUN.part} genome`, true);
+  const bill = billOf(run, tower);
+  const price = partPrice(run, tower);
+  return bill ? button(`Install · ${GENOME_KINDS.filter((g) => bill[g]).map((g) => `${bill[g]} ${GENOMES[g].name}`).join(" + ")}`) : button(`Needs ${price} genome${price > 1 ? "s" : ""}`, true);
 }
 
 export function workshopHtml(run: Run, bench: Bench, icon: (kind: TowerKind) => string, genomes: string) {

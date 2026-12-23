@@ -9,7 +9,7 @@ A single-player roguelite tower defense in 3D, in the browser. The aliens become
 - **Defend the Ion Core** through three acts of four missions each. Core damage stays for the whole run.
 - **Build** towers beside the path and drills on ore deposits. Start each wave yourself, or call the next one early for extra ore.
 - **Mix damage types.** After each mission the aliens become more resistant to the one you used most.
-- **Mutate towers** in camps with the genomes that mutated aliens drop.
+- **Upgrade towers** in the Workshop before every mission: genomes pay for weapon parts and mutations.
 - **Play again:** five difficulty levels, a daily run that is the same for everyone, and waves that change from run to run.
 
 ## Controls

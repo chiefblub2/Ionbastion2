@@ -3,7 +3,7 @@ import { TOWER_KINDS } from "../content/towers";
 import type { DamageType, Genome } from "../sim/types";
 import { type RunRecord, newRecord, settle } from "./record";
 import { partsFor, SLOTS } from "../content/parts";
-import { type Run, buyPart, canSplice, choose, finishMission, gather, leaveCamp, newRun, payerOf, repair, splice, takeRelic } from "./run";
+import { type Run, buyPart, canSplice, choose, finishMission, gather, leaveCamp, newRun, repair, splice, takeRelic } from "./run";
 
 /** Spends genomes the way many players would: a mutation for every tower first, then level II, parts with what is left. */
 function outfit(run: Run): Run {
@@ -23,7 +23,7 @@ export function onPaper(run: Run, until: (r: Run) => boolean): Run {
       run = finishMission(run, { status: "won", core: Math.max(1, run.core - 3), kills: 160, mined: 700, dealt });
     } else if (run.phase === "camp") {
       run = outfit(repair(run));
-      run = leaveCamp(outfit(gather(run, payerOf(run) ?? "chitin")));
+      run = leaveCamp(outfit(gather(run, GENOME_KINDS.reduce((top, g) => (run.genomes[g] > run.genomes[top] ? g : top)))));
     } else run = takeRelic(run, run.offers[0]);
   }
   return run;

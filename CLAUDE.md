@@ -10,10 +10,11 @@ npm test         # unit tests
 npm run build    # tsc --noEmit && vite build
 npx vite-node scripts/run-balance.ts -- 40       # bot plays whole runs with different plans, about a minute; `-- 1-40 smart` plays those seeds with that plan only (start several at once); `act2` and `act3` start at the way into that act, `level3` sets the difficulty
 npx vite-node scripts/balance.ts                 # the same for single missions without mutations
+npx vite-node scripts/strength.ts -- mortar flak   # how much tougher aliens may be with one part, a full set or one relic (`relics`, `strong`, a relic's id); a minute or two each, start several at once
 npx vite-node scripts/wave-lists.ts -- 1-34      # how hard each wave list and special wave is; `act2`, `act3` for the later acts; about a minute, start several ranges at once
 # with `npm run dev` running (headless Chrome, software WebGL):
 npx vite-node scripts/playtest.ts                # real mouse and keyboard plays a whole run through the interface, all acts at once, a good minute
-npx vite-node scripts/phone.ts -- mission 874     # touch input and layout on phones: `mission` or `menus`, sizes 667, 874 (three heights, cutout left, right and unknown), 956 and 402 (menus upright); about 30 s each
+npx vite-node scripts/phone.ts -- mission 874     # touch input and layout on phones: `mission` or `menus`, sizes 667, 874 (three heights, cutout left, right and unknown), 956, 402 (menus upright) and tablets (1180, 820); about 30 s each
 npx vite-node scripts/golden.ts                  # fingerprint of the first act: save it before a change of the rules, diff it after
 npx vite-node scripts/screens.ts -- map camp     # run screens, hybrids and mutants into shots/, checks overflow
 npx vite-node scripts/parts.ts -- mortar flak 1 3  # towers with each of their parts into shots/; `all` for full sets, a genome name for the mutation; about 20 s per tower
@@ -49,7 +50,7 @@ Run `npm test` and `npm run build` before every push. Every push to `main` deplo
 
 - Write what other tower defense games write: *stunned, slowed, resistance, weak to, HP, armor, range, upgrade, max level, boss*. Short and direct, like a tooltip: "Every 4th shot stuns the target for 0.9 s". No headlines, no mood lines where something is explained, and no explaining of common words either.
 - A damage type is always followed by "damage" or "resistance" (`ui/texts.test.ts`); only the legend of the damage bar and names stand alone.
-- Players read *aliens, mutation, mutated tower, Tower Lab, genome*. "Swarm", "hybrid" and "splice" are names in the code only.
+- Players read *aliens, mutation, mutated tower, Workshop, weapon part, genome*. "Swarm", "hybrid" and "splice" are names in the code only.
 - Mutations: the effect first (`mutationText`), the name as a small label (`mutationName`).
 - During a mission everything active is in the Modifiers panel (`modsHtml` in `hud.ts`, key `I`). The simulation knows relics only as `Mods`, so their names come through `HudRun.relics`.
 
@@ -63,7 +64,9 @@ Run `npm test` and `npm run build` before every push. Every push to `main` deplo
 - A mission gets everything from the run through optional `Mission` fields (`swarm`, `hybrids`, `mods`, `coreLeft`, `toughness`); the simulation knows nothing about runs.
 - `sim/mutation.ts` turns mutations into factors and applies a hybrid's genome. `MUTATIONS`, `HYBRIDS` and `RELICS` are data.
 - `run/journal.ts`: commands with their tick rebuild a mission after a reload; a differing hash starts it over. Changing the rules therefore resets open missions, not runs.
-- From the third act on a camp adds another genome as a second one (`Run.twins`, `Mission.twins`, level I) instead of replacing the first; `stepOf` in `run.ts` names the step. Ask `graftsOf` for all effects of a tower and `genesOf` for its look; `graftOf` is only the first.
+- Weapon parts are data in `content/parts.ts` (`PARTS`, each a few factors of `Fit`); `fitOf` in `sim/fit.ts` adds up what is fitted and `towerStats` applies it, so shots, prices, card and bot agree. `Run.owned` is what was bought, `Run.parts` what is fitted. Prices rise with the parts a tower has (`partPrice`), any genome pays (`billOf`). A single part should stay under about +12% in `strength.ts`, a full set under +30%.
+- The workshop (`ui/workshop.ts`) opens on the map and in camps. `tryOn` gives the run as it would be with the chosen option; texts, values and model all come from it.
+- From the third act on the workshop adds another genome as a second one (`Run.twins`, `Mission.twins`, level I) instead of replacing the first; `stepOf` in `run.ts` names the step. Ask `graftsOf` for all effects of a tower and `genesOf` for its look; `graftOf` is only the first.
 - Strong relics (`strong`, offered only between the acts, `after` the boss that brings them) are optional fields of `Mods`; the Field Crew is the only one that lives in the run itself.
 - Levels come from the data up to `topLevel(mission)`: `LEVELS`, or `Mission.maxLevel`.
 - Difficulty is data in `content/difficulty.ts`: each level changes a few `Rules` and keeps those before it. Ask `rulesOf(run.difficulty)`; the simulation only sees `toughness` and `bossHp`. `Run.difficulty` is absent at normal.
@@ -84,6 +87,7 @@ Run `npm test` and `npm run build` before every push. Every push to `main` deplo
 
 - `render/surface.ts` is the kit: `Parts` merges shapes with a `Finish` (colour, metal, roughness, glow) into one geometry per model, drawn with the shared materials `SOLID`, `PLANT` (wind) or `CHITIN` (aliens). Colours come from `palette.ts`: human technology is steel with cyan and orange, everything xeno violet with magenta light. Every weapon has its own coat (`COAT` in `models.ts`) and outline: both must tell it apart at the normal zoom, and every level must change the outline.
 - A new tower is a `Design` in `render/models.ts` (base, turning head, pitching barrel, muzzle); a new alien a body in `render/aliens.ts` looking along +x, whose legs and jaws move through `limb` vertex weights. One instanced mesh per kind.
+- `render/fittings.ts` puts the pieces of weapon parts on a `Design` before `grow` lets the genome take over; `FITTINGS` is total, so a new part needs its piece. It places them by `bores` and `bulk` of the design, so they follow every level. `render/showcase.ts` is the workshop's own scene with the same renderer, freed on leaving. A picture of a tower is asked for with its own genes only: parts belong to one tower.
 - There is one `WebGLRenderer` for the session (`render/stage.ts`); a view is rebuilt per mission and quality change. `Stage.dispose` frees everything in the scene except what is marked with `shared` (`render/shared.ts`): materials and cached models that outlive a view. Textures in custom uniforms are freed by their material's `dispose` event.
 - `render/biome.ts` holds what makes a landscape (light, ground, air, lava) per `GameMap.biome`; `colony` when absent. `scenery.ts` picks its models by it. Cells `v` in a map sketch are heat vents: a tower there fires faster (`VENT_PACE`). `?mission=cinder-gate` shows the Ember Rifts.
 - `render/bake.ts` paints tiling surfaces (`SKINS`: concrete, soil, flesh, metal …) on the graphics card once per session; `Finish.skin` picks one, `Parts` lays it on and finds the worn edges. They belong to the one renderer, so icons are drawn by it too.

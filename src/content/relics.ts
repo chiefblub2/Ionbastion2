@@ -45,7 +45,7 @@ export const RELICS: Record<RelicKind, RelicDef> = {
   kindred: { name: "Kindred Flesh", text: "Mutated towers ignore all resistances", strong: true, mods: (m) => (m.kindred = true) },
   light: { name: "Last Light", text: "Once per mission, a fatal hit leaves the core at 1 HP and freezes all aliens for 5 s. Does not work against bosses", strong: true, mods: (m) => (m.light = 5) },
   freeze: { name: "Deep Freeze", text: "Slowed aliens take 25% more damage", strong: true, mods: (m) => (m.freeze = 0.25) },
-  veterans: { name: "Veteran Crews", text: "New towers start at level II and cost 25% less than both levels together", strong: true, mods: (m) => (m.start = { level: 2, price: 0.75 }) },
+  veterans: { name: "Veteran Crews", text: "New towers start at level II and cost 20% less than both levels together", strong: true, mods: (m) => (m.start = { level: 2, price: 0.8 }) },
   bypass: { name: "Nerve Bypass", text: "Towers on raised cells ignore all resistances", strong: true, after: 2, mods: (m) => (m.bypass = true) },
   finisher: { name: "Finishing Shot", text: "Aliens below 15% HP die at once. Does not work against bosses", strong: true, after: 2, mods: (m) => (m.finish = 0.15) },
   barrier: { name: "Core Shield", text: "The first 4 aliens that reach the core each mission deal no damage. Does not work against bosses", strong: true, after: 2, mods: (m) => (m.barrier = 4) },

@@ -11,7 +11,7 @@ import { damage, towerStats } from "../sim/combat";
 import { Game } from "../sim/game";
 import type { Mission, PartId } from "../sim/types";
 import { newJournal, replay } from "./journal";
-import { type Run, buyPart, canSplice, fitPart, inWorkshop, missionOf, newRun, owns, payerOf } from "./run";
+import { type Run, buyPart, canSplice, fitPart, inWorkshop, missionOf, newRun, owns, partPrice } from "./run";
 import { onPaper } from "./sample";
 import { parseRun } from "./storage";
 
@@ -36,14 +36,16 @@ test("a part changes something, and only for its tower", () => {
   }
 });
 
-test("a part costs a genome of the type there is most of; what was bought is switched for free", () => {
+test("a part costs genomes of the type there is most of, every further one of a tower more; what was bought is switched for free", () => {
   const run = rich();
-  expect(payerOf(run)).toBe("spore");
   const long = buyPart(run, "railgun", "long-rail");
-  expect(long.genomes).toEqual({ ...run.genomes, spore: run.genomes.spore - RUN.part });
+  expect(long.genomes).toEqual({ ...run.genomes, spore: run.genomes.spore - RUN.parts[0] });
+  expect(partPrice(long, "railgun")).toBeGreaterThan(partPrice(run, "railgun"));
+  expect(partPrice(long, "mortar")).toBe(partPrice(run, "mortar"));
   expect(buyPart(long, "railgun", "long-rail")).toBe(long);
   expect(buyPart(long, "mortar", "slugs")).toBe(long);
   const twin = buyPart(long, "railgun", "twin-rail");
+  expect(total(long) - total(twin)).toBe(partPrice(long, "railgun"));
   expect(twin.parts?.railgun).toEqual(["twin-rail"]);
   expect(owns(twin, "railgun", "long-rail")).toBe(true);
   const back = fitPart(twin, "railgun", "long-rail");

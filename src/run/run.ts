@@ -95,9 +95,9 @@ export function actOf(seed: number, act: number): Stop[][] {
 
 /** What the aliens carry from the start at higher difficulties. */
 function born(seed: number, difficulty: number): Swarm {
-  const random = streamOf(seed, "born");
+  const { mutation } = rulesOf(difficulty);
   const kinds = wildsOf(1);
-  return Object.fromEntries(Array.from({ length: rulesOf(difficulty).mutations }, () => [kinds.splice(Math.floor(random() * kinds.length), 1)[0], 1]));
+  return mutation ? { [kinds[Math.floor(streamOf(seed, "born")() * kinds.length)]]: mutation } : {};
 }
 
 export const newRun = (seed: number, { first, difficulty = 0, daily }: { first?: boolean; difficulty?: number; daily?: string } = {}): Run => ({
@@ -235,7 +235,7 @@ export const canGather = (run: Run) => free(run, "genomes");
 
 /** Takes the genomes of a camp, all of one type. */
 export const gather = (run: Run, genome: Genome): Run =>
-  canGather(run) ? { ...run, campUsed: used(run, "genomes"), genomes: { ...run.genomes, [genome]: run.genomes[genome] + RUN.campGenomes } } : run;
+  canGather(run) ? { ...run, campUsed: used(run, "genomes"), genomes: { ...run.genomes, [genome]: run.genomes[genome] + supplyOf(run) } } : run;
 
 /** The workshop is open before every mission. */
 export const inWorkshop = (run: Run) => run.phase === "map" || run.phase === "camp";
@@ -276,10 +276,20 @@ export function splice(run: Run, tower: TowerKind, genome: Genome): Run {
   };
 }
 
-/** The genome that pays for a part: of the type the player has most of. */
-export function payerOf({ genomes }: Pick<Run, "genomes">): Genome | undefined {
-  const most = GENOME_KINDS.reduce((top, g) => (genomes[g] > genomes[top] ? g : top));
-  return genomes[most] >= RUN.part ? most : undefined;
+/** What the next part of a tower costs: more with every part it has. */
+export const partPrice = (run: Pick<Run, "owned">, tower: TowerKind) => RUN.parts[Math.min(run.owned?.[tower]?.length ?? 0, RUN.parts.length - 1)];
+
+/** The genomes that pay for the next part of a tower, one after the other of the type the player has most of; nothing when there are too few. */
+export function billOf(run: Pick<Run, "genomes" | "owned">, tower: TowerKind): Partial<Record<Genome, number>> | undefined {
+  const left = { ...run.genomes };
+  const bill: Partial<Record<Genome, number>> = {};
+  for (let i = partPrice(run, tower); i > 0; i--) {
+    const most = GENOME_KINDS.reduce((top, g) => (left[g] > left[top] ? g : top));
+    if (!left[most]) return undefined;
+    left[most]--;
+    bill[most] = (bill[most] ?? 0) + 1;
+  }
+  return bill;
 }
 
 export const owns = (run: Pick<Run, "owned">, tower: TowerKind, part: PartId) => !!run.owned?.[tower]?.includes(part);
@@ -296,13 +306,16 @@ export function fitPart(run: Run, tower: TowerKind, part: PartId): Run {
 
 /** Buys a part and fits it at once. */
 export function buyPart(run: Run, tower: TowerKind, part: PartId): Run {
-  const payer = payerOf(run);
-  if (!inWorkshop(run) || !payer || owns(run, tower, part) || !matches(tower, part)) return run;
-  return fitPart({ ...run, genomes: { ...run.genomes, [payer]: run.genomes[payer] - RUN.part }, owned: { ...run.owned, [tower]: [...(run.owned?.[tower] ?? []), part] } }, tower, part);
+  const bill = billOf(run, tower);
+  if (!inWorkshop(run) || !bill || owns(run, tower, part) || !matches(tower, part)) return run;
+  const genomes = { ...run.genomes };
+  for (const g of GENOME_KINDS) genomes[g] -= bill[g] ?? 0;
+  return fitPart({ ...run, genomes, owned: { ...run.owned, [tower]: [...(run.owned?.[tower] ?? []), part] } }, tower, part);
 }
 
-/** Core points a camp repairs. */
+/** Core points a camp repairs, and genomes it gives. */
 export const repairOf = (run: Run) => rulesOf(run.difficulty).repair;
+export const supplyOf = (run: Run) => rulesOf(run.difficulty).genomes;
 
 export function repair(run: Run): Run {
   if (!canRepair(run)) return run;

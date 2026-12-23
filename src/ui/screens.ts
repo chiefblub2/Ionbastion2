@@ -6,7 +6,7 @@ import { ACTS } from "../content/missions";
 import { MAX_MUTATION, MUTATIONS, MUTATION_KINDS } from "../content/mutations";
 import { RELICS, modsOf } from "../content/relics";
 import { TOWERS, TOWER_KINDS } from "../content/towers";
-import { DAMAGE_TYPES, type Run, type Stop, actOf, canGather, canRepair, forecast, inWorkshop, newsOf, owns, repairOf } from "../run/run";
+import { DAMAGE_TYPES, type Run, type Stop, actOf, canGather, canRepair, forecast, inWorkshop, newsOf, owns, repairOf, supplyOf } from "../run/run";
 import { MISSION_COUNT, type Result, type RunRecord, isOver, openTo, resultOf } from "../run/record";
 import { wavesOf } from "../run/waves";
 import { PARTS } from "../content/parts";
@@ -52,6 +52,8 @@ export interface Keep {
 type Icon = (kind: TowerKind, genes?: Genes) => string;
 /** Pictures of the towers as this run has them. */
 const own = (run: Run, icon: Icon) => (t: TowerKind) => icon(t, genesOf(run, t));
+
+const genomes = (run: Run) => `${supplyOf(run)} genome${supplyOf(run) > 1 ? "s" : ""}`;
 
 /** The path as a small drawing. */
 function sketch(map: GameMap) {
@@ -126,7 +128,7 @@ function track(run: Run) {
 }
 
 function stopCard(run: Run, stop: Stop, lane: number, icon: Icon) {
-  if (stop.kind === "camp") return `<article class="panel stop"><h2>Camp</h2><p>${run.relics.includes("crew") ? `Repair the core (+${repairOf(run)} HP) and take ${RUN.campGenomes} genomes.` : `Choose one: repair the core (+${repairOf(run)} HP) or take ${RUN.campGenomes} genomes.`}</p><button class="go" data-choose="${lane}">Enter camp</button></article>`;
+  if (stop.kind === "camp") return `<article class="panel stop"><h2>Camp</h2><p>${run.relics.includes("crew") ? `Repair the core (+${repairOf(run)} HP) and take ${genomes(run)}.` : `Choose one: repair the core (+${repairOf(run)} HP) or take ${genomes(run)}.`}</p><button class="go" data-choose="${lane}">Enter camp</button></article>`;
   const { waves, specials } = wavesOf(run, stop.stage, lane);
   const kinds = [...new Set(waves.flat().map((g) => g.alien))] as AlienKind[];
   return `<article class="panel stop${stop.elite ? " elite" : ""}">
@@ -174,7 +176,7 @@ const REWARD: Record<RewardStep, (run: Run, icon: Icon) => string> = {
   },
   harvest: (run) => `<h1>Genomes collected</h1><p class="lead">Every mission gives ${RUN.spoils === 1 ? "one" : RUN.spoils}, mutated aliens drop more.</p>
     <section class="panel note"><p class="gains">${GENOME_KINDS.filter((g) => run.harvest[g]).map((g) => `<span>${chip(g, run.harvest[g]!)}<small>${GENOMES[g].role}</small></span>`).join("")}</p>
-    <p>Use them in the Workshop before a mission: weapon parts cost ${RUN.part} genome of any type. A mutation adds the effect above to a tower, and it ignores most resistances.</p></section>`,
+    <p>Use them in the Workshop before a mission: weapon parts cost genomes of any type, ${RUN.parts[0]} for the first of a tower. A mutation adds the effect above to a tower, and it ignores most resistances.</p></section>`,
   relic: (run) => {
     const strong = run.phase === "act";
     return `<h1>Choose a ${strong ? "strong " : ""}relic</h1><p class="lead">${strong ? "Strong relics change a rule. Active for the rest of the run." : "Active for the rest of the run."}</p>
@@ -188,11 +190,11 @@ function campHtml(run: Run) {
   const repaired = campUsed === "repair" || campUsed === "both";
   const gathered = campUsed === "genomes" || campUsed === "both";
   const full = run.core >= run.maxCore;
-  return `<h1>Camp</h1><p class="lead">${crew ? `Repair the core and take ${RUN.campGenomes} genomes. Field Crew lets you do both.` : `Choose one: repair the core or take ${RUN.campGenomes} genomes.`}</p>
+  return `<h1>Camp</h1><p class="lead">${crew ? `Repair the core and take ${genomes(run)}. Field Crew lets you do both.` : `Choose one: repair the core or take ${genomes(run)}.`}</p>
     <div class="camp"><section class="panel note${gathered && !crew ? " spent" : ""}"><h3>Repair</h3><p>${repaired ? `Core repaired: ${run.core}/${run.maxCore}` : full ? "The core is at full HP." : `Core: ${run.core} → ${Math.min(run.maxCore, run.core + repairOf(run))}/${run.maxCore}`}</p>
       <button class="act" data-a="repair"${canRepair(run) ? "" : " disabled"}>Repair +${repairOf(run)} HP</button></section>
-    <section class="panel note${repaired && !crew ? " spent" : ""}"><h3>Genomes</h3><p>${gathered ? "Taken. Use them in the Workshop." : `Take ${RUN.campGenomes} genomes of one type for the Workshop.`}</p>
-      <div class="gather">${GENOME_KINDS.map((g) => `<button class="act" data-gather="${g}" style="--g:${GENOMES[g].color}"${canGather(run) ? "" : " disabled"}>+${RUN.campGenomes} ${GENOMES[g].name}</button>`).join("")}</div></section></div>
+    <section class="panel note${repaired && !crew ? " spent" : ""}"><h3>Genomes</h3><p>${gathered ? "Taken. Use them in the Workshop." : `Take ${genomes(run)}${supplyOf(run) > 1 ? " of one type" : ""} for the Workshop.`}</p>
+      <div class="gather">${GENOME_KINDS.map((g) => `<button class="act" data-gather="${g}" style="--g:${GENOMES[g].color}"${canGather(run) ? "" : " disabled"}>+${supplyOf(run)} ${GENOMES[g].name}</button>`).join("")}</div></section></div>
     <button class="go" data-a="leave">Leave camp</button>`;
 }
 
