@@ -7,7 +7,7 @@ import { createChest, cysts, eggs, fang, horns, lights, polyp, spine, splinters,
 import { fbm, hash01 } from "./noise";
 import { BIO, BONE, CONCRETE, DARK, FLESH, ION, LAMP, ORANGE, PAINT, ROCK, RUBBER, SHELL, STEEL } from "./palette";
 import { PATH_DEPTH, worldX, worldZ } from "./space";
-import { type Finish, Parts, PLANT, SOLID, ball, box, cyl, gem, limb, plate, ring, slab, turned } from "./surface";
+import { type Finish, GLASS, Parts, PLANT, SOLID, ball, box, cyl, gem, limb, plate, ring, slab, turned } from "./surface";
 import { outside, nestOf, wildHeight } from "./terrain";
 
 interface Spot {
@@ -568,40 +568,75 @@ export function createCore(map: GameMap) {
 const DANGER = new Color(0xff3020);
 const COPPER_RING = { color: 0xd08a55, metal: 0.95, rough: 0.28 };
 
-/** Crystals on every deposit: the richer it is, the more and the taller. They shrink as the drill empties it. */
+/** What the ore breaks out of: mossy rock, black slag, or a swelling in the flesh with a crust of bone. */
+function matrix(biome: Biome, seed: number) {
+  const p = new Parts();
+  const [body, crumbs]: [Finish, Finish] = {
+    colony: [{ color: 0x3d4548, rough: 0.92, skin: "rock" }, { color: 0x4d565a, rough: 0.92, skin: "rock" }] as [Finish, Finish],
+    ember: [{ color: 0x232126, rough: 0.8, skin: "crust" }, { color: 0x35323a, rough: 0.85, skin: "crust" }] as [Finish, Finish],
+    hive: [{ color: 0x4a2426, rough: 0.5, skin: "flesh" }, { color: 0xb9b0a0, rough: 0.62, skin: "concrete" }] as [Finish, Finish],
+  }[biome];
+  p.add(lump(seed + 20, 4), body, { at: [0, -0.03, 0], scale: [0.4, 0.14, 0.38] });
+  for (let i = 0; i < 9; i++) {
+    const a = i * 2.4 + seed * 1.7;
+    const r = 0.25 + hash01(i, seed, 53) * 0.13;
+    const size = 0.055 + hash01(i, seed, 54) * 0.06;
+    p.add(lump(seed + i, 2), i % 3 ? crumbs : body, { at: [Math.cos(a) * r, size * 0.35, Math.sin(a) * r], scale: [size * 1.3, size, size], rot: [0, a, 0.3] });
+  }
+  if (biome === "hive")
+    for (let i = 0; i < 6; i++) {
+      const a = i * 1.047 + seed;
+      const at = (r: number, y: number, k: number): [number, number, number] => [Math.cos(a + k) * r, y, Math.sin(a + k) * r];
+      p.add(limb([at(0.46, -0.05, 0), at(0.36, 0.09, 0.15), at(0.2, 0.17, 0.05), at(0.13, 0.27, 0.3)], 0.05, 0.01, 6, 7), body);
+    }
+  return p.build();
+}
+
+/** The ore on every deposit: the richer it is, the more and the taller. It shrinks as the drill empties it. */
 export function createDeposits(map: GameMap) {
-  const crystal = (rich: number, seed: number) => {
-    const p = new Parts();
-    p.add(lump(seed + 20), { ...CONCRETE, color: 0x3a4346 }, { at: [0, -0.02, 0], scale: [0.42, 0.1, 0.4] });
-    return { rock: p.build(), shards: shards(0x25d6a8, seed, rich) };
-  };
   return map.deposits.map((d, i) => {
-    const { rock, shards } = crystal(depositSize(pathDistance(map, d)) / depositSize(0), i);
     const group = new Group();
     group.position.set(worldX(map, d.x), 0, worldZ(map, d.y));
     group.rotation.y = hash01(i, 40) * 6;
-    const base = new Mesh(rock, SOLID);
-    const mesh = new Mesh(shards, SOLID);
+    const base = new Mesh(matrix(map.biome ?? "colony", i), SOLID);
+    const mesh = new Mesh(shards(i, depositSize(pathDistance(map, d)) / depositSize(0)), GLASS);
     for (const m of [base, mesh]) m.castShadow = m.receiveShadow = true;
     group.add(base, mesh);
     return { group, setLeft: (share: number) => mesh.scale.set(0.5 + share * 0.5, Math.max(0.05, share), 0.5 + share * 0.5) };
   });
 }
 
-function shards(color: number, seed: number, rich: number) {
-  const p = new Parts();
-  for (let i = 0; i < Math.round(1 + 13 * rich * rich); i++) {
+/** The crystals of one deposit: six uneven sides each and a slanting point. `facet` is explained at `GLASS`. */
+function shards(seed: number, rich: number) {
+  const points: number[] = [];
+  const facet: number[] = [];
+  const up = new Vector3(0, 1, 0);
+  for (let i = 0; i < Math.round(3 + 15 * rich * rich); i++) {
     const a = i * 2.4 + seed;
-    const r = i ? 0.1 + (i % 4) * 0.065 : 0;
-    const h = (0.45 + 0.75 * rich) * (i ? 0.2 + hash01(i, seed, 50) * 0.24 : 0.52) * (1 - r * 0.6);
-    const w = 0.045 + hash01(i, seed, 51) * 0.035;
-    const tilt = r * 1.5;
-    p.add(turned([[0, 0], [w, 0.02], [w * 1.1, h * 0.7], [0, h]], 6).toNonIndexed(), { color, rough: 0.14, metal: 0.1, glow: 0.35 + hash01(i, seed, 52) * 0.5 }, {
-      at: [Math.cos(a) * r, 0, Math.sin(a) * r],
-      rot: [Math.sin(a) * tilt, 0, -Math.cos(a) * tilt],
-    });
+    const r = i ? 0.07 + (i % 4) * 0.062 : 0;
+    const h = (0.56 + 0.7 * rich) * (i ? 0.2 + hash01(i, seed, 50) * 0.32 : 0.62) * (1 - r * 0.9);
+    const w = (0.055 + hash01(i, seed, 51) * 0.04) * (i ? 1 : 1.35);
+    const lean = new Vector3(Math.cos(a) * r * 2.3 + (hash01(i, seed, 59) - 0.5) * 0.25, 1, Math.sin(a) * r * 2.3 + (hash01(i, seed, 60) - 0.5) * 0.25).normalize();
+    const turn = new Quaternion().setFromUnitVectors(up, lean);
+    const put = (p: Vector3, left: number, right: number, shoulder: number) => {
+      facet.push(left, right, shoulder, p.y / h);
+      const q = p.clone().applyQuaternion(turn);
+      points.push(q.x + Math.cos(a) * r, q.y + 0.03, q.z + Math.sin(a) * r);
+    };
+    const corner = (k: number, top: boolean) => {
+      const angle = (k % 6) * 1.047 + i;
+      const wide = w * (0.72 + hash01(k % 6, i, seed + 55) * 0.56) * (top ? 1 : 0.86);
+      return new Vector3(Math.cos(angle) * wide, top ? h * (0.68 + hash01(k % 6, i, seed + 158) * 0.17) : 0, Math.sin(angle) * wide);
+    };
+    const tip = new Vector3((hash01(i, seed, 56) - 0.5) * w, h, (hash01(i, seed, 57) - 0.5) * w);
+    for (let k = 0; k < 6; k++) {
+      const [a0, b0, a1, b1] = [corner(k, false), corner(k + 1, false), corner(k, true), corner(k + 1, true)];
+      put(a0, 0, 1, 1); put(a1, 0, 1, 0); put(b0, 1, 0, 1);
+      put(b0, 1, 0, 1); put(a1, 0, 1, 0); put(b1, 1, 0, 0);
+      put(a1, 0, 1, 0); put(tip, 0, 0, 1); put(b1, 1, 0, 0);
+    }
   }
-  // Facets, not smooth bodies.
-  return p.build(true);
+  const g = new BufferGeometry().setAttribute("position", new Float32BufferAttribute(points, 3)).setAttribute("facet", new Float32BufferAttribute(facet, 4));
+  g.computeVertexNormals();
+  return g;
 }
-

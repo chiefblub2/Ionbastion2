@@ -80,6 +80,8 @@ Run `npm test` and `npm run build` before every push. Every push to `main` deplo
 - The nest is a wound in the ground: `nestOf` in `terrain.ts` says where, the terrain digs its throat, `ground.ts` spreads its flesh and `createNest` builds the maw.
 - Shadows are not redrawn in every picture: `Stage.render` asks for them in every second one while something moves, in every tenth otherwise.
 - What stands far outside the board gets a simple model (`far` in `scenery.ts`), and the ground mesh is fine only on and around the board (`lines` in `terrain.ts`).
+- The hive (`hive` in `BiomeLook`): the ground shader lays plates of bone on flesh and turns the way into a gullet; its pieces and the ribs around the board are in `render/hive.ts`. `PIECES` in `scenery.ts` lists the models of every landscape. `?mission=gullet` shows it.
+- Ore is drawn with `GLASS` (`surface.ts`), glass with light inside; `matrix` in `scenery.ts` is what it grows from in each landscape. It must stay easy to find at the normal zoom.
 - There are no point lights. `render/fx.ts` paints every short light (shots, blasts, deaths) and the lamps of towers, nest and core into a small picture seen from above (`Glare`, `WORLD.uFlash`), and every material reads it. A new light is `flash` or `lamp`.
 - Effects are pools of instances, one draw call each: `light` (sparks, streaks, fire), `smoke` (also splinters), stains, shock rings, beams. Blood, haze and the glow in which bodies dissolve come from `ichor` in `biome.ts`.
 - Alien legs go through `jointed` (hip, knee, foot) in `aliens.ts`. The view rolls heavy kinds from foot to foot and calls `fx.step` for every footfall. Glowing skin of aliens is an organ: the shader gives it veins, depth and a slow beat.

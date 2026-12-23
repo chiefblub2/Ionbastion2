@@ -458,3 +458,46 @@ export const CHITIN = patch(
 ) as MeshPhysicalMaterial;
 /** Shadows of moving aliens follow their legs. */
 export const CHITIN_DEPTH = patch(new MeshDepthMaterial({ depthPacking: RGBADepthPacking }), "limb", false) as MeshDepthMaterial;
+
+/**
+ * Ore: dark glass. The eye looks through a side into cloudy light that is strongest at the foot; cracks catch it, edges shine.
+ * `facet`: nearness to the left and right edge of a side, to its shoulder, and the height on the crystal.
+ */
+function glass() {
+  const material = new MeshStandardMaterial({ color: 0x0d3a38, roughness: 0.2, metalness: 0 });
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nattribute vec4 facet; varying vec4 vFacet;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvFacet = facet;");
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        "#include <common>",
+        /* glsl */ `#include <common>
+        varying vec4 vFacet;
+        float cloud(vec3 q){ return texture2D(uNoise, q.xz * .55 + q.y * vec2(.31, -.22)).r * .6 + texture2D(uNoise, q.zy * 1.3 + q.x * .7).a * .4; }`,
+      )
+      .replace(
+        "#include <emissivemap_fragment>",
+        /* glsl */ `#include <emissivemap_fragment>
+        {
+          vec3 face = inverseTransformDirection(normal, viewMatrix), eye = normalize(cameraPosition - vPlace);
+          vec3 into = refract(-eye, face, .62);
+          float near = cloud(vPlace + into * .05), deep = cloud(vPlace + into * .16 + 3.7);
+          float foot = pow(1. - vFacet.w, 1.6), body = smoothstep(.36, .62, near * .45 + deep * .55);
+          // Flaws: thin planes inside that light up where the light from the foot meets them.
+          vec3 q = vPlace + into * .09; float flaw = abs(fract(dot(q, vec3(5.3, 8.1, -6.7)) + near * 1.4) - .5) * 2.;
+          float edge = min(min(vFacet.x, vFacet.y), vFacet.z * 1.4);
+          // Worn edges catch light in places only.
+          float rim = smoothstep(.09, .0, edge) * smoothstep(.42, .62, cloud(vPlace * 2.3 + 1.3)), straight = max(0., dot(face, eye));
+          vec3 light = mix(vec3(.01, .24, .23), vec3(.14, .9, .64), body * foot + foot * .25) * (.2 + body) * (.38 + foot * 3.1) * (.35 + .65 * straight);
+          light += vec3(.35, .95, .75) * smoothstep(.13, .0, flaw) * (.12 + foot * .7) * body;
+          light += vec3(.3, .72, .62) * rim * (.1 + .3 * foot);
+          totalEmissiveRadiance += light;
+        }`,
+      );
+    atmosphere(shader);
+  };
+  material.customProgramCacheKey = () => "glass";
+  return shared(material);
+}
+export const GLASS = glass();
