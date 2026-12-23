@@ -22,8 +22,10 @@ const rifts = takeRelic(states.act, states.act.offers[0]);
 states["map-rifts"] = rifts;
 states.boss = onPaper(rifts, (r) => r.column === 5 && r.phase === "map");
 states["camp-crew"] = { ...onPaper(rifts, (r) => r.phase === "camp"), relics: ["crew", "optics"], core: 9, genomes: { chitin: 3, spore: 2, synapse: 2 } };
+states["camp-second"] = { ...onPaper(rifts, (r) => r.phase === "camp"), hybrids: { railgun: "chitin", mortar: "chitin", arc: "synapse", flak: "spore" }, potent: ["mortar"], campUsed: "splice", genomes: { chitin: 5, spore: 2, synapse: 3 } };
 states.won = onPaper(rifts, (r) => r.phase === "won");
 states.rifts = states["rift-boss"] = { ...states.boss, column: 5, lane: 0, phase: "mission", swarm: { carapace: 2, overbrood: 1 } };
+states.second = { ...states.rifts, hybrids: { railgun: "chitin", mortar: "spore", arc: "synapse", acid: "chitin", flak: "spore", cryo: "synapse" }, potent: ["railgun", "mortar", "arc", "acid", "flak", "cryo"] };
 states["level-4"] = { ...states.rifts, hybrids: {} };
 states.result = finishMission(run, { ...won({}), status: "lost", core: 0 });
 
@@ -37,32 +39,40 @@ INJECT.rifts = line('["cinderling", "slagback", "emberwing", "ashweaver"]', 1.15
 INJECT["rift-boss"] = line('["tyrant"]', 1, "0.34, 0.2");
 INJECT["level-4"] = `["railgun", "mortar", "arc", "acid", "flak", "cryo"].forEach((kind, i) => { for (const level of [3, 4]) game.state.towers.push({ id: 100 + i * 9 + level, kind, x: 6 + i * 1.4, y: 3 + level * 1.1, level, cooldown: 0, spent: 0, priority: "first", damageDealt: 0, kills: 0 }); }); view.camera.look(0, 1, 0.36, 0.1);`;
 
+INJECT.second = INJECT["level-4"];
+
 const only = process.argv.slice(2).filter((a) => a !== "--");
 const browser = await launch();
+const wanted = Object.entries(states).filter(([name]) => !only.length || only.includes(name));
+// Three at a time: more of them starve each other of the processor.
 await Promise.all(
-  Object.entries(states).filter(([name]) => !only.length || only.includes(name)).map(async ([name, state]) => {
-    const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
-    if (state) await context.addInitScript((text) => localStorage.setItem("xeno:run", text), JSON.stringify(state));
-    const page = await context.newPage();
-    page.on("pageerror", (e) => console.log("PAGE ERROR", name, e.message));
-    await page.goto(`http://localhost:4180/?quality=${INJECT[name] ? "medium" : "low"}`, { timeout: 60000 });
-    await page.waitForFunction("window.__xeno");
-    if (state) await page.evaluate("window.__xeno.enter()");
-    if (INJECT[name]) await page.evaluate(`{ const { game, view } = window.__xeno; ${INJECT[name]} }`);
-    await page.waitForTimeout(2500);
-    const wide = await page.evaluate(() => [...document.querySelectorAll(".screen *, .hud *")].filter((e) => e.getClientRects().length && e.getBoundingClientRect().right > innerWidth + 1).length);
-    if (wide) console.log(`OVERFLOW ${name}: ${wide} elements`);
-    const hidden = await page.evaluate(() => [...document.querySelectorAll(".screen .go")].filter((b) => b.getBoundingClientRect().bottom > innerHeight).length);
-    if (hidden) console.log(`OUT OF SIGHT ${name}: the way on`);
-    // Rewards come in steps.
-    for (let step = 0, more = true; more; step++) {
-      const path = `shots/screen-${name}${step || ""}.png`;
-      await page.screenshot({ path, timeout: 60000 });
-      console.log(path);
-      more = await page.locator('[data-a="step"]').isVisible();
-      if (more) await page.click('[data-a="step"]');
-    }
-    await context.close();
+  Array.from({ length: 3 }, async () => {
+    for (let next = wanted.shift(); next; next = wanted.shift()) await shoot(...next);
   }),
 );
 await browser.close();
+
+async function shoot(name: string, state: Run | undefined) {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+  if (state) await context.addInitScript((text) => localStorage.setItem("xeno:run", text), JSON.stringify(state));
+  const page = await context.newPage();
+  page.on("pageerror", (e) => console.log("PAGE ERROR", name, e.message));
+  await page.goto(`http://localhost:4180/?quality=${INJECT[name] ? "medium" : "low"}`, { timeout: 60000 });
+  await page.waitForFunction("window.__xeno");
+  if (state) await page.evaluate("window.__xeno.enter()");
+  if (INJECT[name]) await page.evaluate(`{ const { game, view } = window.__xeno; ${INJECT[name]} }`);
+  await page.waitForTimeout(2500);
+  const wide = await page.evaluate(() => [...document.querySelectorAll(".screen *, .hud *")].filter((e) => e.getClientRects().length && e.getBoundingClientRect().right > innerWidth + 1).length);
+  if (wide) console.log(`OVERFLOW ${name}: ${wide} elements`);
+  const hidden = await page.evaluate(() => [...document.querySelectorAll(".screen .go")].filter((b) => b.getBoundingClientRect().bottom > innerHeight).length);
+  if (hidden) console.log(`OUT OF SIGHT ${name}: the way on`);
+  // Rewards come in steps.
+  for (let step = 0, more = true; more; step++) {
+    const path = `shots/screen-${name}${step || ""}.png`;
+    await page.screenshot({ path, timeout: 60000 });
+    console.log(path);
+    more = await page.locator('[data-a="step"]').isVisible();
+    if (more) await page.click('[data-a="step"]');
+  }
+  await context.close();
+}

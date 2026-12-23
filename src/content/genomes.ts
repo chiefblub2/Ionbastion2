@@ -20,3 +20,17 @@ export const HYBRIDS: Record<TowerKind, Record<Genome, Graft>> = {
   flak: { chitin: crack("Barb Flak", 0.3), spore: spores("Pollen Flak", 0.35, 1.4), synapse: stun("Shriek Flak", 5, 0.9) },
   cryo: { chitin: crack("Brittle Field", 0.18, 1.5), spore: spores("Frostbloom", 0.18), synapse: stun("Torpor Field", 5, 0.9) },
 };
+
+/** Level II of a genome: the same effect, clearly stronger. */
+const STRONGER = { share: 1.7, burst: 1.6, radius: 1.3, time: 1.4 };
+const round = (v: number) => Math.round(v * 100) / 100;
+export function second(g: Graft): Graft {
+  switch (g.kind) {
+    case "crack":
+      return { ...g, share: round(g.share * STRONGER.share) };
+    case "spores":
+      return { ...g, share: round(g.share * STRONGER.burst), radius: round(g.radius * STRONGER.radius) };
+    case "stun":
+      return { ...g, every: Math.max(1, g.every - 1), time: round(g.time * STRONGER.time) };
+  }
+}

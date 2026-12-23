@@ -6,6 +6,7 @@ import { RELICS, RELIC_KINDS, STRONG_RELICS, modsOf } from "../content/relics";
 import { vary } from "../content/vary";
 import { streamOf } from "../sim/rng";
 import type { DamageType, GameMap, Genome, Mission, MutationKind, RelicKind, State, Swarm, TowerKind } from "../sim/types";
+import { wavesOf } from "./waves";
 
 export const DAMAGE_TYPES: DamageType[] = ["kinetic", "thermal", "shock", "acid"];
 
@@ -34,6 +35,8 @@ export interface Run {
   maxCore: number;
   genomes: Record<Genome, number>;
   hybrids: Partial<Record<TowerKind, Genome>>;
+  /** Towers whose genome is at level II; absent until there is one. */
+  potent?: TowerKind[];
   swarm: Swarm;
   /** The swarm's answer to the last mission; it takes hold in the next one. */
   adapting?: MutationKind;
@@ -46,6 +49,8 @@ export interface Run {
   /** A camp repairs once; whoever splices gives the repair up, unless the Field Crew is there. */
   campUsed?: "repair" | "splice" | "both";
   log: MissionLog[];
+  /** The player has never won a mission: hints, and the waves they are written for. */
+  first?: true;
 }
 
 const PLACES: { first: GameMap; middle: GameMap[]; last: GameMap }[] = [
@@ -73,7 +78,7 @@ export function actOf(seed: number, act: number): Stop[][] {
   ];
 }
 
-export const newRun = (seed: number): Run => ({
+export const newRun = (seed: number, first = false): Run => ({
   v: 1,
   seed: seed >>> 0,
   act: 1,
@@ -88,6 +93,7 @@ export const newRun = (seed: number): Run => ({
   offers: [],
   harvest: {},
   log: [],
+  ...(first && { first }),
 });
 
 /** The swarm as it will stand at a stop: what it has, its answer and the stop's wild mutation. */
@@ -124,9 +130,10 @@ export function missionOf(run: Run): Mission {
   const stop = stopOf(run);
   if (stop?.kind !== "mission") throw new Error("the run is not in a mission");
   const mods = modsOf(run.relics);
-  const { id: _, name: __, map: ___, ...stage } = ACTS[run.act - 1].missions[stop.stage];
+  const { id: _, name: __, map: ___, others: ____, ...stage } = ACTS[run.act - 1].missions[stop.stage];
   return {
     ...stage,
+    ...wavesOf(run, stop.stage, run.lane!),
     id: `${run.seed}${run.act === 1 ? "" : `-act${run.act}`}-${run.column}-${run.lane}`,
     name: stop.map.name,
     map: stop.map,
@@ -135,6 +142,7 @@ export function missionOf(run: Run): Mission {
     coreLeft: run.core,
     swarm: run.swarm,
     hybrids: run.hybrids,
+    ...(run.potent && { potent: run.potent }),
     mods,
     toughness: (stage.toughness ?? 1) * (stop.elite ? RUN.elite.toughness : 1),
   };
@@ -189,16 +197,26 @@ const used = (run: Run, job: "repair" | "splice") => (run.campUsed && run.campUs
 
 export const canRepair = (run: Run) => run.phase === "camp" && run.core < run.maxCore && (!run.campUsed || (crew(run) && run.campUsed === "splice"));
 
+/** What a tower's next step with a genome costs: taking it on, or raising the one it has to level II. Nothing when there is no step left. */
+export function splicePrice(run: Run, tower: TowerKind, genome: Genome) {
+  if (run.hybrids[tower] !== genome) return RUN.spliceGenomes;
+  return run.act > 1 && !run.potent?.includes(tower) ? RUN.second : undefined;
+}
+
 export const canSplice = (run: Run, tower: TowerKind, genome: Genome) =>
-  run.phase === "camp" && (run.campUsed !== "repair" || crew(run)) && run.genomes[genome] >= RUN.spliceGenomes && run.hybrids[tower] !== genome;
+  run.phase === "camp" && (run.campUsed !== "repair" || crew(run)) && run.genomes[genome] >= (splicePrice(run, tower, genome) ?? Infinity);
 
 export function splice(run: Run, tower: TowerKind, genome: Genome): Run {
   if (!canSplice(run, tower, genome)) return run;
+  // A new genome starts at level I.
+  const others = (run.potent ?? []).filter((t) => t !== tower);
+  const potent = run.hybrids[tower] === genome ? [...others, tower] : others;
   return {
     ...run,
     campUsed: used(run, "splice"),
-    genomes: { ...run.genomes, [genome]: run.genomes[genome] - RUN.spliceGenomes },
+    genomes: { ...run.genomes, [genome]: run.genomes[genome] - splicePrice(run, tower, genome)! },
     hybrids: { ...run.hybrids, [tower]: genome },
+    ...((run.potent || potent.length) && { potent }),
   };
 }
 

@@ -8,10 +8,11 @@ Notes for agents working on ION BASTION 2: XENO. Design and progress: `docs/desi
 npm run dev      # game on :4180
 npm test         # unit tests
 npm run build    # tsc --noEmit && vite build
-npx vite-node scripts/run-balance.ts -- 40       # bot plays whole runs with different plans, about a minute; `-- 40 smart` plays that plan only (start several at once); `act2` starts at the way into the second act
+npx vite-node scripts/run-balance.ts -- 40       # bot plays whole runs with different plans, about a minute; `-- 1-40 smart` plays those seeds with that plan only (start several at once); `act2` starts at the way into the second act
 npx vite-node scripts/balance.ts                 # the same for single missions without mutations
+npx vite-node scripts/wave-lists.ts -- 1-34      # how hard each wave list and special wave is; `act2` for the second act; about a minute, start several ranges at once
 # with `npm run dev` running (headless Chrome, software WebGL):
-npx vite-node scripts/playtest.ts                # real mouse and keyboard plays a whole run through the interface, about 2 min
+npx vite-node scripts/playtest.ts                # real mouse and keyboard plays a whole run through the interface, both acts at once, a good minute
 npx vite-node scripts/phone.ts -- mission 874     # touch input and layout on phones: `mission` or `menus`, sizes 667, 874, 956 and 402 (menus upright); about 30 s each
 npx vite-node scripts/golden.ts                  # fingerprint of the first act: save it before a change of the rules, diff it after
 npx vite-node scripts/screens.ts -- map camp     # run screens, hybrids and mutants into shots/, checks overflow
@@ -54,6 +55,8 @@ Run `npm test` and `npm run build` before every push. Every push to `main` deplo
 - `src/run/run.ts` is pure: every step takes a `Run` and returns the next one. The stops of an act (`actOf(seed, act)`) follow from the seed and are never stored. `content/act.ts` holds the tuning, `ACTS` in `content/missions.ts` the acts.
 - Runs from before the second act must go on: the first act keeps the names of its random streams (`purpose`) and its mission ids, draws only from `wildsOf(1)` and `RELIC_KINDS`, and new state fields stay absent until needed. `scripts/golden.ts` shows any drift.
 - `run/sample.ts` plays runs on paper for `?act=2` and the scripts.
+- `run/waves.ts` picks the wave list of a stop and puts the special wave in (`SPECIALS`). The lists of a mission (`others` in `content/missions.ts`) keep the same health wave by wave (`waves.test.ts`). `Run.first` marks the first run on a device: usual waves and hints in its first mission.
+- `Run.potent` / `Mission.potent` are the towers whose genome is at level II. Read a tower's genome through `graftOf`, never `HYBRIDS` directly.
 - A mission gets everything from the run through optional `Mission` fields (`swarm`, `hybrids`, `mods`, `coreLeft`, `toughness`); the simulation knows nothing about runs.
 - `sim/mutation.ts` turns mutations into factors and applies a hybrid's genome. `MUTATIONS`, `HYBRIDS` and `RELICS` are data.
 - `run/journal.ts`: commands with their tick rebuild a mission after a reload; a differing hash starts it over. Changing the rules therefore resets open missions, not runs.

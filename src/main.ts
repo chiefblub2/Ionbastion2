@@ -62,7 +62,7 @@ const AUTO_DELAY = 5;
 const screens = new Screens(app, {
   start: () => {
     // The seed is the one place where chance enters; everything after follows from it.
-    run = newRun(crypto.getRandomValues(new Uint32Array(1))[0]);
+    run = newRun(crypto.getRandomValues(new Uint32Array(1))[0], !readFlag("trained") && !run?.log.length);
     go(choose(run, 0));
   },
   resume: () => enter(),
@@ -72,7 +72,7 @@ const screens = new Screens(app, {
   repair: () => go(repair(run!)),
   leave: () => go(leaveCamp(run!)),
   title: () => title(),
-}, (kind, genome) => modelIcons(TOWER_KINDS.map((k) => [k, genome]))(kind, genome));
+}, (kind, genome, second) => modelIcons(TOWER_KINDS.map((k) => [k, genome, second]))(kind, genome, second));
 
 function go(next: Run) {
   run = next;
@@ -112,6 +112,7 @@ function title() {
 function finish() {
   if (!run || !journal) return load(new Game(game.mission));
   journal = undefined;
+  if (game.state.status === "won") writeFlag("trained", "yes");
   hud.hide(true);
   fit();
   pick(undefined);
@@ -160,8 +161,8 @@ function command(c: Command) {
   return result;
 }
 
-/** Hints lead through the first mission. */
-const guided = () => !!journal && !!run && run.act === 1 && run.column === 0;
+/** Hints lead through the first mission, until it has been won once. */
+const guided = () => !!journal && !!run?.first && run.act === 1 && run.column === 0;
 
 /** Gives the board the room the interface leaves. */
 const fit = () => view.resize(hud.insets());
@@ -188,7 +189,11 @@ function show() {
       saveQuality(level);
       show();
     },
-  }, (t) => modelIcons(TOOLS.map((k) => [k, k === "drill" ? undefined : game.mission.hybrids?.[k]]))(t, t === "drill" ? undefined : game.mission.hybrids?.[t]), journal && run ? {
+  }, (tool) => {
+    const { hybrids, potent } = game.mission;
+    const look = (t: Tool): Parameters<typeof modelIcons>[0][number] => (t === "drill" ? [t] : [t, hybrids?.[t], potent?.includes(t)]);
+    return modelIcons(TOOLS.map(look))(...look(tool));
+  }, journal && run ? {
     guide: guided(),
     learns: run.act < ACTS.length || run.column < actOf(run.seed, run.act).length - 1,
     news: newsOf(run, stopOf(run)),

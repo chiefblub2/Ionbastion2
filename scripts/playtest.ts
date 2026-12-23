@@ -1,271 +1,322 @@
 import assert from "node:assert/strict";
 import type { Game } from "../src/sim/game";
 import type { BoardView } from "../src/render/view";
+import type { Run } from "../src/run/run";
+import { secondAct } from "../src/run/sample";
 import { launch } from "./browser";
 
-/** Plays through the interface with real mouse and keyboard input (`npm run dev` running). Fails on any page error. */
+/** Plays a whole run through the interface with real mouse and keyboard input (`npm run dev` running). Fails on any page error. Prints how long every step took. */
 type Hook = { __xeno: { game: Game; view: BoardView } };
 const browser = await launch();
-const page = await browser.newPage({ viewport: { width: 960, height: 600 } });
-const errors: string[] = [];
-page.on("pageerror", (e) => errors.push(e.message));
-page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
-await page.goto("http://localhost:4180/?quality=low");
-await page.waitForFunction("window.__xeno");
-await page.waitForTimeout(500);
+// Both acts at once, each in a window of its own. The second starts as a run that has just beaten the first.
+await Promise.all([colony(await open()), rifts(await open(secondAct(5)))]);
+await browser.close();
 
-// The first pictures were real, so shader errors show; from here on only the interface matters and software WebGL is slow.
-const skipPictures = () => page.evaluate(() => void ((window as never as Hook).__xeno.view.stage.render = () => {}));
-const state = () => page.evaluate(() => (window as never as Hook).__xeno.game.state);
-const click = async (p: { x: number; y: number }) => {
-  const at = await page.evaluate((p) => (window as never as Hook).__xeno.view.project(p), p);
-  await page.mouse.click(at.x, at.y);
+/** A window with the game and everything a player does in it. */
+async function open(run?: Run) {
+  const page = await (await browser.newContext({ viewport: { width: 960, height: 600 } })).newPage();
+  if (run) await page.addInitScript((text) => localStorage.getItem("xeno:run") ?? localStorage.setItem("xeno:run", text), JSON.stringify(run));
+  // Set as soon as the page offers the game, so a reload draws nothing either.
+  await page.addInitScript(() => {
+    let xeno: Hook["__xeno"];
+    Object.defineProperty(window, "__xeno", {
+      get: () => xeno,
+      set(v) {
+        xeno = v;
+        if (sessionStorage.getItem("skip")) Object.getPrototypeOf(v.view.stage).render = () => {};
+      },
+    });
+  });
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+  await page.goto("http://localhost:4180/?quality=low");
+  await page.waitForFunction("window.__xeno");
+  await page.waitForTimeout(500);
+
+  // The first pictures were real, so shader errors show; from here on only the interface matters and software WebGL is slow.
+  // Every view of the page shares the prototype, so this holds until the next reload, also for the views of later missions and menus.
+  const skipPictures = () => page.evaluate(() => {
+    sessionStorage.setItem("skip", "yes");
+    Object.getPrototypeOf((window as never as Hook).__xeno.view.stage).render = () => {};
+  });
+  const reload = async () => {
+    await page.reload({ waitUntil: "commit" });
+    await page.waitForFunction("window.__xeno");
+  };
+  const state = () => page.evaluate(() => (window as never as Hook).__xeno.game.state);
+  const click = async (p: { x: number; y: number }) => {
+    const at = await page.evaluate((p) => (window as never as Hook).__xeno.view.project(p), p);
+    await page.mouse.click(at.x, at.y);
+    await page.waitForTimeout(150);
+  };
+  /** A cell in the middle of the board, away from the panels, that satisfies a test. */
+  const find = (what: "free" | "path" | "ore") =>
+    page.evaluate((what) => {
+      const { game } = (window as never as Hook).__xeno;
+      const { map } = game.mission;
+      const spots = what === "ore" ? [...map.deposits] : map.cells.map((_, i) => ({ x: i % map.width, y: Math.floor(i / map.width) })).filter((p) => (what === "free" ? !game.blocked(p.x, p.y) : map.cells[p.y * map.width + p.x] === "path"));
+      const off = (p: { x: number; y: number }) => Math.abs(p.x - 8) + Math.abs(p.y - 5) * 1.6;
+      const { x, y } = spots.sort((a, b) => off(a) - off(b))[0];
+      return { x, y };
+    }, what);
+  let since = Date.now();
+  const step = (name: string) => {
+    console.log("ok", name, `${((Date.now() - since) / 1000).toFixed(1)} s`);
+    since = Date.now();
+  };
+  const visible = (q: string) => page.locator(q).isVisible();
+  const hint = () => page.locator(".guide:not(.news)").innerText();
+  /** Looks through what a mission brought, one step after the other, up to the relics. */
+  const toRelics = async () => {
+    while (await visible('[data-a="step"]')) await page.click('[data-a="step"]');
+  };
+
+  const end = async (status: "won" | "lost") => {
+    await page.evaluate((status) => {
+      const s = (window as never as Hook).__xeno.game.state;
+      s.dealt.kinetic = 9;
+      s.core = status === "won" ? 12 : 0;
+      s.status = status;
+    }, status);
+    await page.click('[data-a="next"]');
+  };
+  await skipPictures();
+  return { page, errors, skipPictures, reload, state, click, find, step, visible, hint, toRelics, end };
+}
+
+async function colony({ page, errors, reload, state, click, find, step, visible, hint, toRelics, end }: Awaited<ReturnType<typeof open>>) {
+  await page.click('[data-a="start"]');
+  await page.waitForTimeout(400);
+  assert.match(await hint(), /Railgun/);
+  step("a run starts with a hint");
+  await page.click('[data-tool="railgun"]');
+  const spot = await find("free");
+  await click(spot);
+  assert.equal((await state()).towers.length, 1);
+  step("build with the mouse");
+  await page.keyboard.press("2");
+  await click(await find("path"));
+  assert.equal((await state()).towers.length, 1);
+  assert.match(await page.locator(".toast").innerText(), /can't build/);
+  await page.keyboard.press("Escape");
+  step("the path refuses a tower and says why");
+  assert.match(await hint(), /Start the wave/);
+  await page.keyboard.press("7");
   await page.waitForTimeout(150);
-};
-/** A cell in the middle of the board, away from the panels, that satisfies a test. */
-const find = (what: "free" | "path" | "ore") =>
-  page.evaluate((what) => {
-    const { game } = (window as never as Hook).__xeno;
-    const { map } = game.mission;
-    const spots = what === "ore" ? [...map.deposits] : map.cells.map((_, i) => ({ x: i % map.width, y: Math.floor(i / map.width) })).filter((p) => (what === "free" ? !game.blocked(p.x, p.y) : map.cells[p.y * map.width + p.x] === "path"));
-    const off = (p: { x: number; y: number }) => Math.abs(p.x - 8) + Math.abs(p.y - 5) * 1.6;
-    const { x, y } = spots.sort((a, b) => off(a) - off(b))[0];
-    return { x, y };
-  }, what);
-const step = (name: string) => console.log("ok", name);
-const visible = (q: string) => page.locator(q).isVisible();
-const hint = () => page.locator(".guide:not(.news)").innerText();
-/** Looks through what a mission brought, one step after the other, up to the relics. */
-const toRelics = async () => {
-  while (await visible('[data-a="step"]')) await page.click('[data-a="step"]');
-};
+  assert.equal(await page.locator(".labels span").count(), (await state()).deposits.length);
+  assert.match(await page.locator(".labels span >> nth=0").innerText(), /^\d+ ore/);
+  await click(await find("ore"));
+  await page.waitForTimeout(150);
+  assert.equal(await page.locator(".labels span").count(), 0);
+  assert.equal((await state()).drills.length, 1);
+  step("the drill shows what every deposit holds and stands on one");
+  await click(spot);
+  await page.click('[data-a="upgrade"]');
+  assert.equal((await state()).towers[0].level, 2);
+  await page.click('[data-priority="strong"]');
+  assert.equal((await state()).towers[0].priority, "strong");
+  step("select, upgrade, target priority");
+  await page.keyboard.press("n");
+  await page.waitForFunction(() => (window as never as Hook).__xeno.game.state.aliens.length > 0);
+  await page.keyboard.press("Space");
+  await page.waitForTimeout(200);
+  const { tick } = await state();
+  await page.waitForTimeout(400);
+  assert.equal((await state()).tick, tick);
+  await page.keyboard.press("Space");
+  await page.waitForFunction((t) => (window as never as Hook).__xeno.game.state.tick > t, tick);
+  step("wave starts, pauses and resumes");
+  await page.waitForFunction(() => (window as never as Hook).__xeno.game.state.mined > 0, null, { timeout: 20000 });
+  step("the drill pays ore");
 
-await page.click('[data-a="start"]');
-await page.waitForTimeout(400);
-await skipPictures();
-assert.match(await hint(), /Railgun/);
-step("a run starts with a hint");
-await page.click('[data-tool="railgun"]');
-const spot = await find("free");
-await click(spot);
-assert.equal((await state()).towers.length, 1);
-step("build with the mouse");
-await page.keyboard.press("2");
-await click(await find("path"));
-assert.equal((await state()).towers.length, 1);
-assert.match(await page.locator(".toast").innerText(), /can't build/);
-await page.keyboard.press("Escape");
-step("the path refuses a tower and says why");
-assert.match(await hint(), /Start the wave/);
-await page.keyboard.press("7");
-await page.waitForTimeout(150);
-assert.equal(await page.locator(".labels span").count(), (await state()).deposits.length);
-assert.match(await page.locator(".labels span >> nth=0").innerText(), /^\d+ ore/);
-await click(await find("ore"));
-await page.waitForTimeout(150);
-assert.equal(await page.locator(".labels span").count(), 0);
-assert.equal((await state()).drills.length, 1);
-step("the drill shows what every deposit holds and stands on one");
-await click(spot);
-await page.click('[data-a="upgrade"]');
-assert.equal((await state()).towers[0].level, 2);
-await page.click('[data-priority="strong"]');
-assert.equal((await state()).towers[0].priority, "strong");
-step("select, upgrade, target priority");
-await page.keyboard.press("n");
-await page.waitForFunction(() => (window as never as Hook).__xeno.game.state.aliens.length > 0);
-await page.keyboard.press("Space");
-await page.waitForTimeout(200);
-const { tick } = await state();
-await page.waitForTimeout(400);
-assert.equal((await state()).tick, tick);
-await page.keyboard.press("Space");
-await page.waitForFunction((t) => (window as never as Hook).__xeno.game.state.tick > t, tick);
-step("wave starts, pauses and resumes");
-await page.waitForFunction(() => (window as never as Hook).__xeno.game.state.mined > 0, null, { timeout: 20000 });
-step("the drill pays ore");
+  await page.keyboard.press("Space");
+  await page.waitForTimeout(200);
+  const before = await state();
+  await reload();
+  await page.click('[data-a="resume"]');
+  await page.waitForTimeout(300);
+  const after = await state();
+  assert.ok(after.tick >= before.tick && after.towers.length === 1 && after.drills.length === 1, `resumed at ${after.tick}, left at ${before.tick}`);
+  step("a reload resumes the mission in the middle of the wave");
+  await click(spot);
+  await page.click('[data-a="sell"]');
+  await page.waitForTimeout(150);
+  assert.equal((await state()).towers.length, 0);
+  step("sell");
 
-await page.keyboard.press("Space");
-await page.waitForTimeout(200);
-const before = await state();
-await page.reload();
-await page.waitForFunction("window.__xeno");
-await page.click('[data-a="resume"]');
-await page.waitForTimeout(300);
-await skipPictures();
-const after = await state();
-assert.ok(after.tick >= before.tick && after.towers.length === 1 && after.drills.length === 1, `resumed at ${after.tick}, left at ${before.tick}`);
-step("a reload resumes the mission in the middle of the wave");
-await click(spot);
-await page.click('[data-a="sell"]');
-await page.waitForTimeout(150);
-assert.equal((await state()).towers.length, 0);
-step("sell");
+  // Bodies dissolve on the clock of the wave, and in real time once the last death has ended it.
+  const dying = () => page.evaluate(() => (window as never as { __xeno: { view: { dying: unknown[] } } }).__xeno.view.dying.length);
+  /** Leaves `left` aliens beside one that acid is about to kill. */
+  const kill = (left: number) =>
+    page.evaluate((left) => {
+      const s = (window as never as Hook).__xeno.game.state;
+      s.spawns = [];
+      const [first] = s.aliens;
+      s.aliens = [first, ...Array.from({ length: left }, () => ({ ...first, id: s.nextId++, hp: 1e6, maxHp: 1e6 }))];
+      first.acid = { dps: 1e6, left: 9, source: 0 };
+    }, left);
+  const aliens = (n: number) => page.waitForFunction((n) => (window as never as Hook).__xeno.game.state.aliens.length === n, n);
+  await kill(1);
+  await aliens(1);
+  await page.keyboard.press("Space");
+  await page.waitForTimeout(300);
+  const paused = await dying();
+  await page.waitForTimeout(1200);
+  assert.equal(await dying(), paused, "a body dissolves during the pause");
+  await page.keyboard.press("Space");
+  await kill(0);
+  await page.waitForFunction(() => (window as never as Hook).__xeno.game.state.status === "ready");
+  await page.waitForTimeout(1500);
+  assert.equal(await dying(), 0, "a body stays after the wave");
+  // That acid was not the player's.
+  await page.evaluate(() => void ((window as never as Hook).__xeno.game.state.dealt.acid = 0));
+  step("the last alien of a wave dissolves, a pause keeps it");
 
-// Bodies dissolve on the clock of the wave, and in real time once the last death has ended it.
-const dying = () => page.evaluate(() => (window as never as { __xeno: { view: { dying: unknown[] } } }).__xeno.view.dying.length);
-/** Leaves `left` aliens beside one that acid is about to kill. */
-const kill = (left: number) =>
-  page.evaluate((left) => {
+  await end("won");
+  assert.match(await page.locator("main h1").innerText(), /aliens adapted/i);
+  assert.match(await page.locator(".adapts").innerText(), /mostly kinetic damage[^]*kinetic resistance[^]*Plating I[^]*Weaker/);
+  assert.equal(await page.locator(".relic").count(), 0);
+  await toRelics();
+  await page.click(".relic >> nth=0");
+  assert.match(await page.locator(".stop >> nth=0").innerText(), /kinetic resistance[^]*Plating I+ · from your kinetic damage/);
+  step("the swarm's answer, then the relics, then the forecast, one at a time");
+  const special = await page.locator(".stop >> nth=1").locator(".special").innerText();
+  assert.match(special, /^Wave \d: all \w+$/);
+  await page.click('[data-choose="1"]');
+  assert.equal(await page.locator(".coming").innerText(), special);
+  assert.match(await page.locator(".swarm-now").innerText(), /kinetic resistance/);
+  assert.match(await page.locator(".news").innerText(), /Plating I+ · from your kinetic damage/);
+  assert.match(await page.locator('[data-tool="railgun"] .mark').innerText(), /−\d+%/);
+  await page.keyboard.press("n");
+  await page.waitForTimeout(150);
+  assert.ok(!(await visible(".news")));
+  step("the next mission says what changed and marks the towers");
+  const go = page.locator('footer [data-a="wave"]');
+  assert.ok(await go.isDisabled());
+  await page.evaluate(() => void ((window as never as Hook).__xeno.game.state.spawns.length = 1));
+  await page.waitForFunction(() => (window as never as Hook).__xeno.game.state.spawns.length === 0);
+  await page.waitForTimeout(150);
+  assert.match(await go.innerText(), /Next wave \+\d+ ore/);
+  const { ore } = await state();
+  await go.click();
+  await page.waitForTimeout(150);
+  assert.equal((await state()).wave, 2);
+  assert.ok((await state()).ore > ore);
+  step("the next wave can be called early");
+  await page.click('[data-a="auto"]');
+  await page.evaluate(() => {
     const s = (window as never as Hook).__xeno.game.state;
     s.spawns = [];
-    const [first] = s.aliens;
-    s.aliens = [first, ...Array.from({ length: left }, () => ({ ...first, id: s.nextId++, hp: 1e6, maxHp: 1e6 }))];
-    first.acid = { dps: 1e6, left: 9, source: 0 };
-  }, left);
-const aliens = (n: number) => page.waitForFunction((n) => (window as never as Hook).__xeno.game.state.aliens.length === n, n);
-await kill(1);
-await aliens(1);
-await page.keyboard.press("Space");
-await page.waitForTimeout(300);
-const paused = await dying();
-await page.waitForTimeout(1200);
-assert.equal(await dying(), paused, "a body dissolves during the pause");
-await page.keyboard.press("Space");
-await kill(0);
-await page.waitForFunction(() => (window as never as Hook).__xeno.game.state.status === "ready");
-await page.waitForTimeout(1500);
-assert.equal(await dying(), 0, "a body stays after the wave");
-// That acid was not the player's.
-await page.evaluate(() => void ((window as never as Hook).__xeno.game.state.dealt.acid = 0));
-step("the last alien of a wave dissolves, a pause keeps it");
-
-const end = async (status: "won" | "lost") => {
-  await page.evaluate((status) => {
-    const s = (window as never as Hook).__xeno.game.state;
-    s.dealt.kinetic = 9;
-    s.core = status === "won" ? 12 : 0;
-    s.status = status;
-  }, status);
-  await page.click('[data-a="next"]');
-};
-await end("won");
-assert.match(await page.locator("main h1").innerText(), /aliens adapted/i);
-assert.match(await page.locator(".adapts").innerText(), /mostly kinetic damage[^]*kinetic resistance[^]*Plating I[^]*Weaker/);
-assert.equal(await page.locator(".relic").count(), 0);
-await toRelics();
-await page.click(".relic >> nth=0");
-assert.match(await page.locator(".stop >> nth=0").innerText(), /kinetic resistance[^]*Plating I+ · from your kinetic damage/);
-step("the swarm's answer, then the relics, then the forecast, one at a time");
-await page.click('[data-choose="1"]');
-await skipPictures();
-assert.match(await page.locator(".swarm-now").innerText(), /kinetic resistance/);
-assert.match(await page.locator(".news").innerText(), /Plating I+ · from your kinetic damage/);
-assert.match(await page.locator('[data-tool="railgun"] .mark').innerText(), /−\d+%/);
-await page.keyboard.press("n");
-await page.waitForTimeout(150);
-assert.ok(!(await visible(".news")));
-step("the next mission says what changed and marks the towers");
-const go = page.locator('footer [data-a="wave"]');
-assert.ok(await go.isDisabled());
-await page.evaluate(() => void ((window as never as Hook).__xeno.game.state.spawns.length = 1));
-await page.waitForFunction(() => (window as never as Hook).__xeno.game.state.spawns.length === 0);
-await page.waitForTimeout(150);
-assert.match(await go.innerText(), /Next wave \+\d+ ore/);
-const { ore } = await state();
-await go.click();
-await page.waitForTimeout(150);
-assert.equal((await state()).wave, 2);
-assert.ok((await state()).ore > ore);
-step("the next wave can be called early");
-await page.click('[data-a="auto"]');
-await page.evaluate(() => {
-  const s = (window as never as Hook).__xeno.game.state;
-  s.spawns = [];
-  s.aliens = [];
-});
-await page.waitForFunction(() => /Next wave in/.test(document.querySelector('footer [data-a="wave"]')!.textContent!));
-await page.waitForFunction(() => (window as never as Hook).__xeno.game.state.wave === 3, null, { timeout: 9000 });
-await page.keyboard.press("t");
-await page.waitForTimeout(150);
-assert.equal(await page.locator('[data-a="auto"].active').count(), 0);
-step("waves start by themselves when the player wants it");
-await end("won");
-await toRelics();
-await page.click(".relic >> nth=1");
-await page.click('[data-choose="0"]');
-await page.click("[data-genome]:has(b:not(:text-is('0'))) >> nth=0");
-await page.click('[data-splice="railgun"]');
-assert.ok(await visible(".splice.own"));
-assert.ok(await page.locator('[data-a="repair"]').isDisabled());
-await page.click('[data-a="leave"]');
-step("the lab splices a hybrid and gives up the repair");
-await page.click('[data-choose="1"]');
-await skipPictures();
-const mutant = await page.locator('[data-tool="railgun"] span').innerText();
-assert.notEqual(mutant, "Railgun");
-await page.click('[data-a="mods"]');
-assert.deepEqual(await page.locator(".mods h3").allInnerTexts(), ["Aliens", "Towers", "Relics"]);
-assert.match(await page.locator(".mods").innerText(), new RegExp(`kinetic resistance[^]*${mutant}`));
-assert.equal(await page.locator(".mods section:last-child li").count(), 2);
-await page.screenshot({ path: "shots/modifiers.png" });
-await page.keyboard.press("Escape");
-assert.ok(!(await visible(".mods")));
-await page.keyboard.press("i");
-assert.ok(await visible(".mods"));
-await click(await find("free"));
-assert.ok(!(await visible(".mods")));
-step("the modifiers panel lists mutations, towers and relics");
-await end("won");
-await toRelics();
-await page.click(".relic >> nth=2");
-await page.click('[data-choose="0"]');
-await page.click('[data-a="repair"]');
-await page.click('[data-a="leave"]');
-await page.click('[data-choose="0"]');
-await skipPictures();
-await end("won");
-assert.match(await page.locator("main h1").innerText(), /matriarch defeated/i);
-await toRelics();
-assert.ok(await visible(".strong .relic >> nth=0"));
-step("camp, elite and boss: the way into the second act is open");
-await toRelics();
-await page.click(".relic >> nth=0");
-assert.match(await page.locator(".act-name").innerText(), /Act II/i);
-await page.click('[data-choose="0"]');
-await skipPictures();
-await page.keyboard.press("1");
-const second = await find("free");
-await click(second);
-await click(second);
-// A relic may let towers start above level one.
-while ((await state()).towers[0].level < 4) {
-  await page.click('[data-a="upgrade"]');
+    s.aliens = [];
+  });
+  await page.waitForFunction(() => /Next wave in/.test(document.querySelector('footer [data-a="wave"]')!.textContent!));
+  await page.waitForFunction(() => (window as never as Hook).__xeno.game.state.wave === 3, null, { timeout: 9000 });
+  await page.keyboard.press("t");
   await page.waitForTimeout(150);
-}
-assert.equal((await state()).towers[0].level, 4);
-assert.equal(await page.locator(".pips .on").count(), 4);
-await page.keyboard.press("Escape");
-await page.keyboard.press("n");
-await page.waitForFunction(() => (window as never as Hook).__xeno.game.state.aliens.length > 0);
-await page.reload();
-await page.waitForFunction("window.__xeno");
-await page.click('[data-a="resume"]');
-await skipPictures();
-assert.equal((await state()).towers[0].level, 4);
-step("level four in the rifts, also after a reload");
-await end("won");
-for (let left = 3; left; left--) {
-  await toRelics();
-await page.click(".relic >> nth=0");
-  await page.click('[data-choose="0"]');
-  if (left < 3) {
-    await page.click('[data-a="leave"]');
-    await page.click('[data-choose="0"]');
-  }
-  await skipPictures();
+  assert.equal(await page.locator('[data-a="auto"].active').count(), 0);
+  step("waves start by themselves when the player wants it");
   await end("won");
+  await toRelics();
+  await page.click(".relic >> nth=1");
+  await page.click('[data-choose="0"]');
+  await page.click("[data-genome]:has(b:not(:text-is('0'))) >> nth=0");
+  await page.click('[data-splice="railgun"]');
+  assert.ok(await visible(".splice.own"));
+  assert.ok(await page.locator('[data-a="repair"]').isDisabled());
+  await page.click('[data-a="leave"]');
+  step("the lab splices a hybrid and gives up the repair");
+  await page.click('[data-choose="1"]');
+  const mutant = await page.locator('[data-tool="railgun"] span').innerText();
+  assert.notEqual(mutant, "Railgun");
+  await page.click('[data-a="mods"]');
+  assert.deepEqual(await page.locator(".mods h3").allInnerTexts(), ["Aliens", "Special waves", "Towers", "Relics"]);
+  assert.match(await page.locator(".mods").innerText(), new RegExp(`kinetic resistance[^]*${mutant}`));
+  assert.equal(await page.locator(".mods section:last-child li").count(), 2);
+  await page.screenshot({ path: "shots/modifiers.png" });
+  await page.keyboard.press("Escape");
+  assert.ok(!(await visible(".mods")));
+  await page.keyboard.press("i");
+  assert.ok(await visible(".mods"));
+  await click(await find("free"));
+  assert.ok(!(await visible(".mods")));
+  step("the modifiers panel lists mutations, towers and relics");
+  await end("won");
+  await toRelics();
+  await page.click(".relic >> nth=2");
+  await page.click('[data-choose="0"]');
+  await page.click('[data-a="repair"]');
+  await page.click('[data-a="leave"]');
+  await page.click('[data-choose="0"]');
+  await end("won");
+  assert.match(await page.locator("main h1").innerText(), /matriarch defeated/i);
+  await toRelics();
+  assert.ok(await visible(".strong .relic >> nth=0"));
+  step("camp, elite and boss: the way into the second act is open");
+  await page.click(".relic >> nth=0");
+  assert.match(await page.locator(".act-name").innerText(), /Act II/i);
+  assert.deepEqual(errors, []);
 }
-assert.match(await page.locator("main h1").innerText(), /victory/i);
-assert.equal(await page.locator(".log td:first-child").count(), 8);
-step("the second boss wins the run");
-await page.click('[data-a="start"]');
-await skipPictures();
-await end("lost");
-assert.match(await page.locator("main h1").innerText(), /defeat/i);
-await page.reload();
-await page.waitForFunction("window.__xeno");
-assert.ok(!(await visible('[data-a="resume"]')));
-step("a loss ends the run for good");
-assert.deepEqual(errors, []);
-await browser.close();
+
+async function rifts({ page, errors, reload, state, click, find, step, visible, toRelics, end }: Awaited<ReturnType<typeof open>>) {
+  await page.click('[data-a="resume"]');
+  await toRelics();
+  await page.click(".relic >> nth=0");
+  assert.match(await page.locator(".act-name").innerText(), /Act II/i);
+  await page.click('[data-choose="0"]');
+  await page.keyboard.press("1");
+  const second = await find("free");
+  await click(second);
+  await click(second);
+  // A relic may let towers start above level one.
+  while ((await state()).towers[0].level < 4) {
+    await page.click('[data-a="upgrade"]');
+    await page.waitForTimeout(150);
+  }
+  assert.equal((await state()).towers[0].level, 4);
+  assert.equal(await page.locator(".pips .on").count(), 4);
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("n");
+  await page.waitForFunction(() => (window as never as Hook).__xeno.game.state.aliens.length > 0);
+  await reload();
+  await page.click('[data-a="resume"]');
+  assert.equal((await state()).towers[0].level, 4);
+  step("level four in the rifts, also after a reload");
+  await end("won");
+  for (let left = 3; left; left--) {
+    await toRelics();
+    await page.click(".relic >> nth=0");
+    await page.click('[data-choose="0"]');
+    if (left === 2) {
+      // Enough genomes for the second dose.
+      await page.evaluate(() => {
+        const run = JSON.parse(localStorage.getItem("xeno:run")!);
+        run.genomes[run.hybrids.railgun] = 9;
+        localStorage.setItem("xeno:run", JSON.stringify(run));
+      });
+      await reload();
+      await page.click('[data-a="resume"]');
+      await page.click("[data-genome]:has(b:text-is('9'))");
+      assert.match(await page.locator('.splice:has([data-splice="railgun"])').innerText(), /mutation I\b[^]*→[^]*Upgrade to II/);
+      await page.click('[data-splice="railgun"]');
+      assert.match(await page.locator(".splice.own >> nth=0").innerText(), /mutation II[^]*Max level/);
+      step("a camp in the rifts raises a mutation to level II");
+    }
+    if (left < 3) {
+      await page.click('[data-a="leave"]');
+      await page.click('[data-choose="0"]');
+    }
+      await end("won");
+  }
+  assert.match(await page.locator("main h1").innerText(), /victory/i);
+  assert.equal(await page.locator(".log td:first-child").count(), 8);
+  step("the second boss wins the run");
+  await page.click('[data-a="start"]');
+  assert.ok(!(await visible(".guide:not(.news)")));
+  await end("lost");
+  assert.match(await page.locator("main h1").innerText(), /defeat/i);
+  await reload();
+  assert.ok(!(await visible('[data-a="resume"]')));
+  step("a loss ends the run for good");
+  assert.deepEqual(errors, []);
+}

@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
-import { GENOMES, HYBRIDS } from "../content/genomes";
-import { ACTS } from "../content/missions";
+import { GENOMES, HYBRIDS, second } from "../content/genomes";
+import { ACTS, SPECIALS } from "../content/missions";
 import { MAX_MUTATION, MUTATIONS, MUTATION_KINDS } from "../content/mutations";
 import { RELICS } from "../content/relics";
 import { ALIENS } from "../content/aliens";
@@ -14,6 +14,8 @@ const sentences = [
   ...Object.values(GENOMES).map((g) => g.role),
   ...Object.values(TOWERS).map((t) => t.role),
   ...Object.values(HYBRIDS).flatMap((h) => Object.values(h).map(graftText)),
+  ...Object.values(HYBRIDS).flatMap((h) => Object.values(h).map((g) => graftText(second(g)))),
+  ...Object.values(SPECIALS).map((s) => s.text),
   ...Object.values(ALIENS).flatMap(alienTraits),
   ...ACTS.map((a) => a.boss),
   ...MUTATION_KINDS.flatMap((k) => Array.from({ length: MAX_MUTATION }, (_, i) => mutationText(k, i + 1))),

@@ -5,6 +5,8 @@ export const RUN = {
   offers: 3,
   /** Genomes a splice costs. */
   spliceGenomes: 1,
+  /** Genomes of its own type that raise a mutated tower to level II, from the second act on. */
+  second: 4,
   /** Core points a camp repairs. */
   repair: 7,
   /** Between two acts the core gets back this share of what it lost. */

@@ -1,5 +1,6 @@
 import { MUTATIONS, RESIST, WEAKNESS } from "../content/mutations";
-import type { AlienDef, Attack, Graft, MutationKind, TowerDef, TowerLevel } from "../sim/types";
+import { SPECIALS } from "../content/missions";
+import type { AlienDef, Attack, Graft, Mission, MutationKind, TowerDef, TowerLevel } from "../sim/types";
 
 /** Every text about values comes from the data, so it can never promise something else. */
 export const num = (v: number) => String(Math.round(v * 10) / 10);
@@ -20,7 +21,7 @@ function attackRows(a: Attack, factor: number): Rows {
     case "burst":
       return [["Blast radius", num(a.radius)]];
     case "frost":
-      return [["Slow", percent(1 - a.factor)], ["Slow duration", `${num(a.duration)} s`]];
+      return [["Slow", percent(1 - a.factor)], ["Slow duration", `${num(a.duration)} s`], ["Damage to slowed aliens", `+${percent(a.expose)}`]];
   }
 }
 
@@ -63,6 +64,9 @@ export const earlyText = (e: { bonus: number; early: number }) => `Called early:
 export const incomeText = (e: { wave: number; drills: number; kills: number; bonus: number }) =>
   `Wave ${e.wave} cleared: ${[e.drills && `drills +${e.drills}`, e.kills && `kills +${e.kills}`, `bonus +${e.bonus}`].filter(Boolean).join(", ")} ore`;
 
+/** "Wave 6: all flying" */
+export const specialText = ({ wave, kind }: NonNullable<Mission["specials"]>[number]) => `Wave ${wave + 1}: ${SPECIALS[kind].text}`;
+
 const ROMAN = ["", "I", "II", "III", "IV"];
 export const roman = (level: number) => ROMAN[level];
 export const signed = (v: number) => `${v > 0 ? "+" : "−"}${Math.abs(Math.round(v * 100))}%`;
@@ -90,6 +94,12 @@ export function graftText(g: Graft) {
     case "spores":
       return `Targets that die within ${num(g.time)}\u00a0s explode for ${percent(g.share)} of their max HP`;
     case "stun":
-      return `Every ${g.every}${g.every === 2 ? "nd" : g.every === 3 ? "rd" : "th"} shot stuns the target for ${num(g.time)}\u00a0s`;
+      return `Every ${g.every === 1 ? "" : `${g.every}${g.every === 2 ? "nd" : g.every === 3 ? "rd" : "th"} `}shot stuns the target for ${num(g.time)}\u00a0s`;
   }
+}
+
+/** The same text for an upgrade, with every value that changes as "35% → 60%". */
+export function upgradeText(from: Graft, to: Graft) {
+  const [a, b] = [from, to].map((g) => graftText(g).split(" "));
+  return a.length === b.length ? a.map((word, i) => (word === b[i] ? word : `<b>${word.replace("\u00a0s", "")}\u00a0→\u00a0${b[i]}</b>`)).join(" ") : `${graftText(from)}. II: <b>${graftText(to)}</b>`;
 }

@@ -10,7 +10,8 @@ import { type Game, canCallEarly, earlyBonus, sellValue, topLevel } from "../sim
 import { waveOf } from "../sim/mutation";
 import { depositAt, drillMaxHp, drillPrice, drillRate, repairPrice, opens } from "../sim/mining";
 import type { AlienKind, Command, Drill, MutationKind, Point, Priority, Refusal, RelicKind, Tower, TowerKind } from "../sim/types";
-import { alienTraits, drillText, graftText, mutationName, mutationParts, mutationText, perMinute, targetText, towerRows } from "./facts";
+import { graftOf } from "../sim/mutation";
+import { alienTraits, drillText, graftText, mutationName, mutationParts, mutationText, perMinute, specialText, targetText, towerRows } from "./facts";
 import { COMPACT, touching } from "./device";
 import { type Hint, type Seen, guideOf } from "./guide";
 import { damageBar, sharesOf, towersHtml, verdictOf } from "./swarm";
@@ -108,6 +109,7 @@ export class Hud {
         <div class="panel wave" data-a="forecast">
           <div class="wave-head"><b data-t="wave"></b><span data-t="phase"></span></div>
           <div class="next"><div class="forecast" data-h="forecast"></div>
+          <p class="coming special"></p>
           <div class="swarm-now">${MUTATION_KINDS.filter((k) => game.mission.swarm?.[k]).map((k) => {
             const level = game.mission.swarm![k]!;
             const [effect, ...rest] = mutationParts(k, level);
@@ -201,13 +203,14 @@ export class Hud {
 
   /** Everything that changes this mission: mutations of the aliens, mutated towers, relics. Empty groups are left out. */
   private modsHtml() {
-    const { swarm = {}, hybrids = {} } = this.game.mission;
+    const { swarm = {}, hybrids = {}, potent, specials = [] } = this.game.mission;
     const group = (title: string, items: string[], after = "") => (items.length ? `<section><h3>${title}</h3><ul>${items.join("")}</ul>${after}</section>` : "");
     return (
       group("Aliens", MUTATION_KINDS.filter((k) => swarm[k]).map((k) => `<li><b>${mutationText(k, swarm[k]!)}</b><small>${mutationName(k, swarm[k]!)}</small></li>`), towersHtml(this.game.mission, this.icon)) +
+      group("Special waves", specials.map((w) => `<li><b>${specialText(w)}</b></li>`)) +
       group("Towers", TOWER_KINDS.filter((k) => hybrids[k]).map((k) => {
-        const hybrid = HYBRIDS[k][hybrids[k]!];
-        return `<li class="hybrid"><img src="${this.icon(k)}" alt=""><b>${hybrid.name}</b><small>${graftText(hybrid)}</small></li>`;
+        const graft = graftOf(this.game.mission, k)!;
+        return `<li class="hybrid"><img src="${this.icon(k)}" alt=""><b>${graft.name}${potent?.includes(k) ? " · mutation II" : ""}</b><small>${graftText(graft)}</small></li>`;
       })) +
       group("Relics", (this.run.relics ?? []).map((r) => `<li><b>${RELICS[r].name}</b><small>${RELICS[r].text}</small></li>`))
     );
@@ -237,7 +240,7 @@ export class Hud {
 
   update(v: HudState) {
     const s = this.game.state;
-    const { waves } = this.game.mission;
+    const { waves, specials = [] } = this.game.mission;
     this.tool = v.tool;
     this.text("ore", String(s.ore));
     this.text("core", `${s.core}/${this.game.mission.core}`);
@@ -250,9 +253,11 @@ export class Hud {
       "forecast",
       el(this.root, ".forecast"),
       count.size
-        ? `${s.status === "wave" ? "<em>Next</em>" : ""}${[...count].map(([k, c]) => `<span class="alien ${k}">${c}× ${ALIENS[k].name}${alienTraits(ALIENS[k]).map((t) => `<small>${t}</small>`).join("")}</span>`).join("")}`
+        ? `${s.status === "wave" ? "<em>Next</em>" : ""}${specials.some((w) => w.wave === s.wave) ? '<em class="special">Special wave</em>' : ""}${[...count].map(([k, c]) => `<span class="alien ${k}">${c}× ${ALIENS[k].name}${alienTraits(ALIENS[k]).map((t) => `<small>${t}</small>`).join("")}</span>`).join("")}`
         : "<em>Last wave</em>",
     );
+    const coming = specials.filter((w) => w.wave > s.wave);
+    this.html("coming", el(this.root, ".coming"), coming.map(specialText).join(" · "));
     for (const t of TOOLS) {
       const price = t === "drill" ? drillPrice(s) : towerStats(this.game.mission, { kind: t, level: 1, x: 0, y: 0 }).cost;
       this.text(`price-${t}`, String(price));
@@ -359,10 +364,10 @@ export class Hud {
       const now = towerStats(mission, unit);
       const up = unit.level < top ? towerStats(mission, { ...unit, level: unit.level + 1 }) : undefined;
       const genome = mission.hybrids?.[unit.kind];
-      const graft = genome && HYBRIDS[unit.kind][genome];
+      const graft = genome && graftOf(mission, unit.kind);
       title = graft?.name ?? def.name;
       sub = `${def.type ? `<span class="type ${def.type}">${def.type} damage</span> · ` : ""}${targetText(def)}${unit.stunned ? " · stunned" : ""}`;
-      if (graft) graftNote = `<p class="graft" style="--g:${GENOMES[genome].color}">${graftText(graft)}</p>`;
+      if (graft) graftNote = `<p class="graft" style="--g:${GENOMES[genome].color}">${mission.potent?.includes(unit.kind) ? "Mutation II: " : ""}${graftText(graft)}</p>`;
       cost = up?.cost;
       const verdict = verdictOf(mission, unit.kind);
       if (verdict) verdictNote = `<p class="verdict ${verdict.factor < 1 ? "bad" : "good"}">${verdict.text}</p>`;

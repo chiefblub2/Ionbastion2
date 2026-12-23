@@ -40,7 +40,7 @@ export type Attack =
   /** Bursts among flyers around the target. */
   | { kind: "burst"; radius: number }
   /** Slows everything in range to `factor` of its speed. */
-  | { kind: "frost"; factor: number; duration: number };
+  | { kind: "frost"; factor: number; duration: number; /** Extra damage slowed aliens take. */ expose: number };
 
 export interface TowerLevel {
   /** Price of this level (level 1: the build price). */
@@ -131,12 +131,17 @@ export interface Mission {
   coreLeft?: number;
   swarm?: Swarm;
   hybrids?: Partial<Record<TowerKind, Genome>>;
+  /** Towers whose genome has reached level II. */
+  potent?: TowerKind[];
   mods?: Mods;
   /** Factor on all alien health. */
   toughness?: number;
   /** Highest level of towers and drills; `LEVELS` when absent. */
   maxLevel?: number;
+  /** Which of the waves (counted from 0) are special. Only the interface reads it. */
+  specials?: { wave: number; kind: SpecialKind }[];
 }
+export type SpecialKind = "flying" | "armored" | "fast" | "burrowers";
 
 export type MutationKind = "plating" | "heatscale" | "insulation" | "mucus" | "frenzy" | "regrowth" | "carapace" | "overbrood";
 /** Mutation levels the whole swarm carries. */
@@ -243,7 +248,7 @@ export interface Alien {
   regrow?: number;
   /** Hits its crust still swallows. */
   crust?: number;
-  slow?: { factor: number; left: number };
+  slow?: { factor: number; left: number; expose?: number };
   acid?: { dps: number; left: number; source: number };
   /** Marks of hybrid towers. `stun` first holds for `left`, then protects for `rest`. */
   crack?: { share: number; left: number };

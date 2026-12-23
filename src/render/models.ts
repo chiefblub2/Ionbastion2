@@ -362,12 +362,12 @@ function overgrown(coat: Finish, genome: Genome): Finish {
   return { color: color.getHex(), rough: genome === "chitin" ? 0.4 : 0.28, skin: genome === "chitin" ? "chitin" : "flesh" };
 }
 
-export function createModel(kind: TowerKind | "drill", level: number, genome?: Genome): Model {
-  const key = `${kind}-${level}-${genome}`;
+export function createModel(kind: TowerKind | "drill", level: number, genome?: Genome, second = false): Model {
+  const key = `${kind}-${level}-${genome}-${second}`;
   let d = cache.get(key);
   if (!d) {
     const design = DESIGNS[kind](level, genome ? overgrown(COAT[kind], genome) : COAT[kind]);
-    if (genome && kind !== "drill") grow(design, kind, genome, level);
+    if (genome && kind !== "drill") grow(design, kind, genome, level + (second ? 2 : 0));
     d = { ...design, base: shared(design.base.build()), head: shared(design.head.build()), barrel: shared(design.barrel.build()) };
     cache.set(key, d);
   }

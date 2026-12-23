@@ -25,6 +25,7 @@ export function parseRun(text: string | null): Run | undefined {
       [run.core, run.maxCore, ...Object.values(run.genomes)].every(Number.isFinite) &&
       [...run.relics, ...run.offers].every((r) => r in RELICS) &&
       Object.keys(run.swarm).every((m) => m in MUTATIONS) &&
+      (run.potent ?? []).every((t) => t in run.hybrids) &&
       Object.entries(run.hybrids).every(([t, g]) => t in TOWERS && g in HYBRIDS.railgun);
     return known ? run : undefined;
   } catch {

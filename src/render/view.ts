@@ -150,7 +150,7 @@ export class BoardView {
     }
     if (this.ghost?.key !== kind) {
       if (this.ghost) this.stage.scene.remove(this.ghost.model.root);
-      const model = createModel(kind, 1, this.genome(kind));
+      const model = this.model(kind, 1);
       model.root.traverse((o) => {
         if (!(o instanceof Mesh)) return;
         o.material = this.ghostMaterial;
@@ -169,13 +169,17 @@ export class BoardView {
     else this.range.show(unit, "kind" in unit ? towerStats(this.game.mission, unit).range : 0);
   }
 
-  private genome = (kind: TowerKind | "drill") => (kind === "drill" ? undefined : this.game.mission.hybrids?.[kind]);
+  /** The model of a tower with the genome it has in this mission. */
+  private model(kind: TowerKind | "drill", level: number) {
+    const { hybrids, potent } = this.game.mission;
+    return kind === "drill" ? createModel(kind, level) : createModel(kind, level, hybrids?.[kind], potent?.includes(kind));
+  }
 
   private unit(id: number, kind: TowerKind | "drill", level: number, at: Point) {
     const key = `${kind}-${level}`;
     let u = this.units.get(id);
     if (u?.key === key) return u;
-    const model = createModel(kind, level, this.genome(kind));
+    const model = this.model(kind, level);
     model.root.position.copy(this.toWorld(at, cellHeight(this.map, at.x, at.y)));
     if (u) this.stage.scene.remove(u.model.root);
     u = { model, key, yaw: u?.yaw ?? -Math.PI / 2 + (hash01(id) - 0.5), kick: 0, follow: u?.follow };

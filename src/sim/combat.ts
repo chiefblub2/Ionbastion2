@@ -54,7 +54,7 @@ export function damage(game: Game, alien: Alien, { amount, type, source, overTim
   const tower = s.towers.find((t) => t.id === source);
   const hybrid = !!tower && !!graftOf(game.mission, tower.kind);
   const factor = damageFactor(swarm, type, hybrid, mods.kindred ? 1 : undefined);
-  amount *= factor * (1 + (alien.crack?.share ?? 0)) * (1 + (alien.slow ? (mods.freeze ?? 0) : 0)) * (1 - shieldOn(game, alien));
+  amount *= factor * (1 + (alien.crack?.share ?? 0)) * (1 + (alien.slow ? (mods.freeze ?? 0) + (alien.slow.expose ?? 0) : 0)) * (1 - shieldOn(game, alien));
   const dealt = Math.min(alien.hp, overTime ? amount : Math.max(amount * ARMOR_FLOOR, amount - armorOf(alien, swarm)));
   const at = pointAt(map, alien.distance);
   alien.hp -= dealt;
@@ -204,7 +204,7 @@ const FIRE: Fire = {
     for (const alien of around(game, tower, tower, stats.range, at)) {
       // Bosses shrug off half of it.
       const factor = ALIENS[alien.kind].phases ? 1 - (1 - spec.factor) / 2 : spec.factor;
-      if (!ALIENS[alien.kind].warm && (!alien.slow || alien.slow.factor >= factor)) alien.slow = { factor, left: spec.duration };
+      if (!ALIENS[alien.kind].warm && (!alien.slow || alien.slow.factor >= factor)) alien.slow = { factor, left: spec.duration, expose: spec.expose };
       infect(game.mission, tower, alien);
     }
   },

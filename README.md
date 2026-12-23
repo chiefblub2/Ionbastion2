@@ -21,8 +21,10 @@ npm run build    # production build to dist/
 
 1. Hold the Ion Core through four missions. Build beside the path, drill ore, spend it.
 2. After each mission the aliens become resistant to the damage type you used most. The act map shows what comes next.
-3. Mutated aliens drop genomes. In a camp, repair the core or use genomes to mutate towers.
+3. Mutated aliens drop genomes. In a camp, repair the core or use genomes to mutate towers. In the second act, mutated towers can be raised to mutation II.
 4. Core damage stays with you. If the core falls, the run is over.
+
+The waves differ from run to run. From the second mission on, one of them is special, for example all flying; the mission card says which.
 
 Once all aliens of a wave are on the board, you can call the next wave early for extra ore.
 

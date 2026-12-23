@@ -62,7 +62,7 @@
   .steps { position: absolute; right: calc(16px + var(--sr)); top: calc(66px + var(--st)); }
   .choices { grid-template-columns: repeat(3, 1fr); gap: 10px; width: 100%; } .relic { min-height: 64px; padding: 8px 12px; gap: 2px; } .relic b { font-size: 16px; } .relic span { font-size: 13px; }
   .camp { grid-template-columns: 170px 1fr; gap: 10px; } .lab { padding: 8px 12px; gap: 6px; font-size: 13px; } .seg3 button { min-height: 44px; padding: 0 12px; }
-  .splices { grid-template-columns: repeat(3, 1fr); gap: 8px; } .splice { grid-template-columns: 44px 1fr; padding: 6px 8px; } .splice img { width: 44px; height: 44px; grid-row: 1 / 3; } .splice span { grid-column: 1 / -1; font-size: 12px; } .splice .act { margin-top: 4px; }
+  .splices { grid-template-columns: repeat(3, 1fr); gap: 8px; } .splice { grid-template-columns: 44px 1fr; padding: 6px 8px; } .splice img { width: 44px; height: 44px; grid-row: 1 / 3; } .splice span { grid-column: 1 / -1; font-size: 12px; } .splice .act, .splice strong { margin-top: 4px; } .splice strong { padding: 0; }
   .log th, .log td { padding: 4px 14px; }
 }
 

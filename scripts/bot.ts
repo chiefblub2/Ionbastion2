@@ -4,8 +4,11 @@ import { RAISED_RANGE } from "../src/content/economy";
 import { Game, topLevel } from "../src/sim/game";
 import { damageFactor } from "../src/sim/mutation";
 import { drillPrice } from "../src/sim/mining";
-import { coverage, pathDistance } from "../src/sim/path";
-import type { Mission, Status, TowerKind } from "../src/sim/types";
+import { towerStats } from "../src/sim/combat";
+import { coverage, pathDistance, pathLength } from "../src/sim/path";
+import type { Genome, Mission, Status, TowerKind } from "../src/sim/types";
+import { GENOME_KINDS } from "../src/content/genomes";
+import { type Run, canSplice, leaveCamp, repair, splice } from "../src/run/run";
 
 export interface Plan {
   /** Drills wanted before the given wave (index 0: before the first). */
@@ -14,6 +17,8 @@ export interface Plan {
   rigs?: number[];
   /** Towers built in rotation, or `"smart"`: whatever the next two waves call for. */
   towers: TowerKind[] | "smart";
+  /** Towers a smart plan leaves out, to see what they are worth. */
+  without?: TowerKind[];
 }
 
 /** How much of the spending each tower deserves against the next two waves. */
@@ -33,7 +38,7 @@ function demand(mission: Mission, wave: number): Record<TowerKind, number> {
   const ground = 1 - air / all;
   // A hybrid is worth more, a resisted damage type less.
   const factor = (k: TowerKind) => damageFactor(mission.swarm, TOWERS[k].type ?? "kinetic", !!mission.hybrids?.[k]) ** 2 * (mission.hybrids?.[k] ? 1.3 : 1);
-  const want = { railgun: 1, arc: 0.4 + crowd / all, flak: (air / all) * 2.5, acid: ground * 0.5 + (armored / all) * 1.5, mortar: ground * (0.5 + crowd / all / 2), cryo: 0.35 };
+  const want = { railgun: 1, arc: 0.4 + crowd / all, flak: (air / all) * 2, acid: ground * 0.5 + (armored / all) * 1.5, mortar: ground * (0.5 + crowd / all / 2), cryo: 0.35 };
   for (const k of TOWER_KINDS) want[k] *= factor(k);
   return want;
 }
@@ -55,6 +60,19 @@ export function play(mission: Mission, plan: Plan) {
   );
   // The richest first, which are those beside the path.
   const spots = [...map.deposits].sort((a, b) => pathDistance(map, a) - pathDistance(map, b));
+  /** The free cell where a Cryo Field reaches most of what the other towers shoot at. */
+  const beside = () => {
+    const { towers } = game.state;
+    const fire = towers.filter((t) => t.kind !== "cryo").map((t) => ({ worth: t.spent, spans: coverage(map, t, towerStats(mission, t).range) }));
+    const cold = towers.filter((t) => t.kind === "cryo").flatMap((t) => coverage(map, t, towerStats(mission, t).range));
+    const length = pathLength(map);
+    const worth = Array.from({ length: Math.ceil(length * 2) }, (_, i) => {
+      const inside = ([a, b]: readonly number[]) => a <= i / 2 && i / 2 <= b;
+      return fire.reduce((sum, f) => sum + (f.spans.some(inside) ? f.worth : 0), 0) * (cold.some(inside) ? 0.2 : 1);
+    });
+    const value = (c: { x: number; y: number }) => coverage(map, c, TOWERS.cryo.levels[0].range + 0.3).reduce((sum, [a, b]) => sum + worth.slice(Math.ceil(a * 2), Math.floor(b * 2) + 1).reduce((x, y) => x + y, 0), 0);
+    return best.cryo.filter((c) => !game.blocked(c.x, c.y)).map((c) => ({ c, v: value(c) })).sort((a, b) => b.v - a.v)[0]?.c;
+  };
   const lives: number[] = [];
   while (game.state.status === "ready") {
     const s = game.state;
@@ -74,6 +92,7 @@ export function play(mission: Mission, plan: Plan) {
       let spare = s.towers;
       if (plan.towers === "smart") {
         const want = demand(mission, s.wave);
+        for (const k of plan.without ?? []) want[k] = 0;
         const spent = (k: TowerKind) => s.towers.filter((t) => t.kind === k).reduce((sum, t) => sum + t.spent, 0);
         kind = TOWER_KINDS.filter((k) => want[k] > 0).sort((a, b) => (spent(a) + 40) / want[a] - (spent(b) + 40) / want[b])[0];
         spare = s.towers.filter((t) => t.kind === kind);
@@ -84,7 +103,7 @@ export function play(mission: Mission, plan: Plan) {
         .sort((a, b) => TOWERS[a.kind].levels[a.level].cost - TOWERS[b.kind].levels[b.level].cost)[0];
       if (upgrade && s.towers.length >= 3 + s.wave && game.command({ type: "upgrade", id: upgrade.id }).ok) done = false;
       else {
-        const cell = best[kind].find((c) => !game.blocked(c.x, c.y));
+        const cell = kind === "cryo" ? beside() : best[kind].find((c) => !game.blocked(c.x, c.y));
         if (cell && game.command({ type: "build", tower: kind, x: cell.x, y: cell.y }).ok) done = false;
       }
     }
@@ -93,4 +112,17 @@ export function play(mission: Mission, plan: Plan) {
     lives.push(game.state.core);
   }
   return { game, lives };
+}
+
+/** What the bot does in a camp: repairs when the core is weak, otherwise mutates the towers it spent most on, then raises them to level II. */
+export function camp(run: Run, main: TowerKind[], lab = true): Run {
+  if (run.core < run.maxCore * 0.4 || run.relics.includes("crew")) run = repair(run);
+  if (lab) {
+    for (const tower of main) {
+      const genome = GENOME_KINDS.filter((g) => canSplice(run, tower, g)).sort((a, b) => run.genomes[b] - run.genomes[a])[0];
+      if (genome && !run.hybrids[tower]) run = splice(run, tower, genome);
+    }
+    for (const tower of main) run = splice(run, tower, run.hybrids[tower] as Genome);
+  }
+  return leaveCamp(run);
 }
