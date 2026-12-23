@@ -168,11 +168,17 @@ export class Parts {
     return this.position.length / 3;
   }
 
-  /** Two narrower ones side by side in place of what is here. */
-  double(apart: number, squeeze: number) {
+  /** Moves every corner, as when something is made shorter. */
+  reshape(axis: 0 | 1 | 2, move: (v: number) => number) {
+    for (let i = axis; i < this.position.length; i += 3) this.position[i] = move(this.position[i]);
+    return this;
+  }
+
+  /** Two narrower ones side by side (or, along axis 1, on top of each other) in place of what is here. */
+  double(apart: number, squeeze: number, axis: 1 | 2 = 2) {
     const { position, normal, color, surf, limb, skin } = this;
     for (const list of [position, normal, color, surf, limb, skin]) for (const v of list.slice()) list.push(v);
-    for (let i = 2; i < position.length; i += 3) position[i] = position[i] * squeeze + (i < position.length / 2 ? apart : -apart);
+    for (let i: number = axis; i < position.length; i += 3) position[i] = position[i] * squeeze + (i < position.length / 2 ? apart : -apart);
     return this;
   }
 

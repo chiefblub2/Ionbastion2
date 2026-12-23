@@ -30,6 +30,10 @@ export interface Design {
   muzzle: number;
   pitch: number;
   recoil: number;
+  /** Height and side of every barrel, for the parts that go on them. */
+  bores: [number, number][];
+  /** Size of the main piece: radius of the barrel, widest ring, glass or height of the crystal. */
+  bulk: number;
 }
 
 /** The trim only the fourth level carries. */
@@ -108,7 +112,7 @@ function railgun(level: number, coat: Finish): Design {
   for (let i = 0; i < coils; i++) barrel.add(box(0.05, 0.2, 0.15, 0.022), i % 2 ? COPPER : coat, { at: [0.22 + (i * (length - 0.26)) / coils, 0, 0] });
   // From the third level on, the rails open into a claw.
   if (level > 2) for (const y of SIDES) for (const z of SIDES) barrel.add(slab([[-0.26, 0], [0.02, 0.05], [0.13, 0.02], [0.02, 0.1], [-0.24, 0.05]], 0.03, 0.008), level > 3 ? GILT : coat, { at: [0.06 + length, y * 0.05, z * 0.045], scale: [1, y, 1], rot: [y * z * 0.5, 0, 0] });
-  return { base, head, barrel, headY: 0.45, barrelAt: [0, 0.18, 0], muzzle: 0.08 + length, pitch: 0, recoil: 0.14 };
+  return { base, head, barrel, headY: 0.45, barrelAt: [0, 0.18, 0], muzzle: 0.08 + length, pitch: 0, recoil: 0.14, bores: [[0, 0]], bulk: 0.09 };
 }
 
 /** A bunker: square, sunk behind sloped walls, with the fattest barrel; two of them from the third level on. */
@@ -149,7 +153,7 @@ function mortar(level: number, coat: Finish): Design {
     for (let i = 0; i < level; i++) barrel.add(cyl(wide * 1.12, wide * 1.12, 0.04, 22), i % 2 ? COPPER : coat, { at: [0.15 + (i * (length - 0.28)) / level, 0, z], rot: AHEAD });
     if (level > 3) barrel.add(ring(wide * 1.22, 0.026, 26), GILT, { at: [length - 0.02, 0, z], rot: [0, 0, PI / 2] });
   }
-  return { base, head, barrel, headY: 0.13, barrelAt: [-0.02, 0.24, 0], muzzle: length, pitch: 0.98, recoil: 0.1 };
+  return { base, head, barrel, headY: 0.13, barrelAt: [-0.02, 0.24, 0], muzzle: length, pitch: 0.98, recoil: 0.1, bores: twin ? [[0, -apart], [0, apart]] : [[0, 0]], bulk: wide };
 }
 
 /** A mast: the tallest of all, thin, under a stack of copper rings. Nothing turns: lightning leaves from the top. */
@@ -189,7 +193,7 @@ function arc(level: number, coat: Finish): Design {
     head.around(4, ball(0.042, 10), VOLT, { radius: 0.34, at: [0, 0.39, 0] });
   }
   if (level > 3) head.add(ring(0.33, 0.018, 40), GILT, { at: [0, top + 0.05, 0], rot: [-0.35, 0, 0.25] }).add(ring(0.27, 0.014, 40), GILT, { at: [0, top + 0.05, 0], rot: [0.5, 0, -0.4] });
-  return { base, head, barrel: new Parts().add(cyl(0.012, 0.012, 0.03, 6), STEEL), headY: h, barrelAt: [0, top + 0.05, 0], muzzle: 0.02, pitch: 0, recoil: 0 };
+  return { base, head, barrel: new Parts().add(cyl(0.012, 0.012, 0.03, 6), STEEL), headY: h, barrelAt: [0, top + 0.05, 0], muzzle: 0.02, pitch: 0, recoil: 0, bores: [], bulk: 0.17 + (rings - 1) * 0.075 };
 }
 
 /** A still: round glass full of acid, more vessels with every level, and a wide funnel. */
@@ -235,7 +239,7 @@ function acid(level: number, coat: Finish): Design {
     barrel.add(turned([[0.045, -0.02], [nozzle, 0.12], [nozzle * 1.08, 0.13], [nozzle * 0.85, 0.12], [0.03, 0.01]], 18), coat, { at: [length - 0.05, 0, z], rot: AHEAD });
     barrel.add(cyl(nozzle * 0.72, nozzle * 0.72, 0.01, 14), ACID, { at: [length + 0.035, 0, z], rot: AHEAD });
   }
-  return { base, head, barrel, headY: 0.21, barrelAt: [0.17, 0.17, 0], muzzle: length + 0.09, pitch: -0.1, recoil: 0.04 };
+  return { base, head, barrel, headY: 0.21, barrelAt: [0.17, 0.17, 0], muzzle: length + 0.09, pitch: -0.1, recoil: 0.04, bores: level > 2 ? [[0, -0.085], [0, 0.085]] : [[0, 0]], bulk: big };
 }
 
 /** A wide battery: two gun pods far apart, a cabin with a radar dish between them. */
@@ -277,7 +281,7 @@ function flak(level: number, coat: Finish): Design {
     if (level > 1) barrel.add(cyl(0.1, 0.1, 0.09, 18), COPPER, { at: [-0.03, -0.03, z + side * (0.09 + columns.length * 0.02)], rot: [PI / 2, 0, 0] });
     if (level > 3) barrel.add(slab([[-0.2, 0.1], [0.36, 0.12], [0.26, 0.19], [-0.16, 0.22]], 0.2, 0.02), GILT, { at: [0, 0.02, z] });
   }
-  return { base, head, barrel, headY: 0.2, barrelAt: [0.02, 0.2, 0], muzzle: 0.13 + length, pitch: 0.62, recoil: 0.07 };
+  return { base, head, barrel, headY: 0.2, barrelAt: [0.02, 0.2, 0], muzzle: 0.13 + length, pitch: 0.62, recoil: 0.07, bores: SIDES.flatMap((s) => rows.flatMap((y) => columns.map((c): [number, number] => [y, s * (span + 0.03) + c]))), bulk: span + 0.03 };
 }
 
 /** No gun at all: a crystal growing out of a frozen basin, larger with every level. The head turns slowly on its own. */
@@ -310,7 +314,7 @@ function cryo(level: number, coat: Finish): Design {
     head.around(3, crystal(0.26, 0.05), CORE_ICE, { radius: 0.34, at: [0, 0.02, 0] });
   }
   if (level > 3) head.add(ring(0.42, 0.018, 48), GILT, { at: [0, 0.06, 0], rot: [-0.35, 0, -0.2] });
-  return { base, head, barrel: new Parts().add(ball(0.01, 6), FROST), headY: 0.34 + level * 0.06, barrelAt: [0, 0, 0], muzzle: 0, pitch: 0, recoil: 0 };
+  return { base, head, barrel: new Parts().add(ball(0.01, 6), FROST), headY: 0.34 + level * 0.06, barrelAt: [0, 0, 0], muzzle: 0, pitch: 0, recoil: 0, bores: [], bulk: tall };
 }
 
 /** A derrick over the deposit; bins, a second engine and armoured legs come with the levels. */
@@ -352,7 +356,7 @@ function drill(level: number, coat: Finish): Design {
     const t = i / 16;
     auger.add(box(bite * 1.3 - t * 0.05, 0.02, 0.05, 0.005), level > 2 ? GILT : COPPER, { at: [Math.cos(i * 0.8) * bite * 0.55, -0.22 - t * 0.28, -Math.sin(i * 0.8) * bite * 0.55], rot: [0.35, i * 0.8, 0] });
   }
-  return { base, head, barrel: auger, headY: 0.6, barrelAt: [0, 0, 0], muzzle: 0, pitch: 0, recoil: 0 };
+  return { base, head, barrel: auger, headY: 0.6, barrelAt: [0, 0, 0], muzzle: 0, pitch: 0, recoil: 0, bores: [], bulk: 0 };
 }
 
 const DESIGNS: Record<TowerKind | "drill", (level: number, coat: Finish) => Design> = { railgun, mortar, arc, acid, flak, cryo, drill };

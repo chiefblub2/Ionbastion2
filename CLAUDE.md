@@ -16,6 +16,7 @@ npx vite-node scripts/playtest.ts                # real mouse and keyboard plays
 npx vite-node scripts/phone.ts -- mission 874     # touch input and layout on phones: `mission` or `menus`, sizes 667, 874 (three heights, cutout left, right and unknown), 956 and 402 (menus upright); about 30 s each
 npx vite-node scripts/golden.ts                  # fingerprint of the first act: save it before a change of the rules, diff it after
 npx vite-node scripts/screens.ts -- map camp     # run screens, hybrids and mutants into shots/, checks overflow
+npx vite-node scripts/parts.ts -- mortar flak 1 3  # towers with each of their parts into shots/; `all` for full sets, a genome name for the mutation; about 20 s per tower
 npx vite-node scripts/shots.ts -- high board     # screenshots into shots/, names in SHOTS; about 20 s each
 npx vite-node scripts/bench.ts -- high           # script time, draw calls and triangles at 200 aliens and 40 towers
 npx vite-node scripts/bench.ts -- leak           # twelve switches of quality and mission; fails if GPU objects pile up; about 95 s. Run after renderer changes

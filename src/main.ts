@@ -9,7 +9,6 @@ import { bindBoard } from "./input";
 import { snap } from "./touch";
 import { Sound } from "./audio/sound";
 import { ACTS } from "./content/missions";
-import { TOWER_KINDS } from "./content/towers";
 import { modelIcons } from "./render/icons";
 import { IDLE_RATE, PLAY_RATE, Pace } from "./render/pace";
 import { QUALITY, type QualityLevel, loadQuality, saveQuality } from "./render/quality";
@@ -98,7 +97,7 @@ const screens = new Screens(app, {
   repair: () => go(repair(run!)),
   leave: () => go(leaveCamp(run!)),
   title: () => title(),
-}, (kind, genes) => modelIcons(TOWER_KINDS.map((k) => [k, genes]))(kind, genes), () => ({ record, today: today(), difficulty: Number(readFlag("difficulty")) || 0 }));
+}, (kind, genes) => modelIcons([[kind, genes]])(kind, genes), () => ({ record, today: today(), difficulty: Number(readFlag("difficulty")) || 0 }));
 
 /** A daily run may be played again with the same seed, so nothing of the last mission may be left. */
 function begin(next: Run) {

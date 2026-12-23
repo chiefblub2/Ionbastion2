@@ -92,8 +92,9 @@ export class Showcase {
     this.dim();
     this.model = createModel(kind, level, genes);
     const { root, head, barrel } = this.model;
-    this.table.add(root);
+    // Measured before it stands on the table, whose turn would change the box.
     const box = new Box3().setFromObject(root);
+    this.table.add(root);
     this.goal = { reach: Math.max(0.75, ...[box.min.x, box.max.x, box.min.z, box.max.z].map(Math.abs)), tall: box.max.y };
     this.now ??= { ...this.goal };
     if (!fresh) return;
