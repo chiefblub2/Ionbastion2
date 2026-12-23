@@ -44,11 +44,17 @@ async function open(run?: Run) {
     await page.reload({ waitUntil: "commit" });
     await page.waitForFunction("window.__xeno");
   };
+  /** Waits, and then for the pictures of that time: on a busy machine a single one can take longer, and before the first one the camera is not set up. */
+  const settle = async (ms: number) => {
+    await page.waitForTimeout(ms);
+    await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+  };
   const state = () => page.evaluate(() => (window as never as Hook).__xeno.game.state);
   const click = async (p: { x: number; y: number }) => {
+    await settle(0);
     const at = await page.evaluate((p) => (window as never as Hook).__xeno.view.project(p), p);
     await page.mouse.click(at.x, at.y);
-    await page.waitForTimeout(150);
+    await settle(150);
   };
   /** A cell in the middle of the board, away from the panels, that satisfies a test. */
   const find = (what: "free" | "path" | "ore") =>
@@ -83,12 +89,12 @@ async function open(run?: Run) {
     await page.click('[data-a="next"]');
   };
   await skipPictures();
-  return { page, errors, skipPictures, reload, state, click, find, step, visible, hint, toRelics, end };
+  return { page, errors, skipPictures, reload, settle, state, click, find, step, visible, hint, toRelics, end };
 }
 
-async function colony({ page, errors, reload, state, click, find, step, visible, hint, toRelics, end }: Awaited<ReturnType<typeof open>>) {
+async function colony({ page, errors, reload, settle, state, click, find, step, visible, hint, toRelics, end }: Awaited<ReturnType<typeof open>>) {
   await page.click('[data-a="start"]');
-  await page.waitForTimeout(400);
+  await settle(400);
   await hint(/Railgun/);
   step("a run starts with a hint");
   await page.click('[data-tool="railgun"]');
@@ -104,11 +110,11 @@ async function colony({ page, errors, reload, state, click, find, step, visible,
   step("the path refuses a tower and says why");
   await hint(/Start the wave/);
   await page.keyboard.press("7");
-  await page.waitForTimeout(150);
+  await settle(150);
   assert.equal(await page.locator(".labels span").count(), (await state()).deposits.length);
   assert.match(await page.locator(".labels span >> nth=0").innerText(), /^\d+ ore/);
   await click(await find("ore"));
-  await page.waitForTimeout(150);
+  await settle(150);
   assert.equal(await page.locator(".labels span").count(), 0);
   assert.equal((await state()).drills.length, 1);
   step("the drill shows what every deposit holds and stands on one");
@@ -121,9 +127,9 @@ async function colony({ page, errors, reload, state, click, find, step, visible,
   await page.keyboard.press("n");
   await page.waitForFunction(() => (window as never as Hook).__xeno.game.state.aliens.length > 0);
   await page.keyboard.press("Space");
-  await page.waitForTimeout(200);
+  await settle(200);
   const { tick } = await state();
-  await page.waitForTimeout(400);
+  await settle(400);
   assert.equal((await state()).tick, tick);
   await page.keyboard.press("Space");
   await page.waitForFunction((t) => (window as never as Hook).__xeno.game.state.tick > t, tick);
@@ -132,17 +138,17 @@ async function colony({ page, errors, reload, state, click, find, step, visible,
   step("the drill pays ore");
 
   await page.keyboard.press("Space");
-  await page.waitForTimeout(200);
+  await settle(200);
   const before = await state();
   await reload();
   await page.click('[data-a="resume"]');
-  await page.waitForTimeout(300);
+  await settle(300);
   const after = await state();
   assert.ok(after.tick >= before.tick && after.towers.length === 1 && after.drills.length === 1, `resumed at ${after.tick}, left at ${before.tick}`);
   step("a reload resumes the mission in the middle of the wave");
   await click(spot);
   await page.click('[data-a="sell"]');
-  await page.waitForTimeout(150);
+  await settle(150);
   assert.equal((await state()).towers.length, 0);
   step("sell");
 
@@ -161,15 +167,15 @@ async function colony({ page, errors, reload, state, click, find, step, visible,
   await kill(1);
   await aliens(1);
   await page.keyboard.press("Space");
-  await page.waitForTimeout(300);
+  await settle(300);
   const paused = await dying();
-  await page.waitForTimeout(1200);
+  await settle(1200);
   assert.equal(await dying(), paused, "a body dissolves during the pause");
   await page.keyboard.press("Space");
   await kill(0);
   await page.waitForFunction(() => (window as never as Hook).__xeno.game.state.status === "ready");
-  await page.waitForTimeout(1500);
-  assert.equal(await dying(), 0, "a body stays after the wave");
+  // The game counts at most a tenth of a second per picture, so slow pictures make this take longer.
+  await page.waitForFunction(() => !(window as never as { __xeno: { view: { dying: unknown[] } } }).__xeno.view.dying.length, null, { timeout: 30000 });
   // That acid was not the player's.
   await page.evaluate(() => void ((window as never as Hook).__xeno.game.state.dealt.acid = 0));
   step("the last alien of a wave dissolves, a pause keeps it");
@@ -190,18 +196,18 @@ async function colony({ page, errors, reload, state, click, find, step, visible,
   assert.match(await page.locator(".news").innerText(), /Plating I+ · from your kinetic damage/);
   assert.match(await page.locator('[data-tool="railgun"] .mark').innerText(), /−\d+%/);
   await page.keyboard.press("n");
-  await page.waitForTimeout(150);
+  await settle(150);
   assert.ok(!(await visible(".news")));
   step("the next mission says what changed and marks the towers");
   const go = page.locator('footer [data-a="wave"]');
   assert.ok(await go.isDisabled());
   await page.evaluate(() => void ((window as never as Hook).__xeno.game.state.spawns.length = 1));
   await page.waitForFunction(() => (window as never as Hook).__xeno.game.state.spawns.length === 0);
-  await page.waitForTimeout(150);
+  await settle(150);
   assert.match(await go.innerText(), /Next wave \+\d+ ore/);
   const { ore } = await state();
   await go.click();
-  await page.waitForTimeout(150);
+  await settle(150);
   assert.equal((await state()).wave, 2);
   assert.ok((await state()).ore > ore);
   step("the next wave can be called early");
@@ -212,9 +218,9 @@ async function colony({ page, errors, reload, state, click, find, step, visible,
     s.aliens = [];
   });
   await page.waitForFunction(() => /Next wave in/.test(document.querySelector('footer [data-a="wave"]')!.textContent!));
-  await page.waitForFunction(() => (window as never as Hook).__xeno.game.state.wave === 3, null, { timeout: 9000 });
+  await page.waitForFunction(() => (window as never as Hook).__xeno.game.state.wave === 3, null, { timeout: 60000 });
   await page.keyboard.press("t");
-  await page.waitForTimeout(150);
+  await settle(150);
   assert.equal(await page.locator('[data-a="auto"].active').count(), 0);
   step("waves start by themselves when the player wants it");
   await end("won");
@@ -259,7 +265,7 @@ async function colony({ page, errors, reload, state, click, find, step, visible,
   assert.deepEqual(errors, []);
 }
 
-async function rifts({ page, errors, reload, state, click, find, step, visible, toRelics, end }: Awaited<ReturnType<typeof open>>) {
+async function rifts({ page, errors, reload, settle, state, click, find, step, visible, toRelics, end }: Awaited<ReturnType<typeof open>>) {
   await page.click('[data-a="resume"]');
   await toRelics();
   await page.click(".relic >> nth=0");
@@ -272,7 +278,7 @@ async function rifts({ page, errors, reload, state, click, find, step, visible, 
   // A relic may let towers start above level one.
   while ((await state()).towers[0].level < 4) {
     await page.click('[data-a="upgrade"]');
-    await page.waitForTimeout(150);
+    await settle(150);
   }
   assert.equal((await state()).towers[0].level, 4);
   assert.equal(await page.locator(".pips .on").count(), 4);
