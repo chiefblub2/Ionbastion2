@@ -196,13 +196,14 @@ test("screens say how long they were looked at, without the time away", () => {
   visit.hide(3000);
   visit.hide(3100);
   visit.show(13000);
-  visit.see("workshop", 14000);
+  visit.see("workshop", 14000, undefined, true);
   visit.note("workshop.preview");
   visit.note("part.buy");
   visit.see("map", 20000);
   expect(names(events)).toEqual(["screen.view", "screen.view", "session.pause", "session.resume", "screen.view", "workshop.open", "workshop.close", "screen.view"]);
   expect(only(events, "screen.view").map((e) => [e.screen, e.seconds])).toEqual([["title", 0], ["map", 2], ["workshop", 2], ["map", 6]]);
   expect(only(events, "session.resume")[0].seconds).toBe(10);
+  expect(only(events, "workshop.open")[0]).toMatchObject({ screen: "map", auto: true });
   expect(only(events, "workshop.close")[0]).toEqual({ seconds: 6, previews: 1, bought: 1 });
 });
 

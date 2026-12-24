@@ -84,8 +84,8 @@ export class Telemetry {
     this.visit.hide(performance.now());
   }
 
-  see(name: ScreenName) {
-    this.visit.see(name, performance.now(), this.page().run?.genomes);
+  see(name: ScreenName, auto = false) {
+    this.visit.see(name, performance.now(), this.page().run?.genomes, auto);
   }
 
   /** A run begins, `open` is the one given up for it. */

@@ -15,8 +15,8 @@ export class Visit {
 
   constructor(private track: (...event: Tracked) => void) {}
 
-  /** Tells what the player sees now; only a change counts. */
-  see(name: ScreenName, now: number, genomes?: Record<Genome, number>) {
+  /** Tells what the player sees now; only a change counts. `auto` is a workshop that opened by itself. */
+  see(name: ScreenName, now: number, genomes?: Record<Genome, number>, auto = false) {
     if (this.from === name) return;
     const { from } = this;
     const spent = seconds(now - this.since);
@@ -26,7 +26,7 @@ export class Visit {
     this.track("screen.view", { screen: name, ...(from && { from }), seconds: from ? spent : 0 });
     if (name !== "workshop") return;
     this.shop = { previews: 0, bought: 0 };
-    this.track("workshop.open", { screen: from ?? "title", genomes: genomes ?? { chitin: 0, spore: 0, synapse: 0 } });
+    this.track("workshop.open", { screen: from ?? "title", auto, genomes: genomes ?? { chitin: 0, spore: 0, synapse: 0 } });
   }
 
   /** Notes what happens in the workshop, for its summary. */

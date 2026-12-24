@@ -493,7 +493,7 @@ function draw(now: number) {
   const events = game.drain();
   telemetry.read(events, unasked);
   unasked = false;
-  telemetry.see(screens.open ? screens.name : "mission");
+  telemetry.see(screens.open ? screens.name : "mission", screens.auto);
   view.consume(events);
   sound.play(events, game, waits, (at) => (view.project(at).x / board.clientWidth) * 2 - 1);
   for (const e of events) {

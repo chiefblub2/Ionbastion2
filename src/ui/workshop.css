@@ -26,7 +26,8 @@
 .rows em { font-style: normal; font-weight: 700; } .rows em::before { content: "→ "; color: var(--dim); font-weight: 400; } .better { color: var(--good); } .worse { color: var(--bad); }
 .effects { display: grid; gap: 4px; font-size: 14px; line-height: 1.3; } .effects .gone { color: var(--bad); text-decoration: line-through; }
 .outfit .go { flex: none; width: 100%; height: 48px; justify-content: center; font-size: 17px; } .outfit .go:disabled { opacity: 0.5; cursor: default; }
-.all { font-size: 13px; text-align: center; } .about { display: none; }
+.all { font-size: 13px; text-align: center; } .about { display: none; } .about.intro { display: block; }
+.in-shop .strip button { border: 1px solid var(--line); font-weight: 600; } .in-shop .strip .done { color: #1c0d02; background: var(--warm); border-color: var(--warm); } .in-shop .strip .done:hover { background: #ffb06f; }
 
 .ends-strip { margin-left: auto; display: flex; gap: 8px; } .to-shop { border: 1px solid var(--line); font-weight: 600; } .to-shop.new { border-color: var(--warm); color: var(--warm); } .to-shop.new::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 8px; rotate: 45deg; background: var(--warm); vertical-align: 1px; }
 .gather { display: grid; gap: 8px; grid-template-columns: repeat(3, 1fr); } .gather .act { color: var(--g); font-weight: 600; } .spent { opacity: 0.6; }

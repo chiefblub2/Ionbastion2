@@ -112,7 +112,7 @@ export interface Events {
   "ui.click": { button: string; screen: ScreenName };
   "game.pause": Moment & { paused: boolean };
   "game.speed": Moment & { speed: number };
-  "workshop.open": { screen: ScreenName; genomes: Record<Genome, number> };
+  "workshop.open": { screen: ScreenName; auto: boolean; genomes: Record<Genome, number> };
   "workshop.preview": { tower: TowerKind; option: PartId | Genome; affordable: boolean };
   "workshop.close": { seconds: number; previews: number; bought: number };
 

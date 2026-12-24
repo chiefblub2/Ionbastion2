@@ -4,7 +4,7 @@ import { PARTS, SLOTS, partsFor, slotName } from "../content/parts";
 import { modsOf } from "../content/relics";
 import { towersOf } from "../content/builders";
 import { TOWERS } from "../content/towers";
-import { type Run, type Step, billOf, buyPart, canSplice, fitPart, owns, partPrice, splice, spliceBill, splicePrice, stepOf } from "../run/run";
+import { type Run, type Step, actOf, billOf, buyPart, canSplice, fitPart, owns, partPrice, splice, spliceBill, splicePrice, stepOf } from "../run/run";
 import { buildPrice, towerStats } from "../sim/combat";
 import { fitOf } from "../sim/fit";
 import { type Genes, genesOf, graftsOf, pierceOf } from "../sim/mutation";
@@ -19,8 +19,9 @@ export interface Bench {
   /** The option being tried on, not bought yet. */
   pick?: PartId | Genome;
   level: number;
+  /** It opened by itself, on the way to the next mission. */
+  auto?: boolean;
 }
-export const openBench = (run: Run): Bench => ({ tower: towersOf(run)[0], place: "barrel", level: 1 });
 const PLACES: Place[] = [...SLOTS, "genome"];
 
 const isGenome = (pick: Bench["pick"]): pick is Genome => !!pick && pick in GENOMES;
@@ -36,7 +37,23 @@ export function tryOn(run: Run, { tower, pick }: Bench): Run {
 
 /** Whether there is a part or mutation the player could pay for now. */
 export const canSpend = (run: Run) =>
-  towersOf(run).some((t) => GENOME_KINDS.some((g) => canSplice(run, t, g) && stepOf(run, t, g) !== "replace" && stepOf(run, t, g) !== "swap") || (!!billOf(run, t) && SLOTS.some((s) => partsFor(t, s).some((p) => !owns(run, t, p)))));
+  towersOf(run).some((t) => PLACES.some((p) => offers(run, t, p)));
+
+/** Whether something new for this place could be paid for now. */
+const offers = (run: Run, tower: TowerKind, place: Place) =>
+  place === "genome"
+    ? GENOME_KINDS.some((g) => canSplice(run, tower, g) && stepOf(run, tower, g) !== "replace" && stepOf(run, tower, g) !== "swap")
+    : !!billOf(run, tower) && partsFor(tower, place).some((p) => !owns(run, tower, p));
+
+/** Starts at the first tower the player could do something for. */
+export function openBench(run: Run): Bench {
+  for (const tower of towersOf(run)) for (const place of PLACES) if (offers(run, tower, place)) return { tower, place, level: 1 };
+  return { tower: towersOf(run)[0], place: "barrel", level: 1 };
+}
+
+/** Whether the workshop opens by itself: on the way to a mission, when the player has just come to the map and can pay for something. */
+export const opensShop = (from: Run | undefined, to: Run) =>
+  !!from && from.seed === to.seed && to.phase === "map" && (from.phase !== "map" || from.column !== to.column) && actOf(to)[to.column].some((s) => s.kind === "mission") && canSpend(to);
 
 /** Whether the player could pay for what is tried on, or has it already. */
 export const affordable = (run: Run, { tower, pick }: Bench) => !!pick && (isGenome(pick) ? canSplice(run, tower, pick) : owns(run, tower, pick) || !!billOf(run, tower));
@@ -111,8 +128,12 @@ function optionsHtml(run: Run, { tower, place, pick }: Bench) {
   }).join("");
 }
 
+/** Whether nothing was bought in this run yet. */
+const untouched = (run: Run) => !Object.keys(run.owned ?? {}).length && !Object.keys(run.hybrids).length;
+
 /** What the option does, for screens too small to say it on every one of them. */
-function aboutOf(run: Run, { tower, place, pick }: Bench) {
+function aboutOf(run: Run, { tower, place, pick, auto }: Bench) {
+  if (!pick && auto && untouched(run)) return "Pick a tower and a part. Genomes pay for it.";
   if (!pick) return place === "genome" ? "Tap a genome to try it on." : "Tap a part to try it on.";
   if (!isGenome(pick)) return partText(pick);
   const graft = HYBRIDS[tower][pick];
@@ -143,7 +164,7 @@ export function workshopHtml(run: Run, bench: Bench, icon: (kind: TowerKind) => 
   const { tower, place, level } = bench;
   const def = TOWERS[tower];
   const name = graftsOf(run, tower)[0]?.name ?? def.name;
-  return `<div class="panel strip"><b class="game">Workshop</b><span class="genomes">${genomes}</span><button data-a="close-shop">Back</button></div>
+  return `<div class="panel strip"><b class="game">Workshop</b><span class="genomes">${genomes}</span><button class="${bench.auto && !canSpend(run) ? "done" : ""}" data-a="close-shop">${bench.auto ? "Continue" : "Back"}</button></div>
   <div class="shop">
     <nav class="panel racks" aria-label="Towers">${towersOf(run).map((t) => `<button data-rack="${t}" class="${t === tower ? "on" : ""}" aria-pressed="${t === tower}" title="${TOWERS[t].name}"><img src="${icon(t)}" alt=""><span>${TOWERS[t].name}</span><i>${PLACES.map((p) => `<u class="${inside(run, t, p) ? "on" : ""}"></u>`).join("")}</i></button>`).join("")}</nav>
     <section class="stand"><div class="turntable" data-turn></div>
@@ -155,7 +176,7 @@ export function workshopHtml(run: Run, bench: Bench, icon: (kind: TowerKind) => 
         const has = inside(run, tower, p);
         return `<button data-place="${p}" class="${p === place ? "on" : ""}${has ? " full" : ""}" aria-pressed="${p === place}"><small>${p === "genome" ? "Genome" : slotName(tower, p)}</small><b>${has ?? "Empty"}</b></button>`;
       }).join("")}</div>
-      <div class="details"><div class="options">${optionsHtml(run, bench)}</div><p class="about">${aboutOf(run, bench)}</p>${valuesHtml(run, bench)}</div>
+      <div class="details"><div class="options">${optionsHtml(run, bench)}</div><p class="about${bench.auto && !bench.pick && untouched(run) ? " intro" : ""}">${aboutOf(run, bench)}</p>${valuesHtml(run, bench)}</div>
       ${actHtml(run, bench)}
       <p class="dim all">Applies to all ${def.name === "Flak" ? "Flak towers" : `${def.name}s`} for the rest of the run.</p>
     </section>

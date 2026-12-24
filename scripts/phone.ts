@@ -234,7 +234,7 @@ async function mission(width: number, height: number, notch: number, angle: numb
   await page.waitForTimeout(500);
   const news = (await page.locator(".news").boundingBox())!;
   const between = await page.evaluate(() => [document.querySelector(".top")!.getBoundingClientRect().right, document.querySelector(".bottom")!.getBoundingClientRect().left]);
-  assert.ok(news.x >= between[0] && news.x + news.width <= between[1] && news.height < height * 0.5, "the news cover the columns or half of the board");
+  assert.ok(news.x >= between[0] && news.x + news.width <= between[1] && news.height < height * 0.25, "the news cover the columns or a quarter of the board");
   assert.deepEqual(await tiles(page), []);
   await shot("news");
   await page.tap('[data-a="more"]');
@@ -266,6 +266,14 @@ async function menus(width: number, height: number, notch: number, angle?: numbe
   for (const [name, run] of Object.entries(screens())) {
     if (run) await page.evaluate((run) => (window as never as Hook).__xeno.go(run), run);
     await page.waitForTimeout(100);
+    // On the way to a mission the workshop opens by itself.
+    if (name === "map") {
+      await picture(page, `${size}-shop-auto`);
+      assert.deepEqual(await flaws(page), [], `${size} workshop by itself`);
+      const on = (await page.locator('[data-a="close-shop"]').boundingBox())!;
+      assert.ok(on.x >= 0 && on.x + on.width <= width && on.y >= 0 && on.height >= 44, `${size} workshop: the way on is out of sight`);
+      await page.tap('[data-a="close-shop"]');
+    }
     // Rewards come in steps; the last one offers the relics.
     for (let step = 0, more = true; more; step++) {
       await picture(page, `${size}-${name}${step || ""}`);
@@ -274,10 +282,10 @@ async function menus(width: number, height: number, notch: number, angle?: numbe
       const cards = relics ? ".relic" : name === "race" ? ".race" : undefined;
       const box = (await page.locator(cards ?? ".screen .go").first().boundingBox())!;
       assert.ok(box.y >= 0 && box.y + (cards ? 40 : box.height) <= height, `${size} ${name} ${step}: the way on is out of sight at ${Math.round(box.y)}`);
-      const adapts = page.locator(".adapts");
-      if (await adapts.isVisible()) {
-        const { y, height: h } = (await adapts.boundingBox())!;
-        assert.ok(y + h <= box.y + 1, `${size} ${name}: the button covers ${Math.round(y + h - box.y)} px of the adaptation`);
+      const gains = page.locator(".gains");
+      if (await gains.isVisible()) {
+        const { y, height: h } = (await gains.boundingBox())!;
+        assert.ok(y + h <= box.y + 1, `${size} ${name}: the button covers ${Math.round(y + h - box.y)} px of the reward`);
       }
       more = await page.locator('[data-a="step"]').isVisible();
       if (more) await page.tap('[data-a="step"]');
@@ -302,6 +310,7 @@ async function menus(width: number, height: number, notch: number, angle?: numbe
   // Those runs stand in the record now, so the title leads further.
   // With an open run it has one more button.
   await page.evaluate((run) => (window as never as Hook).__xeno.go(run), screens().map!);
+  await page.tap('[data-a="close-shop"]');
   for (const name of ["record", "new", "daily", "history"]) {
     if (name !== "new") await page.tap('.strip [data-a="title"]');
     if (name !== "record") await page.tap(`[data-a="${name}"]`);

@@ -9,17 +9,17 @@ import { MAX_MUTATION, MUTATIONS, MUTATION_KINDS } from "../content/mutations";
 import { RELICS, modsOf } from "../content/relics";
 import { BUILDERS, BUILDER_IDS, towersOf } from "../content/builders";
 import { TOWERS } from "../content/towers";
-import { DAMAGE_TYPES, type Run, type Stop, actOf, canGather, canRepair, forecast, inWorkshop, newsOf, raceOf, racesFor, owns, repairOf, supplyOf } from "../run/run";
+import { type Run, type Stop, actOf, canGather, canRepair, forecast, inWorkshop, newsOf, raceOf, racesFor, owns, repairOf, supplyOf } from "../run/run";
 import { MISSION_COUNT, type Result, type RunRecord, isOver, openTo, resultOf } from "../run/record";
 import { wavesOf } from "../run/waves";
 import { PARTS } from "../content/parts";
 import { type Genes, genesOf, graftsOf } from "../sim/mutation";
 import type { AlienKind, BuilderId, GameMap, Genome, MutationKind, PartId, RaceId, RelicKind, Swarm, TowerKind } from "../sim/types";
-import { alienTraits, graftText, mutationName, mutationText, partText, roman, specialText } from "./facts";
+import { alienTraits, graftText, mutationName, mutationParts, mutationText, partText, roman, specialText } from "./facts";
 import { byKeys } from "./keys";
-import { damageBar, sharesOf, towersHtml } from "./swarm";
+import { towersHtml } from "./swarm";
 import type { ScreenName } from "../telemetry/events";
-import { type Bench, type Place, affordable, canSpend, exhibitOf, openBench, workshopHtml } from "./workshop";
+import { type Bench, type Place, affordable, canSpend, exhibitOf, openBench, opensShop, workshopHtml } from "./workshop";
 
 export interface ScreenActions {
   start: (difficulty: number, builder: BuilderId) => void;
@@ -89,14 +89,15 @@ function swarmList(swarm: Swarm, { learned, wild }: ReturnType<typeof newsOf> = 
 
 const chip = (g: Genome, n: number) => `<span class="genome" style="--g:${GENOMES[g].color}" title="${GENOMES[g].role}">${n} ${GENOMES[g].name}</span>`;
 
-function status(run: Run, icon: Icon) {
-  const changed = towersOf(run).filter((t) => run.hybrids[t] || run.parts?.[t]?.length);
+/** The head of every page of a run. `plain` leaves out what the player has, where the page itself tells what is new. */
+function status(run: Run, icon: Icon, plain = false) {
+  const changed = plain ? [] : towersOf(run).filter((t) => run.hybrids[t] || run.parts?.[t]?.length);
   return `<div class="panel strip">
     <span class="core">Core <b>${run.core}/${run.maxCore}</b></span>
-    <span class="genomes">${GENOME_KINDS.map((g) => chip(g, run.genomes[g])).join("")}</span>
+    ${plain ? "" : `<span class="genomes">${GENOME_KINDS.map((g) => chip(g, run.genomes[g])).join("")}</span>`}
     ${tags(run)}
     ${changed.length ? `<span class="hybrids">${changed.map((t) => `<img src="${own(run, icon)(t)}" alt="${TOWERS[t].name}" title="${outfitText(run, t)}">`).join("")}</span>` : ""}
-    ${run.relics.length ? `<span class="relics">${run.relics.map((r) => `<i title="${RELICS[r].text}">${RELICS[r].name}</i>`).join("")}</span>` : ""}
+    ${run.relics.length && !plain ? `<span class="relics">${run.relics.map((r) => `<i title="${RELICS[r].text}">${RELICS[r].name}</i>`).join("")}</span>` : ""}
     <span class="ends-strip">${inWorkshop(run) ? `<button class="to-shop${canSpend(run) ? " new" : ""}" data-a="shop">Workshop</button>` : ""}<button data-a="title">Menu</button></span></div>`;
 }
 
@@ -167,44 +168,31 @@ function raceHtml(run: Run) {
     }).join("")}</div>`;
 }
 
-type RewardStep = "act" | "swarm" | "harvest" | "relic";
+type RewardStep = "won" | "act" | "relic";
 /** What there is to see after a won mission, one thing at a time. */
-const rewardSteps = (run: Run): RewardStep[] => [
-  ...(run.phase === "act" ? (["act"] as const) : []),
-  "swarm",
-  ...(GENOME_KINDS.some((g) => run.harvest[g]) ? (["harvest"] as const) : []),
-  "relic",
-];
+export const rewardSteps = (run: Run): RewardStep[] => ["won", ...(run.phase === "act" ? (["act"] as const) : []), "relic"];
+const rewardStep = (run: Run, at: number) => rewardSteps(run)[Math.min(at, rewardSteps(run).length - 1)];
 
 function rewardHtml(run: Run, at: number, icon: Icon) {
   const steps = rewardSteps(run);
-  const step = steps[Math.min(at, steps.length - 1)];
+  const step = rewardStep(run, at);
   const dots = `<p class="steps" aria-label="Step ${steps.indexOf(step) + 1} of ${steps.length}">${steps.map((s) => `<i class="${s === step ? "on" : ""}"></i>`).join("")}</p>`;
   return `${REWARD[step](run, icon)}${step === "relic" ? "" : '<button class="go" data-a="step">Continue</button>'}${dots}`;
 }
 
 const REWARD: Record<RewardStep, (run: Run, icon: Icon) => string> = {
-  act: (run) => {
-    const last = run.log.at(-1)!;
-    return `<h1>${bossOf(run)} defeated</h1><p class="lead">${last.core < run.core ? `Core repaired: ${last.core} → ${run.core}/${run.maxCore}` : `Core: ${run.core}/${run.maxCore}`}</p>
-    <section class="panel note next-act"><h3>New in Act ${roman(run.act + 1)}</h3>${[...ACTS[run.act].news, "Tougher aliens and more ore."].map((n) => `<p>${n}</p>`).join("")}</section>`;
-  },
-  swarm: (run, icon) => {
+  won: (run, icon) => {
     const kind = run.adapting!;
     const type = MUTATIONS[kind].resists!;
     const swarm = { ...run.swarm, [kind]: Math.min(MAX_MUTATION, (run.swarm[kind] ?? 0) + 1) };
-    const level = swarm[kind]!;
-    const had = run.swarm[kind] ?? 0;
-    const { dealt } = run;
-    const shares = dealt && sharesOf(dealt);
-    return `<h1>Aliens adapted</h1><p class="lead">Aliens gain resistance to the damage type you used most.</p>
-    <section class="panel note adapts">${dealt ? `<h3>Damage dealt</h3>${damageBar(dealt)}<p class="legend">${DAMAGE_TYPES.filter((t) => shares![t]).map((t) => `<span class="dmg ${t}">${t} <b>${shares![t]}%</b></span>`).join("")}</p>` : ""}
-      <p class="answer">You dealt mostly <span class="dmg ${type}">${type} damage</span>. ${level === had ? "This mutation is already at its max level" : had ? "Mutation upgraded" : "New mutation"}: <b>${mutationText(kind, level)}</b> <small>${mutationName(kind, level)}</small></p>
-      <h3>Your towers next mission</h3>${towersHtml({ builder: run.builder, swarm, hybrids: run.hybrids, mods: modsOf(run.relics) }, own(run, icon)) || "<p>No effect on your towers.</p>"}</section>`;
+    const before = run.log.at(-1)!.core;
+    const row = (label: string, value: string) => `<dt>${label}</dt><dd>${value}</dd>`;
+    return `<h1>${run.phase === "act" ? `${bossOf(run)} defeated` : "Victory"}</h1>
+    <section class="panel note gains"><dl>${row("Reward", GENOME_KINDS.filter((g) => run.harvest[g]).map((g) => chip(g, run.harvest[g]!)).join(""))}${before < run.core ? row("Core", `Repaired to ${run.core}/${run.maxCore}`) : ""}${row("Aliens", `<span>${mutationParts(kind, swarm[kind]!)[0].replace(type, `<span class="dmg ${type}">${type}</span>`)}</span>`)}</dl>
+      ${towersHtml({ builder: run.builder, swarm, hybrids: run.hybrids, mods: modsOf(run.relics) }, own(run, icon))}</section>`;
   },
-  harvest: (run) => `<h1>Genomes collected</h1><p class="lead">Every mission gives ${RUN.spoils === 1 ? "one" : RUN.spoils}, mutated aliens drop more.</p>
-    <section class="panel note"><p class="gains">${GENOME_KINDS.filter((g) => run.harvest[g]).map((g) => `<span>${chip(g, run.harvest[g]!)}<small>${GENOMES[g].role}</small></span>`).join("")}</p>
-    <p>Use them in the Workshop before a mission: weapon parts cost genomes of any type, ${RUN.parts[0]} for the first of a tower. A mutation adds the effect above to a tower, and it ignores most resistances.</p></section>`,
+  act: (run) => `<h1>New in Act ${roman(run.act + 1)}</h1>
+    <section class="panel note next-act">${[...ACTS[run.act].news, "Tougher aliens and more ore."].map((n) => `<p>${n}</p>`).join("")}</section>`,
   relic: (run) => {
     const strong = run.phase === "act";
     return `<h1>Choose a ${strong ? "strong " : ""}relic</h1><p class="lead">${strong ? "Strong relics change a rule. Active for the rest of the run." : "Active for the rest of the run."}</p>
@@ -279,6 +267,8 @@ export class Screens {
   private root: HTMLElement;
   /** Open while the player is in the workshop. */
   private bench?: Bench;
+  /** Whether the player has opened the workshop in the camp they are in. */
+  private visited = false;
   private screen: Screen = "title";
   private run?: Run;
   private page: Page = "title";
@@ -300,6 +290,7 @@ export class Screens {
       if (gather) return actions.gather(gather as Genome);
       if (a === "shop" || a === "close-shop") {
         this.bench = a === "shop" ? openBench(this.run!) : undefined;
+        this.visited ||= a === "shop" && this.run!.phase === "camp";
         this.root.scrollTop = 0;
         return this.draw();
       }
@@ -360,7 +351,10 @@ export class Screens {
   show(screen: Screen, run?: Run) {
     if (screen !== this.screen || run?.column !== this.run?.column || run?.act !== this.run?.act) this.root.scrollTop = 0;
     if (run?.phase !== this.run?.phase || run?.column !== this.run?.column || run?.act !== this.run?.act) this.step = 0;
-    if (screen !== "run" || !run || !inWorkshop(run) || run.phase !== this.run?.phase || run.column !== this.run.column || run.act !== this.run.act) this.bench = undefined;
+    const same = screen === "run" && !!run && run.phase === this.run?.phase && run.column === this.run.column && run.act === this.run.act;
+    if (!same || !inWorkshop(run)) this.bench = undefined;
+    if (screen === "run" && this.screen === "run" && run && opensShop(this.run, run) && !this.visited) this.bench = { ...openBench(run), auto: true };
+    if (!same) this.visited = false;
     this.screen = screen;
     this.run = run;
     this.page = "title";
@@ -386,6 +380,11 @@ export class Screens {
     if (this.screen === "title" || !run) return "title";
     if (this.bench) return "workshop";
     return isOver(run) ? "result" : run.phase === "act" ? "reward" : (run.phase as "race" | "map" | "reward" | "camp");
+  }
+
+  /** Whether the workshop opened without being asked for. */
+  get auto() {
+    return !!this.bench?.auto;
   }
 
   private turnTo(page: Page) {
@@ -418,7 +417,7 @@ export class Screens {
     this.actions.exhibit(this.bench && this.run && exhibitOf(this.run, this.bench));
     if (!byKeys()) return;
     const same = had ? this.root.querySelector<HTMLButtonElement>(`button${had}`) : null;
-    (same && !same.disabled ? same : this.root.querySelector<HTMLElement>(".page .relic, .go:not(:disabled)"))?.focus({ preventScroll: !same });
+    (same && !same.disabled ? same : this.root.querySelector<HTMLElement>(".page .relic, .go:not(:disabled), [data-a=close-shop]"))?.focus({ preventScroll: !same });
   }
 
   private write() {
@@ -453,6 +452,6 @@ export class Screens {
           : run.phase === "camp"
             ? campHtml(run)
             : resultHtml(run);
-    this.root.innerHTML = `${status(run, this.icon)}<div class="page">${body}</div>`;
+    this.root.innerHTML = `${status(run, this.icon, (run.phase === "reward" || run.phase === "act") && rewardStep(run, this.step) !== "relic")}<div class="page">${body}</div>`;
   }
 }

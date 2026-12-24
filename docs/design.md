@@ -158,6 +158,7 @@ Measured on the author's computer: 120 FPS on every quality level. The laptop ra
 ## Decided while building
 
 - There was a second resource, Xenite, that drills mined for the camps. New players did not see what it was for, because it did nothing during the mission. Its deposits hold ore now and hybrids cost genomes alone; drills became about 15% slower to make up for the richer ground.
+- After a mission one calm page says what it brought; the Workshop then opens by itself when there is something to pay for, because players did not find it behind its button.
 - What the swarm makes of a tower is shown wherever the tower is: in the tool bar, on its card, before and after a mission, all from one function.
 - The first texts sounded like headlines ("Kinetic hurt it most"), and testers could not tell what they meant. Texts now use the common words of the genre; the rules are in `CLAUDE.md`.
 - On phones missions are played sideways: the boards are 20 by 13 cells, and held upright a cell would be about half as large.

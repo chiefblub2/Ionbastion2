@@ -1,5 +1,5 @@
 import { ALIENS } from "../content/aliens";
-import { ANSWER, MAX_MUTATION, MUTATIONS, MUTATION_KINDS } from "../content/mutations";
+import { ANSWER, MAX_MUTATION, MUTATION_KINDS } from "../content/mutations";
 import { difficultyName, rulesTo } from "../content/difficulty";
 import { DRILL } from "../content/economy";
 import { towersOf } from "../content/builders";
@@ -11,7 +11,7 @@ import { buildPrice, towerStats } from "../sim/combat";
 import { type Game, canCallEarly, earlyBonus, sellValue, topLevel } from "../sim/game";
 import { waveOf } from "../sim/mutation";
 import { depositAt, drillMaxHp, drillPrice, drillRate, repairPrice, opens } from "../sim/mining";
-import type { Mission, AlienKind, Command, Drill, Genome, MutationKind, Point, Priority, Refusal, RelicKind, Tower, TowerKind } from "../sim/types";
+import type { Mission, AlienKind, Command, Drill, Genome, Point, Priority, Refusal, RelicKind, Tower, TowerKind } from "../sim/types";
 import { PARTS } from "../content/parts";
 import { genesOf, graftsOf } from "../sim/mutation";
 import { alienTraits, cellText, drillText, graftText, hardshipText, mutationName, mutationParts, mutationText, partText, perMinute, specialText, targetText, towerRows } from "./facts";
@@ -145,7 +145,7 @@ export class Hud {
       <div class="floats"></div>
       <button class="confirm" data-a="place" aria-label="Build here" hidden>✓</button>
       <div class="panel guide" hidden></div>
-      <div class="panel guide news" hidden>${this.newsHtml()}</div>
+      <div class="panel guide news">${this.newsHtml()}</div>
       <div class="panel mods">${mods}</div>
       <div class="toast" role="status"></div>
       <footer class="bottom">
@@ -162,6 +162,9 @@ export class Hud {
       <div class="turn"><svg viewBox="0 0 48 48" aria-hidden="true"><rect x="15" y="5" width="18" height="34" rx="3"/><path d="M8 30a18 18 0 0 0 16 15l-4-4m4 4-4 3"/></svg><p>Rotate your phone to play</p><button class="go plain" data-a="menu">Menu</button></div>
       <div class="end" hidden><div class="panel"><h1 data-t="end-title"></h1><p data-t="end-text"></p><div class="end-acts"><button class="go" data-a="next">Continue</button></div></div></div>`;
     host.append(this.root);
+    const news = el(this.root, ".news");
+    news.hidden = !news.innerHTML;
+    addEventListener("pointerdown", this.read, true);
     this.root.addEventListener("click", (e) => {
       const b = (e.target as HTMLElement).closest<HTMLElement>("button, .wave");
       // Small windows of the compact layout close with the next press anywhere.
@@ -183,6 +186,10 @@ export class Hud {
     });
   }
 
+  /** The news go with the first thing the player does and stay away, so they never cover the board while building. */
+  private read = () => {
+    el(this.root, ".news").hidden = true;
+  };
   private tool: Tool | undefined;
   private seen: Seen = { selected: false };
   /** When the result appears: the last death may be watched first. A mission loaded after its end shows it at once. */
@@ -200,13 +207,12 @@ export class Hud {
     target.innerHTML = value;
   }
 
-  /** What is new about the swarm here, and what that means for the towers. */
+  /** What is new about the swarm here; everything else is in the panel of the modifiers. */
   private newsHtml() {
-    const { news = {} } = this.run;
+    const { learned, wild } = this.run.news ?? {};
     const { swarm } = this.game.mission;
-    const line = (k: MutationKind | undefined, why: string) => (k && swarm?.[k] ? `<p><b>${mutationText(k, swarm[k])}</b> ${mutationName(k, swarm[k])} · ${why}</p>` : "");
-    const lines = line(news.learned, `from your ${news.learned && MUTATIONS[news.learned].resists} damage`) + (news.wild === news.learned ? "" : line(news.wild, "map mutation"));
-    return lines && `<h3>New alien mutations</h3>${lines}${towersHtml(this.game.mission, this.icon)}`;
+    const lines = [...new Set([learned, wild])].map((k) => (k && swarm?.[k] ? `<p>${mutationText(k, swarm[k])}</p>` : "")).join("");
+    return lines && `<h3>New alien mutations</h3>${lines}`;
   }
 
   /** Everything that changes this mission: mutations of the aliens, mutated towers, relics. Empty groups are left out. */
@@ -304,8 +310,7 @@ export class Hud {
     }
     for (const t of toolsOf(this.game.mission)) el(this.root, `[data-tool="${t}"]`).classList.toggle("hinted", hint?.at === t && !v.tool);
     go.classList.toggle("hinted", hint?.at === "wave");
-    // Whoever builds has read it; it must not cover the board then.
-    el(this.root, ".news").hidden = s.wave > 0 || !!v.tool || !!v.selected || !el(this.root, ".news").innerHTML;
+    if (v.tool || v.selected || s.wave || s.towers.length || s.drills.length) this.read();
     this.learning();
     this.labels(v.labels);
     const boss = s.aliens.find((a) => ALIENS[a.kind].phases);
@@ -464,6 +469,7 @@ export class Hud {
   }
 
   dispose() {
+    removeEventListener("pointerdown", this.read, true);
     this.root.remove();
   }
 }

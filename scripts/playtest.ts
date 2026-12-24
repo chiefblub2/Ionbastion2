@@ -90,6 +90,10 @@ async function open(run?: Run) {
   const toRelics = async () => {
     while (await visible('[data-a="step"]')) await page.click('[data-a="step"]');
   };
+  /** Leaves the workshop when it has opened by itself. */
+  const toMap = async () => {
+    if (await visible('[data-a="close-shop"]')) await page.click('[data-a="close-shop"]');
+  };
 
   const end = async (status: "won" | "lost") => {
     await page.evaluate((status) => {
@@ -113,10 +117,10 @@ async function open(run?: Run) {
     return of;
   };
   await skipPictures();
-  return { recorded, page, errors, skipPictures, reload, settle, state, click, find, step, visible, hint, toRelics, end };
+  return { recorded, page, errors, skipPictures, reload, settle, state, click, find, step, visible, hint, toRelics, toMap, end };
 }
 
-async function colony({ recorded, page, errors, reload, settle, state, click, find, step, visible, hint, toRelics, end }: Awaited<ReturnType<typeof open>>) {
+async function colony({ recorded, page, errors, reload, settle, state, click, find, step, visible, hint, toRelics, toMap, end }: Awaited<ReturnType<typeof open>>) {
   await page.click('[data-a="new"]');
   assert.equal(await page.locator(".builder").count(), BUILDER_IDS.length);
   assert.equal(await page.locator('[data-builder="gunner"]').getAttribute("aria-checked"), "true");
@@ -212,11 +216,19 @@ async function colony({ recorded, page, errors, reload, settle, state, click, fi
   step("the last alien of a wave dissolves, a pause keeps it");
 
   await end("won");
-  assert.match(await page.locator("main h1").innerText(), /aliens adapted/i);
-  assert.match(await page.locator(".adapts").innerText(), /mostly kinetic damage[^]*kinetic resistance[^]*Plating I[^]*Weaker/);
+  assert.match(await page.locator("main h1").innerText(), /^victory$/i);
+  assert.match(await page.locator(".gains").innerText(), /Reward\s+1 \w+\s+Aliens\s+\+\d+% kinetic resistance\s+Weaker/);
   assert.equal(await page.locator(".relic").count(), 0);
   await toRelics();
   await page.click(".relic >> nth=0");
+  assert.match(await page.locator(".about").innerText(), /Pick a tower and a part/);
+  await page.click('[data-rack="mortar"]');
+  await page.click(".option >> nth=0");
+  assert.equal(await page.locator('[data-a="close-shop"].done').count(), 0);
+  await page.click('[data-a="install"]');
+  assert.equal(await page.locator('[data-a="close-shop"].done').innerText(), "Continue");
+  await page.click('[data-a="close-shop"]');
+  step("the workshop opens by itself and leads on to the map");
   assert.match(await page.locator(".stop >> nth=0").innerText(), /kinetic resistance[^]*Plating I+ · from your kinetic damage/);
   step("the swarm's answer, then the relics, then the forecast, one at a time");
   const special = await page.locator(".stop >> nth=1").locator(".special").innerText();
@@ -224,11 +236,17 @@ async function colony({ recorded, page, errors, reload, settle, state, click, fi
   await page.click('[data-choose="1"]');
   assert.equal(await page.locator(".coming").innerText(), special);
   assert.match(await page.locator(".swarm-now").innerText(), /kinetic resistance/);
-  assert.match(await page.locator(".news").innerText(), /Plating I+ · from your kinetic damage/);
+  assert.match(await page.locator(".news").innerText(), /New alien mutations\s+\+\d+% kinetic resistance/);
   assert.match(await page.locator('[data-tool="railgun"] .mark').innerText(), /−\d+%/);
+  await click(await find("path"));
+  assert.ok(!(await visible(".news")));
+  await page.keyboard.press("1");
+  await settle(150);
+  await page.keyboard.press("Escape");
+  await settle(150);
+  assert.ok(!(await visible(".news")), "the news come back after a tool was put away");
   await page.keyboard.press("n");
   await settle(150);
-  assert.ok(!(await visible(".news")));
   step("the next mission says what changed and marks the towers");
   const go = page.locator('footer [data-a="wave"]');
   assert.ok(await go.isDisabled());
@@ -257,6 +275,7 @@ async function colony({ recorded, page, errors, reload, settle, state, click, fi
   await end("won");
   await toRelics();
   await page.click(".relic >> nth=1");
+  await toMap();
   await page.click('[data-choose="0"]');
   await page.click('[data-gather="chitin"]');
   assert.ok(await page.locator('[data-a="repair"]').isDisabled());
@@ -282,6 +301,7 @@ async function colony({ recorded, page, errors, reload, settle, state, click, fi
   await page.click('[data-a="close-shop"]');
   await page.click('[data-a="leave"]');
   step("the workshop installs a part and a mutation");
+  await toMap();
   await page.click('[data-choose="1"]');
   const mutant = await page.locator('[data-tool="railgun"] span').innerText();
   assert.notEqual(mutant, "Railgun");
@@ -289,7 +309,7 @@ async function colony({ recorded, page, errors, reload, settle, state, click, fi
   assert.deepEqual(await page.locator(".mods h3").allInnerTexts(), ["Aliens", "Special waves", "Towers", "Relics"]);
   assert.match(await page.locator(".mods").innerText(), new RegExp(`kinetic resistance[^]*${mutant}`));
   assert.equal(await page.locator(".mods > section:last-child li").count(), 2);
-  assert.match(await page.locator(".mods .hybrid").innerText(), /Long Barrel/);
+  assert.match(await page.locator(".mods .hybrid >> nth=0").innerText(), /Long Barrel/);
   await page.screenshot({ path: "shots/modifiers.png" });
   await page.keyboard.press("Escape");
   assert.ok(!(await visible(".mods")));
@@ -301,9 +321,11 @@ async function colony({ recorded, page, errors, reload, settle, state, click, fi
   await end("won");
   await toRelics();
   await page.click(".relic >> nth=2");
+  await toMap();
   await page.click('[data-choose="0"]');
   await page.click('[data-a="repair"]');
   await page.click('[data-a="leave"]');
+  await toMap();
   await page.click('[data-choose="0"]');
   await end("won");
   assert.match(await page.locator("main h1").innerText(), /matriarch defeated/i);
@@ -314,13 +336,16 @@ async function colony({ recorded, page, errors, reload, settle, state, click, fi
   assert.equal(await page.locator(".race").count(), 2);
   assert.equal(await page.locator('[data-race="colony"]').count(), 0);
   await page.click(".race >> nth=1");
+  await toMap();
   assert.match(await page.locator(".act-name").innerText(), /Act II/i);
   const of = await recorded();
   assert.deepEqual(of("race.choose").map((e) => [e.act, e.offered.length, e.offered.indexOf(e.race)]), [[2, 2, 1]]);
   assert.deepEqual(of("run.start").map((e) => e.builder), ["gunner"]);
   assert.deepEqual(of("tower.build").map((e) => [e.tower, e.x, e.y, e.input]), [["railgun", spot.x, spot.y, "mouse"]]);
   assert.deepEqual(of("build.refused").map((e) => [e.what, e.reason]), [["mortar", "blocked"]]);
-  assert.deepEqual(["drill.build", "tower.upgrade", "tower.priority", "tower.sell", "run.start", "run.resume", "part.buy", "mutation.buy"].map((e) => of(e as EventName).length), Array(8).fill(1));
+  assert.deepEqual(["drill.build", "tower.upgrade", "tower.priority", "tower.sell", "run.start", "run.resume", "mutation.buy"].map((e) => of(e as EventName).length), Array(7).fill(1));
+  assert.deepEqual(of("part.buy").length, 2);
+  assert.deepEqual(of("workshop.open").slice(0, 2).map((e) => [e.screen, e.auto]), [["reward", true], ["camp", false]]);
   assert.deepEqual(of("session.start").map((e) => e.reload), [false, true]);
   assert.deepEqual(of("game.pause").map((e) => e.paused), [true, false, true, false, true, false]);
   assert.deepEqual(of("camp.use").map((e) => e.used), ["genomes", "repair"]);
@@ -330,19 +355,21 @@ async function colony({ recorded, page, errors, reload, settle, state, click, fi
   assert.equal(of("relic.choose").length, 4);
   assert.equal(of("wave.early").length, 1);
   assert.deepEqual(of("wave.start").map((e) => [e.wave, e.early, e.auto]), [[1, false, false], [1, false, false], [2, true, false], [3, false, true]]);
-  assert.deepEqual([of("workshop.preview").length, of("workshop.close").map((e) => [e.previews, e.bought])], [2, [[2, 2]]]);
+  assert.deepEqual([of("workshop.preview").length, of("workshop.close").slice(0, 2).map((e) => [e.previews, e.bought])], [3, [[1, 1], [2, 2]]]);
   assert.deepEqual(of("hint.show").slice(0, 3).map((e) => e.hint), ["build", "start", "mining"]);
   assert.ok(["title", "mission", "reward", "map", "camp", "workshop"].every((s) => of("screen.view").some((e) => e.screen === s)));
   step("the data layer tells all of it once, also across the reload");
   assert.deepEqual(errors, []);
 }
 
-async function rifts({ recorded, page, errors, reload, settle, state, click, find, step, visible, toRelics, end }: Awaited<ReturnType<typeof open>>) {
+async function rifts({ recorded, page, errors, reload, settle, state, click, find, step, visible, toRelics, toMap, end }: Awaited<ReturnType<typeof open>>) {
   await page.click('[data-a="resume"]');
   await toRelics();
   await page.click(".relic >> nth=0");
   await page.click('[data-race="ember"]');
+  await toMap();
   assert.match(await page.locator(".act-name").innerText(), /Act II/i);
+  await toMap();
   await page.click('[data-choose="0"]');
   await page.keyboard.press("1");
   const second = await find("free");
@@ -366,6 +393,7 @@ async function rifts({ recorded, page, errors, reload, settle, state, click, fin
   for (let left = 3; left; left--) {
     await toRelics();
     await page.click(".relic >> nth=0");
+    await toMap();
     await page.click('[data-choose="0"]');
     if (left === 2) {
       // Enough genomes for the second dose.
@@ -388,6 +416,7 @@ async function rifts({ recorded, page, errors, reload, settle, state, click, fin
     }
     if (left < 3) {
       await page.click('[data-a="leave"]');
+      await toMap();
       await page.click('[data-choose="0"]');
     }
       await end("won");
@@ -396,6 +425,7 @@ async function rifts({ recorded, page, errors, reload, settle, state, click, fin
   await toRelics();
   await page.click(".strong .relic >> nth=0");
   await page.click(".race >> nth=0");
+  await toMap();
   assert.match(await page.locator(".act-name").innerText(), /Act III/i);
   step("the second boss opens the third act");
   const of = await recorded();
@@ -406,11 +436,12 @@ async function rifts({ recorded, page, errors, reload, settle, state, click, fin
   assert.deepEqual(errors, []);
 }
 
-async function hive({ recorded, page, errors, reload, state, click, find, step, visible, toRelics, end }: Awaited<ReturnType<typeof open>>) {
+async function hive({ recorded, page, errors, reload, state, click, find, step, visible, toRelics, toMap, end }: Awaited<ReturnType<typeof open>>) {
   await page.click('[data-a="resume"]');
   await toRelics();
   await page.click(".relic >> nth=0");
   await page.click('[data-race="hive"]');
+  await toMap();
   await page.click('[data-choose="0"]');
   await page.keyboard.press("1");
   const nerve = await page.evaluate(() => {
@@ -427,10 +458,12 @@ async function hive({ recorded, page, errors, reload, state, click, find, step, 
   await end("won");
   await toRelics();
   await page.click(".relic >> nth=0");
+  await toMap();
   await page.click('[data-choose="0"]');
   await end("won");
   await toRelics();
   await page.click(".relic >> nth=0");
+  await toMap();
   await page.click('[data-choose="0"]');
   await page.evaluate(() => {
     const run = JSON.parse(localStorage.getItem("xeno:run")!);
@@ -448,6 +481,7 @@ async function hive({ recorded, page, errors, reload, state, click, find, step, 
   await page.click('[data-a="close-shop"]');
   await page.click('[data-a="leave"]');
   step("a camp in the hive adds a second genome");
+  await toMap();
   await page.click('[data-choose="0"]');
   await page.keyboard.press("i");
   assert.equal(await page.locator(".mods .hybrid small").count(), 2);
@@ -455,8 +489,10 @@ async function hive({ recorded, page, errors, reload, state, click, find, step, 
   await end("won");
   await toRelics();
   await page.click(".relic >> nth=0");
+  await toMap();
   await page.click('[data-choose="0"]');
   await page.click('[data-a="leave"]');
+  await toMap();
   await page.click('[data-choose="0"]');
   // The boss in the phase in which it turns resistant.
   await page.keyboard.press("n");

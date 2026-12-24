@@ -98,7 +98,7 @@ There is no ID for player or device, no name, no address and no name of the grap
 | `ui.click` | Any button: `button` (such as `menu`, `tool:mortar`), `screen` |
 | `game.pause` | *moment*, `paused`. After a reload a wave waits for the player: the first one is then `paused: false` |
 | `game.speed` | *moment*, `speed` |
-| `workshop.open` | `screen` it was opened from, `genomes` in hand |
+| `workshop.open` | `screen` it was opened from, `auto` when it opened by itself on the way to a mission, `genomes` in hand |
 | `workshop.preview` | An option was tried on: `tower`, `option` (part or genome), `affordable` |
 | `workshop.close` | `seconds` inside, `previews`, `bought` |
 
