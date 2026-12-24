@@ -110,7 +110,7 @@ Every win opens the next level. A level keeps the rules of those before it.
 | Level | New rule |
 | --- | --- |
 | 1 | Aliens have more HP |
-| 2 | Aliens start with a mutation at level II |
+| 2 | Aliens start with a mutation at level III |
 | 3 | Camps repair less and give fewer genomes |
 | 4 | Two special waves per mission, with more HP |
 | 5 | Bosses have more HP |
@@ -167,10 +167,12 @@ Measured on the author's computer: 120 FPS on every quality level. The laptop ra
 - The bot won as often without Flak and Cryo Field as with them. Flak now hits harder and wider, and slowed aliens take more damage; without either tower the bot wins clearly less.
 - Each stop adds its own wild mutation, so the route decides part of what the swarm becomes and which genomes it leaves.
 - Hybrids ignore part of the swarm's resistances.
-- The second act draws its randomness from streams of its own, so runs and open missions from before it go on unchanged.
 - Balance of the second act: of the bot runs that reach it, a mixed defense wins about half and a single damage type almost never. The third act follows the same rule; a mixed defense wins about a quarter of all whole runs.
 - Weapon parts are small steps: one is worth a few percent more alien HP, a full set about a fifth (`scripts/strength.ts`). When every part cost one genome, the bot had bought all of them early in the second act and genomes piled up; now the second part of a tower costs 2 and the third 3. Level II and second genomes needed four or five of one type, so runs ended with six to eight genomes nobody could use; now one of the type is enough and others fill in. Alien HP rose by up to 13% to make up for the parts.
 - The look is dark and cinematic, and still all code: surfaces and ground are painted once by the graphics card, so the picture costs about as much as before the overhaul.
 - Shots light up the ground and every body near them through one small picture of all lights. Real point lights cost every pixel on the screen, lit or not.
 - One renderer serves the whole session. A new one per mission or quality change stayed in memory, held by the shared materials.
 - Sounds are computed from layers in the code, like the models. The first version, one tone plus noise per effect, sounded cheap.
+- Builders and races (60 bot runs each, normal difficulty, all damage types): the Gunner wins 13, the Trapper 22, the Drone Pilot 21, the Grid Engineer 18, the Commander 22. A single damage type won one of 600 runs. Within an act, the five races are at most 11 percentage points apart. The Gunner kept its values; it was the reference for everything else.
+- The difficulty levels lay too close together once there were five builders: the mutation of level 2 brings a genome in every mission, which paid for much of the harm. Now the first level is gentler, the second starts with a mutation at level III and the special waves of the fourth have 80% more HP.
+- The strength of a part was first measured from a toughness some teams could not hold at all, and every part of the Fighter Bay looked useless. Now it starts where the weakest team still wins.

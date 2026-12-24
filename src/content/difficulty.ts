@@ -22,10 +22,10 @@ const percent = (factor = 1) => `${Math.round((factor - 1) * 100)}%`;
 
 /** Each level adds one rule to those before it. */
 const LEVELS: { change: Partial<Rules>; text: (r: Rules) => string }[] = [
-  { change: { hp: 1.1 }, text: (r) => `Aliens have ${percent(r.hp)} more HP` },
-  { change: { mutation: 2 }, text: (r) => `Aliens start with a mutation at level ${"I".repeat(r.mutation)}` },
+  { change: { hp: 1.07 }, text: (r) => `Aliens have ${percent(r.hp)} more HP` },
+  { change: { mutation: 3 }, text: (r) => `Aliens start with a mutation at level ${"I".repeat(r.mutation)}` },
   { change: { repair: 4, genomes: 1 }, text: (r) => `Camps repair ${r.repair} HP instead of ${NORMAL.repair} and give ${r.genomes} genome instead of ${NORMAL.genomes}` },
-  { change: { specials: 2, specialHp: 1.4 }, text: (r) => `Two special waves per mission, with ${percent(r.specialHp)} more HP` },
+  { change: { specials: 2, specialHp: 1.8 }, text: (r) => `Two special waves per mission, with ${percent(r.specialHp)} more HP` },
   { change: { bossHp: 1.3 }, text: (r) => `Bosses have ${percent(r.bossHp)} more HP` },
 ];
 export const MAX_DIFFICULTY = LEVELS.length;
