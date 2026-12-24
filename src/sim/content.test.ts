@@ -26,8 +26,8 @@ const run = (game: Game, seconds: number) => {
 };
 
 test("towers hit only the layers they can reach", () => {
-  // Mines are laid without a target.
-  for (const kind of TOWER_KINDS.filter((k) => TOWERS[k].levels[0].attack.kind !== "mines")) {
+  // Mines are laid without a target, robots are built without one.
+  for (const kind of TOWER_KINDS.filter((k) => TOWERS[k].levels[0].attack.kind !== "mines" && !("robots" in TOWERS[k].levels[0].attack))) {
     for (const alien of ["skitter", "drifter"] as const) {
       const { game, tower } = field(kind, [alien, 4]);
       attack(game, STEP);

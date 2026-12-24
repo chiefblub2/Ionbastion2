@@ -72,7 +72,7 @@ export function graftsOf(mission: Pick<Mission, "hybrids" | "potent" | "twins">,
 }
 
 /** Seconds a paralysed alien stays safe from the next one. */
-const RECOVERY = 2.5;
+export const RECOVERY = 2.5;
 
 /** Slows an alien and lets it take more damage, unless something holds it better already. */
 export function hold({ swarm }: Pick<Mission, "swarm">, alien: Alien, spec: { factor: number; duration: number; expose: number }) {

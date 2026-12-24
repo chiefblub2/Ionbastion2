@@ -14,7 +14,7 @@ for (let seed = 1; seed <= 6; seed++) {
       const { game } = play(missionOf(run), PLANS[seed % 2]);
       missions++;
       // Lists the Gunner never fills do not count, so new rules for others leave it as it is.
-      const state = Object.fromEntries(Object.entries(game.state).filter(([k, v]) => !["traps", "drones"].includes(k) || v.length));
+      const state = Object.fromEntries(Object.entries(game.state).filter(([k, v]) => !["traps", "drones", "robots"].includes(k) || v.length));
       line.push(game.mission.id, fnv(stable(state)));
       run = finishMission(run, { ...game.state, status: "won", core: Math.max(5, game.state.core) });
       if (missions < 4) line.push(run.offers.join("+"), JSON.stringify(run.swarm));

@@ -164,6 +164,63 @@ export const RECIPES = {
     make: (r) =>
       mix(1.2, [grains(0.8, (t) => 150 * Math.exp(-t / 0.2), 900, 3600, 0.012, r), 0.8], [ring(1.2, 620 * (0.95 + r() * 0.1), BODY.crystal, 0.16, r), 0.2], [shape(filter(noise(1, r), "band", glide(480, 1300, 0.4), 1.8), swell(0.12, 0.25, 0.2)), 0.7], [thump(95, 48, 0.09), 0.7]),
   },
+  // The Commander: heavy steps, short bursts, sheet metal.
+  rifle: {
+    versions: 5, level: -17, bus: "shot", gap: 0.05, top: 5000,
+    make: (r) => {
+      const v = 0.92 + r() * 0.16;
+      return mix(0.42, ...[0, 0.07].flatMap((at): [Wave, number, number][] => [[thump(230 * v, 60, 0.035, 3), 0.9, at], [crack(r, 0.004, 1300), 0.6, at]]), [ring(0.35, 200 * v, BODY.tube, 0.05, r), 0.3]);
+    },
+  },
+  flame: {
+    versions: 4, level: -18, bus: "shot", gap: 0.18, top: 3400,
+    make: (r) => {
+      const v = 0.9 + r() * 0.2;
+      return mix(0.8, [shape(filter(noise(0.75, r), "low", glide(1900 * v, 380, 0.22), 0.8), swell(0.05, 0.16, 0.24)), 1], [shape(filter(noise(0.75, r), "band", glide(260 * v, 120, 0.2), 1.4), swell(0.04, 0.2, 0.2)), 0.9], [grains(0.6, () => 70, 500, 1800, 0.005, r), 0.35]);
+    },
+  },
+  baton: {
+    versions: 4, level: -15, bus: "shot", gap: 0.07, top: 5000,
+    make: (r) => {
+      const v = 0.93 + r() * 0.14;
+      return mix(0.5, [thump(170 * v, 48, 0.07, 2.8), 1], [crack(r, 0.005, 1500), 0.6], [drive(shape(fm(0.4, glide(180 * v, 80, 0.07), 1.41, glide(6, 1, 0.08)), hit(0.08)), 3), 0.7], [grains(0.4, (t) => 300 * Math.exp(-t / 0.09), 1200, 3400, 0.004, r), 0.35, 0.02]);
+    },
+  },
+  chomp: {
+    versions: 4, level: -19, bus: "shot", gap: 0.08, top: 4200,
+    make: (r) => {
+      const v = 0.9 + r() * 0.2;
+      return mix(0.4, [thump(240 * v, 70, 0.03, 2.4), 0.8], [crack(r, 0.006, 1100), 0.5], [thump(200 * v, 60, 0.03, 2.4), 0.7, 0.06], [shape(filter(noise(0.35, r), "band", glide(900 * v, 420, 0.1), 2), hit(0.09)), 0.6, 0.05]);
+    },
+  },
+  bulwark: {
+    versions: 3, level: -21, bus: "body", gap: 0.25, top: 2600,
+    make: (r) => {
+      const v = 0.95 + r() * 0.1;
+      return mix(0.9, [drive(shape(mix(0.85, [saw(0.85, 58 * v), 0.6], [saw(0.85, 87.4 * v), 0.4]), swell(0.08, 0.2, 0.28)), 1.8), 0.8], [thump(95, 42, 0.12), 0.7]);
+    },
+  },
+  deploy: {
+    versions: 3, level: -18, bus: "body", gap: 0.12, top: 3600,
+    make: (r) => {
+      const v = 0.94 + r() * 0.12;
+      return mix(0.7, [air(r, 1500, 600, 0.12), 0.5], [thump(120 * v, 44, 0.09, 2.4), 1, 0.06], [ring(0.6, 150 * v, BODY.tube, 0.12, r), 0.4, 0.06], [thump(100 * v, 40, 0.08, 2.2), 0.8, 0.26]);
+    },
+  },
+  wreck: {
+    versions: 3, level: -13, bus: "body", gap: 0.1, top: 4200,
+    make: (r) => {
+      const v = 0.92 + r() * 0.16;
+      return mix(1, [crack(r, 0.012, 1200), 0.7], [thump(130 * v, 36, 0.16, 3), 1], [shape(filter(noise(0.95, r), "low", glide(2200, 260, 0.2), 0.8), hit(0.22)), 0.7], [ring(0.8, 170 * v, BODY.tube, 0.16, r), 0.45, 0.03], [grains(0.8, (t) => 120 * Math.exp(-t / 0.25), 700, 2600, 0.008, r), 0.4, 0.08]);
+    },
+  },
+  "acid-burst": {
+    versions: 3, level: -14, bus: "body", gap: 0.1, top: 3800,
+    make: (r) => {
+      const v = 0.9 + r() * 0.2;
+      return mix(1, [thump(150 * v, 40, 0.13, 2.6), 1], [crack(r, 0.01, 900), 0.5], [shape(filter(noise(0.95, r), "band", glide(1300 * v, 340, 0.24), 1.3), hit(0.26)), 0.8], [grains(0.9, (t) => 160 * Math.exp(-t / 0.3), 500, 1500, 0.012, r), 0.55, 0.06]);
+    },
+  },
   // The Grid Engineer: current and heat.
   pulse: {
     versions: 4, level: -15, bus: "shot", gap: 0.05, top: 5600,

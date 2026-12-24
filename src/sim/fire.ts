@@ -8,6 +8,7 @@ import type { Game } from "./game";
 import { burn, relay } from "./links";
 import { hold, infect, swarmChill } from "./mutation";
 import { dist, pointAt } from "./path";
+import { hasRobots, lead } from "./troops";
 import { lay, leaveCloud, placeFor, throwBlade } from "./traps";
 import type { Alien, Attack, Point, Tower, TowerLevel } from "./types";
 
@@ -27,12 +28,17 @@ export function attack(game: Game, dt: number) {
     // Cold lets time pass slower for a tower, whatever it counts.
     const pass = dt * (1 - cold);
     tower.cooldown = Math.max(0, tower.cooldown - pass);
-    const flight = hasDrones(TOWERS[tower.kind].levels[0].attack);
+    const { attack: sort } = TOWERS[tower.kind].levels[0];
+    const flight = hasDrones(sort) || hasRobots(sort);
     if (tower.cooldown > 0 && !flight) continue;
     const own = towerStats(game.mission, tower);
     const stats = dust ? { ...own, range: own.range * (1 - dust) } : own;
     if (hasDrones(stats.attack)) {
       command(game, tower, stats, stats.attack, dt, pass);
+      continue;
+    }
+    if (hasRobots(stats.attack)) {
+      lead(game, tower, stats, stats.attack, dt, pass);
       continue;
     }
     const min = stats.attack.kind === "shell" ? stats.attack.minRange : 0;
@@ -204,6 +210,13 @@ const FIRE: Fire = {
   clamp() {},
   douse() {},
   tow() {},
+  // Robots fight on their own, see `lead`.
+  rifle() {},
+  flame() {},
+  baton() {},
+  crawl() {},
+  jet() {},
+  guard() {},
 };
 /** Cells an alien must get beyond the point where it was caught before any tower drags it again, so none is held for ever. */
 const PULL_AGAIN = 1.2;

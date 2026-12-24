@@ -6,6 +6,7 @@ import { moveAliens, spawn } from "./aliens";
 import { buildPrice, moveShells, tickAcid, towerStats } from "./combat";
 import { attack } from "./fire";
 import { relink } from "./links";
+import { rally } from "./troops";
 import { moveTraps } from "./traps";
 import { fnv, stable } from "./hash";
 import { waveOf } from "./mutation";
@@ -46,6 +47,7 @@ export function initialState(mission: Mission): State {
     shells: [],
     traps: [],
     drones: [],
+    robots: [],
     spawns: [],
     nextId: 1,
   };
@@ -168,6 +170,7 @@ export class Game {
         s.drills = s.drills.filter((d) => d !== unit);
         s.traps = s.traps.filter((t) => t.tower !== unit.id);
         s.drones = s.drones.filter((d) => d.tower !== unit.id);
+        s.robots = s.robots.filter((r) => r.tower !== unit.id);
         relink(this);
         this.emit({ type: "sell", at: { x: unit.x, y: unit.y } });
         return { ok: true };
@@ -218,6 +221,7 @@ export class Game {
       delete t.dust;
       delete t.charge;
     }
+    rally(this);
     const bonus = waveBonus(this.mission, s.wave);
     s.ore += bonus;
     this.emit({ type: "wave-clear", wave: s.wave, ...s.income, bonus });

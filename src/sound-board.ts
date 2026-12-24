@@ -11,7 +11,7 @@ import "./sound-board.css";
 
 /** Development page (`/sounds.html`, not part of the build): every sound, and a crowded battle played by the real simulation. */
 const GROUPS: [title: string, ids: SoundId[]][] = [
-  ["Towers", ["rail", "launch", "blast", "arc", "spray", "burst", "frost", "saw", "cut", "lay", "gate", "vent", "harpoon", "pull", "takeoff", "strafe", "drop", "clamp", "douse", "missile", "tow", "pulse", "beam", "relay"]],
+  ["Towers", ["rail", "launch", "blast", "arc", "spray", "burst", "frost", "saw", "cut", "lay", "gate", "vent", "harpoon", "pull", "takeoff", "strafe", "drop", "clamp", "douse", "missile", "tow", "pulse", "beam", "relay", "rifle", "flame", "baton", "chomp", "bulwark", "deploy", "wreck", "acid-burst"]],
   ["Hybrids", ["chitin", "spore", "synapse"]],
   ["Aliens", ["death-small", "death-medium", "death-large", "spores", "bite", "brood"]],
   ["Hive Matriarch", ["screech", "phase", "death-boss"]],

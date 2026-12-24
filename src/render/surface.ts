@@ -182,6 +182,22 @@ export class Parts {
     return this;
   }
 
+  /** Turned half round, front to back. */
+  half() {
+    for (const list of [this.position, this.normal]) for (let i = 0; i < list.length; i += 3) {
+      list[i] *= -1;
+      list[i + 2] *= -1;
+    }
+    return this;
+  }
+
+  /** Everything of another one, moved. */
+  join(other: Parts, at: [number, number, number]) {
+    for (const key of ["position", "normal", "color", "surf", "limb", "skin"] as const) for (const v of other[key]) this[key].push(v);
+    for (let i = this.position.length - other.position.length; i < this.position.length; i++) this.position[i] += at[i % 3];
+    return this;
+  }
+
   /** Only what lies between two lengths. */
   slice(from: number, to: number) {
     const part = new Parts();

@@ -61,8 +61,22 @@ function attackRows(a: Attack, factor: number): Rows {
       return [["Blast radius", fine(a.radius)], ["Extra targets per link", "1"]];
     case "stasis":
       return [["Slow", percent(1 - a.factor)], ["Slow duration", `${fine(a.duration)} s`], ["Damage to slowed aliens", `+${percent(a.expose)}`], ["Range per link", `+${fine(a.grow)}`]];
+    case "rifle":
+      return squad(a);
+    case "flame":
+      return [...squad(a), ["Flame radius", fine(a.radius)]];
+    case "baton":
+      return [...squad(a), [`Every ${nth(a.every)} hit stuns for`, `${fine(a.time)} s`]];
+    case "crawl":
+      return [...squad(a), ["Damage per second", num(a.dps * factor)], ["Duration", `${fine(a.duration)} s`], ["Blast radius", fine(a.radius)]];
+    case "jet":
+      return [...squad(a), ["Blast radius", fine(a.radius)]];
+    case "guard":
+      return [...squad(a), ["Slow", percent(1 - a.factor)], ["Slow duration", `${fine(a.duration)} s`], ["Slow radius", fine(a.radius)], ["Damage to slowed aliens", `+${percent(a.expose)}`]];
   }
 }
+const nth = (n: number) => `${n}${n === 2 ? "nd" : n === 3 ? "rd" : "th"}`;
+const squad = (a: Extract<Attack, { robots: number }>): Rows => [["Robots", num(a.robots)], ["Robot HP", num(a.hp)], ["Blocks", `${a.holds} alien${a.holds > 1 ? "s" : ""}${a.robots > 1 ? " each" : ""}`], ["Rebuilt after", `${fine(a.rebuild)} s`]];
 const flight = (speed: number): Rows[number] => ["Drone speed", fine(speed)];
 
 /** What a tower does once per interval when it is no shot. */
@@ -80,6 +94,7 @@ export const towerRows = (stats: TowerLevel, factor = 1, links?: number): Rows =
 /** Damage per second against one target that stays in range; drones in the air count together. */
 function perSecond({ attack, damage, interval }: TowerLevel) {
   const each = damage / interval;
+  if ("robots" in attack) return each * attack.robots;
   if (attack.kind === "strafe") return each * attack.drones;
   if (attack.kind === "clamp") return each * attack.drones * (1 + attack.most);
   return attack.kind === "bombs" ? each * attack.count : each;
@@ -90,7 +105,7 @@ export const shopRows = (stats: TowerLevel, price: number): Rows => [
   ...(stats.damage && !("dps" in stats.attack) ? ([["Damage per second", num(perSecond(stats))]] as Rows) : []),
   ["Price", String(price)],
 ];
-const LESS_IS_BETTER = ["Fires every", ...Object.values(PACE), "Minimum range", "Price"];
+const LESS_IS_BETTER = ["Fires every", "Rebuilt after", ...Object.values(PACE), "Minimum range", "Price"];
 /** Whether a value got better, or worse; nothing when it is the same. */
 export function change(label: string, from: string, to: string): "better" | "worse" | undefined {
   const by = parseFloat(to) - parseFloat(from);
@@ -103,20 +118,22 @@ const FIT: { [K in keyof Fit]: (v: number, tower: TowerKind) => string } = {
   damage: (v) => `${signed(v - 1)} damage`,
   dps: (v) => `${signed(v - 1)} damage per second`,
   chill: (v, tower) => (attackOf(tower) === "pull" ? `pulls ${percent(v - 1)} further` : `${percent(v - 1)} stronger slow`),
-  count: (v, tower) => ({ saw: `cuts ${v} more alien${v > 1 ? "s" : ""}`, mines: `+${v} mines at a time`, gate: `+${v} charges`, bombs: `+${v} bomb per flight` })[attackOf(tower) as string]!,
+  hp: (v) => `${signed(v - 1)} robot HP`,
+  rebuild: (v) => `robots are rebuilt ${percent(v - 1)} faster`,
+  count: (v, tower) => ({ guard: `blocks ${v} more alien${v > 1 ? "s" : ""}`, saw: `cuts ${v} more alien${v > 1 ? "s" : ""}`, mines: `+${v} mines at a time`, gate: `+${v} charges`, bombs: `+${v} bomb per flight` })[attackOf(tower) as string]!,
   expose: (v) => `slowed aliens take ${percent(v)} more damage`,
   pierce: (v) => `pierces ${v} more alien${v > 1 ? "s" : ""}`,
   armor: (v) => `ignores ${percent(v)} of armor`,
   jumps: (v, tower) => attackOf(tower) === "relay" ? `strikes from ${v} more linked tower` : (v > 0 ? `+${v} chain jump` : `${-v} chain jump less`),
   keep: (v) => `each jump loses ${percent(v)} less damage`,
-  radius: (v, tower) => attackOf(tower) === "relay" ? `${signed(v - 1)} strike range` : attackOf(tower) === "beam" ? `${signed(v - 1)} beam width` : `${signed(v - 1)} ${{ spray: "splash", cloud: "cloud", harpoon: "net", douse: "splash", tow: "slow", pump: "splash", beam: "beam" }[attackOf(tower) as string] ?? "blast"} radius`,
+  radius: (v, tower) => attackOf(tower) === "relay" ? `${signed(v - 1)} strike range` : attackOf(tower) === "beam" ? `${signed(v - 1)} beam width` : `${signed(v - 1)} ${{ spray: "splash", cloud: "cloud", harpoon: "net", douse: "splash", tow: "slow", pump: "splash", flame: "flame", crawl: "blast" }[attackOf(tower) as string] ?? "blast"} radius`,
   minRange: (v) => `${signed(v - 1)} minimum range`,
   range: (v) => `${v > 0 ? "+" : "−"}${fine(Math.abs(v))} range`,
-  duration: (v, tower) => attackOf(tower) === "harpoon" ? `keeps flyers down ${percent(v - 1)} longer` : `${{ spray: "damage", douse: "damage", pump: "damage", cloud: "cloud" }[attackOf(tower) as string] ?? "slow"} lasts ${percent(v - 1)} longer`,
-  rate: (v, tower) => `${{ gate: "recharges", bombs: "takes off", clamp: "hits", douse: "sprays", mines: "lays mines", pull: "pulls" }[attackOf(tower) as string] ?? "fires"} ${percent(Math.abs(v - 1))} ${v > 1 ? "faster" : "slower"}`,
+  duration: (v, tower) => attackOf(tower) === "harpoon" ? `keeps flyers down ${percent(v - 1)} longer` : `${{ spray: "damage", douse: "damage", pump: "damage", crawl: "damage", baton: "stun", cloud: "cloud" }[attackOf(tower) as string] ?? "slow"} lasts ${percent(v - 1)} longer`,
+  rate: (v, tower) => `${{ gate: "recharges", bombs: "takes off", clamp: "hits", douse: "sprays", mines: "lays mines", pull: "pulls", flame: "attacks", baton: "attacks" }[attackOf(tower) as string] ?? "fires"} ${percent(Math.abs(v - 1))} ${v > 1 ? "faster" : "slower"}`,
   speed: (v) => `drones fly ${percent(v - 1)} faster`,
   ramp: (v) => `hits in a row add ${percent(v - 1)} more damage`,
-  bond: (v, tower) => `each link gives ${percent(v - 1)} more ${attackOf(tower) === "pump" ? "acid" : "fire rate"}`,
+  bond: (v, tower) => `each link gives ${percent(v - 1)} more ${attackOf(tower) === "pump" ? "acid damage" : "fire rate"}`,
   port: (v) => `+${v} link`,
   price: (v) => `costs ${percent(1 - v)} less`,
   stun: (v) => `stuns on this tower are ${percent(1 - v)} shorter`,

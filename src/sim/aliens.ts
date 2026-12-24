@@ -2,6 +2,8 @@ import { ALIENS } from "../content/aliens";
 import { fitOf } from "./fit";
 import type { Game } from "./game";
 import { swarmArmor, swarmHp, swarmRegrow, swarmRush, swarmSpeed } from "./mutation";
+import { squadsOf, stopped } from "./troops";
+import { towerStats } from "./combat";
 import { dist, pathLength, pointAt } from "./path";
 import type { Alien, AlienKind, BossPhase, DamageType, Drill, Hardship, Layer, Point, Swarm, Tower } from "./types";
 
@@ -111,8 +113,11 @@ export function moveAliens(game: Game, dt: number) {
   const speed = swarmSpeed(game.mission.swarm);
   const regrow = swarmRegrow(game.mission.swarm);
   const rush = swarmRush(game.mission.swarm);
+  const squads = squadsOf(game, (t) => towerStats(game.mission, t));
   for (const alien of [...s.aliens]) {
     const def = ALIENS[alien.kind];
+    // The burst of a robot may have killed it on the way.
+    if (alien.hp <= 0) continue;
     if (alien.ice) {
       alien.pace = 0;
       if ((alien.ice -= dt) <= 0) delete alien.ice;
@@ -164,6 +169,10 @@ export function moveAliens(game: Game, dt: number) {
       alien.leap -= step;
       if (alien.leap <= 0) delete alien.leap;
       alien.pace = step / (def.speed * dt);
+    }
+    if (squads.size && !alien.leap && !isBelow(alien) && stopped(game, alien, def.speed * alien.pace * dt, dt, squads)) {
+      alien.pace = 0;
+      continue;
     }
     alien.distance += def.speed * alien.pace * dt;
     if (alien.distance < end) continue;

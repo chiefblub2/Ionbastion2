@@ -7,6 +7,7 @@ import { dist, pointAt } from "../sim/path";
 import { towerStats } from "../sim/combat";
 import { STEP, type Game } from "../sim/game";
 import { linking, linksOf } from "../sim/links";
+import { type Squad, placeOf } from "../sim/troops";
 import { ROLL_SPEED as BLADE_SPEED, THROW } from "../sim/traps";
 import { drillMaxHp } from "../sim/mining";
 import { genesOf } from "../sim/mutation";
@@ -26,6 +27,7 @@ import { PATH_DEPTH, cellHeight, smoothAt, worldX, worldZ } from "./space";
 import { Stage } from "./stage";
 import { TIME, WORLD } from "./surface";
 import { type Terrain, createTerrain } from "./terrain";
+import { RobotView, isCommander } from "./robots";
 import { DroneView, isPilot } from "./drones";
 import { LINK_EDGE, LINK_HEIGHT } from "./towers/engineer";
 import { LinkView } from "./links";
@@ -77,6 +79,9 @@ export class BoardView {
   private vents: Point[];
   private ice = new IceView();
   private drones = new DroneView();
+  private robots = new RobotView();
+  /** Whom each robot fought last. */
+  private foes = new Map<number, number>();
   private links = new LinkView();
   /** Who stands frozen, to show how it breaks out. */
   private frozen = new Set<number>();
@@ -107,6 +112,7 @@ export class BoardView {
       this.fx.group,
       this.traps.group,
       this.drones.group,
+      this.robots.group,
       this.links.group,
       this.ice.mesh,
       this.bars.mesh,
@@ -128,6 +134,7 @@ export class BoardView {
     this.fx.dispose();
     this.traps.dispose();
     this.drones.dispose();
+    this.robots.dispose();
     this.links.dispose();
     this.ice.dispose();
     this.stage.dispose();
@@ -225,7 +232,7 @@ export class BoardView {
 
   /** Where a new tower looks: what guards one place turns to the path, the others stand as they were put. */
   private facing(id: number, kind: TowerKind | "drill", at: Point) {
-    if (kind === "drill" || !["gate", "cloud", "mines"].includes(TOWERS[kind].levels[0].attack.kind)) return -Math.PI / 2 + (hash01(id) - 0.5);
+    if (kind === "drill" || !(["gate", "cloud", "mines"].includes(TOWERS[kind].levels[0].attack.kind) || isCommander(kind))) return -Math.PI / 2 + (hash01(id) - 0.5);
     const near = this.map.path.reduce((a, b) => (dist(b, at) < dist(a, at) ? b : a));
     return -Math.atan2(near.y - at.y, near.x - at.x);
   }
@@ -347,6 +354,32 @@ export class BoardView {
           if (u) this.fx.wash(u.model.root.position);
           break;
         }
+        case "robot": {
+          const tower = towers.find((t) => t.id === e.tower);
+          if (!tower || !isCommander(tower.kind)) break;
+          this.foes.set(e.robot, e.alien);
+          const key = this.robotKey(e.robot);
+          const from = this.robots.at(key) ?? this.toWorld(e.at, 0.4);
+          const to = this.body(e.alien) ?? this.toWorld(e.to, low + 0.2);
+          this.robots.kick(key);
+          if (tower.kind === "trooper") this.fx.strafe(from, to, FX.kinetic);
+          else if (tower.kind === "mech") this.fx.flame(from, to, e.radius);
+          else if (tower.kind === "baton") this.fx.arc([from, to], FX.shock);
+          else if (tower.kind === "crawler") this.fx.chomp(to, FX.acid);
+          else if (tower.kind === "jet") this.fx.flak(from, to, e.radius, FX.burst);
+          else this.fx.frost(this.toWorld(e.at, low + 0.1), e.radius, FX.frost);
+          break;
+        }
+        case "deploy": {
+          const u = this.units.get(e.tower);
+          if (u) this.fx.wash(u.model.root.position);
+          break;
+        }
+        case "wreck":
+          this.foes.delete(e.robot);
+          this.fx.wreck(this.toWorld(e.at, (towers.find((t) => t.id === e.tower)?.kind === "jet" ? FLIGHT : low) + 0.2));
+          if (e.radius) this.fx.splash(this.toWorld(e.at, low + 0.1), e.radius, FX.acid);
+          break;
         case "cut":
           this.fx.cut(this.toWorld(e.at, low + 0.25), e.broken);
           break;
@@ -627,6 +660,53 @@ export class BoardView {
     this.links.end();
   }
 
+  private robotKey(id: number) {
+    const r = this.game.state.robots.find((o) => o.id === id);
+    return r ? `${r.tower}-${r.slot}` : "";
+  }
+
+  /** Robots on the path, and those that still wait in their tower. */
+  private drawRobots(real: number, moving: boolean) {
+    const s = this.game.state;
+    this.robots.begin();
+    for (const t of s.towers) {
+      if (!isCommander(t.kind)) continue;
+      const u = this.units.get(t.id)!;
+      const { docks = [], head, root } = u.model;
+      const scale = root.scale.x;
+      const air = TOWERS[t.kind].targets[0] === "air";
+      const max = s.robots.some((r) => r.hurt) ? (towerStats(this.game.mission, t).attack as Squad).hp : 1;
+      root.updateMatrixWorld(true);
+      docks.forEach((dock, slot) => {
+        const key = `${t.id}-${slot}`;
+        const r = s.robots.find((o) => o.tower === t.id && o.slot === slot);
+        if (!r) {
+          // One that was destroyed leaves its place empty until it is rebuilt.
+          if (!t.lost) this.robots.put({ kind: t.kind as never, key, to: head.localToWorld(new Vector3(...dock)), yaw: u.yaw, scale }, real);
+          return;
+        }
+        const way = r.way ?? 0;
+        const to = this.toWorld(placeOf(this.game, r, t), (air ? 0.95 : -PATH_DEPTH) * (1 - way) + (cellHeight(this.map, t.x, t.y) + (air ? docks[slot][1] : 0.1)) * way);
+        if (air) to.y += Math.sin(this.time * 2.4 + r.id) * 0.05;
+        const foe = this.poses.get(this.foes.get(r.id) ?? -1);
+        const front = pointAt(this.map, Math.max(0, r.distance - 0.4));
+        const look = foe ?? this.toWorld(front);
+        this.robots.put({ kind: t.kind as never, key, to, yaw: -Math.atan2(look.z - to.z, look.x - to.x), scale: scale * 1.14 }, real);
+        if (r.hurt) this.bars.put(to.x, to.y + (t.kind === "crawler" ? 0.55 : 0.9) * scale, to.z, 0.42, 1 - r.hurt / max, "drill");
+        if (moving && air && hash01(s.tick, r.id) < 0.5) this.fx.falling(new Vector3(to.x, to.y - 0.02, to.z));
+      });
+    }
+    this.robots.end();
+    if (!moving) return;
+    // Aliens that are held hit back.
+    for (const a of s.aliens) {
+      if (!a.held || a.stun?.left || hash01(Math.floor(s.tick / 14), a.id) > 0.55 || s.tick % 14) continue;
+      this.bites.set(a.id, 1);
+      const r = this.robots.at(this.robotKey(a.held.by));
+      if (r) this.fx.struck(r);
+    }
+  }
+
   private droneKey(id: number) {
     const d = this.game.state.drones.find((o) => o.id === id);
     return d ? `${d.tower}-${d.slot}` : "";
@@ -726,7 +806,7 @@ export class BoardView {
         for (const what of ["cold", "dust"] as const) if (worst[what]) this.fx.hampered(u.model.root.position, what);
       }
       // Coils and crystals have no aim; the crystal idles round.
-      if (TOWERS[t.kind].levels[0].attack.kind === "frost" || TOWERS[t.kind].levels[0].attack.kind === "pull") u.yaw += dt * (t.stunned ? 0 : 0.9) + real * 0.15;
+      if (TOWERS[t.kind].levels[0].attack.kind === "frost" || TOWERS[t.kind].levels[0].attack.kind === "pull" || t.kind === "stasis") u.yaw += dt * (t.stunned ? 0 : 0.9) + real * 0.15;
       const target = u.follow === undefined ? undefined : this.poses.get(u.follow);
       if (target) {
         const root = u.model.root.position;
@@ -762,6 +842,7 @@ export class BoardView {
       this.stage.scene.remove(u.model.root);
       this.units.delete(id);
     }
+    this.drawRobots(dt || (s.status === "wave" ? 0 : real), dt > 0);
     this.bars.end();
     s.deposits.forEach((d, i) => this.deposits[i].setLeft(d.left / d.total));
 

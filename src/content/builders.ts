@@ -1,11 +1,12 @@
 import type { BuilderId, TowerKind } from "../sim/types";
+import { COMMANDER } from "./builders/commander";
 import { ENGINEER } from "./builders/engineer";
 import { GUNNER } from "./builders/gunner";
 import { PILOT } from "./builders/pilot";
 import { TRAPPER } from "./builders/trapper";
 import type { Kit } from "./kit";
 
-const ALL: Record<BuilderId, Kit<never, never>> = { gunner: GUNNER, trapper: TRAPPER, pilot: PILOT, engineer: ENGINEER };
+const ALL: Record<BuilderId, Kit<never, never>> = { gunner: GUNNER, trapper: TRAPPER, pilot: PILOT, engineer: ENGINEER, commander: COMMANDER };
 export const KITS = Object.values(ALL);
 
 export interface Builder {

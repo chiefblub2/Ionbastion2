@@ -509,6 +509,47 @@ export class Effects {
     this.burst(3, to, 0xffc070, 2.2, { size: 0.03, life: 0.5, gravity: 5 });
   }
 
+  /** A tongue of fire from a hand weapon. */
+  flame(from: Vector3, to: Vector3, radius: number) {
+    const way = to.clone().sub(from);
+    for (let i = 0; i < 9; i++) {
+      const v = way.clone().multiplyScalar(2.6 + this.random() * 1.4).add(new Vector3(this.random() - 0.5, this.random() * 0.6, this.random() - 0.5).multiplyScalar(radius * 1.6));
+      this.puff(this.light, { at: from, velocity: v, color: new Color(i % 3 ? 0xff6a1c : 0xffb84a), life: 0.42 + this.random() * 0.16, size: 0.13, grow: 3.4, kind: FIRE });
+    }
+    this.burst(2, to, 0x3a3430, 0.5, { smoke: true, size: 0.28, grow: 2, life: 0.9, alpha: 0.4, up: 0.9 });
+    this.flash(from, 0xff8a30, 1.1, 0.8, 0.25);
+    this.flash(to, 0xff7a26, 1.3, radius * 1.6, 0.35);
+  }
+
+  /** A bite with acid in it. */
+  chomp(at: Vector3, color: number) {
+    this.burst(6, at, color, 2, { size: 0.045, life: 0.4, gravity: 6 });
+    this.flash(at, color, 0.7, 0.6, 0.18);
+  }
+
+  /** Acid thrown in all directions. */
+  splash(at: Vector3, radius: number, color: number) {
+    this.flash(at, color, 1.8, radius * 2, 0.4);
+    this.shock(at, radius, color, 0.4);
+    this.burst(18, at, color, 3.6 * radius, { size: 0.08, life: 0.5, gravity: 7 });
+    this.burst(8, at, 0x6c8a26, 0.9, { smoke: true, size: 0.34 * radius, grow: 2.2, life: 1.1, alpha: 0.45 });
+    this.stain(at, radius * 2, 0x4c6a08, 0.7);
+  }
+
+  /** A robot falls apart. */
+  wreck(at: Vector3) {
+    this.flash(at, 0xff9a4a, 2, 1.3, 0.3);
+    this.burst(6, at, 0xff7a26, 1, { size: 0.24, grow: 1.7, life: 0.45, up: 0.9, kind: FIRE });
+    this.burst(12, at, 0xffc070, 3.6, { size: 0.036, life: 0.7, gravity: 8 });
+    this.chips(9, at, 0x8a9298, 2.8, 0.1);
+    this.burst(5, at, 0x34312f, 0.6, { smoke: true, size: 0.3, grow: 2.2, life: 1.4, alpha: 0.55, up: 1.1 });
+  }
+  /** It is hit by claws. */
+  struck(at: Vector3) {
+    this.burst(4, at, 0xffd9a0, 2.4, { size: 0.026, life: 0.28, gravity: 7 });
+    this.flash(at, 0xffc890, 0.5, 0.4, 0.1);
+  }
+
   /** The air of the rotors blows dust away. */
   wash(at: Vector3) {
     this.dust(6, at.clone().setY(at.y + 0.08), 0.35, 0x8f8a86, 0.16);

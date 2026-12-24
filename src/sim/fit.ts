@@ -23,6 +23,8 @@ export function fitOf({ parts }: Pick<Mission, "parts">, kind: TowerKind): Fit {
   return sum;
 }
 
+const squad = (a: Extract<Attack, { robots: number }>, fit: Fit) => ({ hp: a.hp * fit.hp, holds: a.holds + fit.count, rebuild: a.rebuild / fit.rebuild });
+
 /** An attack with a tower's parts and the factor of its relics. */
 export function fitted(a: Attack, fit: Fit, power: number): Attack {
   switch (a.kind) {
@@ -71,5 +73,16 @@ export function fitted(a: Attack, fit: Fit, power: number): Attack {
       return { ...a, radius: a.radius * fit.radius };
     case "stasis":
       return { ...a, factor: fit.chill === 1 ? a.factor : 1 - (1 - a.factor) * fit.chill, duration: a.duration * fit.duration, expose: a.expose + fit.expose, grow: a.grow * fit.bond };
+    case "rifle":
+      return { ...a, ...squad(a, fit) };
+    case "flame":
+    case "jet":
+      return { ...a, ...squad(a, fit), radius: a.radius * fit.radius };
+    case "baton":
+      return { ...a, ...squad(a, fit), time: a.time * fit.duration };
+    case "crawl":
+      return { ...a, ...squad(a, fit), radius: a.radius * fit.radius, dps: a.dps * power * fit.dps, duration: a.duration * fit.duration };
+    case "guard":
+      return { ...a, ...squad(a, fit), radius: a.radius * fit.radius, factor: fit.chill === 1 ? a.factor : 1 - (1 - a.factor) * fit.chill, duration: a.duration * fit.duration, expose: a.expose + fit.expose };
   }
 }

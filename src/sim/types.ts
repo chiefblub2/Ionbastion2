@@ -5,7 +5,8 @@ export type GunnerTower = "railgun" | "mortar" | "arc" | "acid" | "flak" | "cryo
 export type TrapperTower = "saw" | "minelayer" | "gate" | "vent" | "harpoon" | "gravity";
 export type PilotTower = "fighter" | "bomber" | "shocker" | "sprayer" | "hunter" | "tractor";
 export type EngineerTower = "pulse" | "pylon" | "relay" | "pump" | "array" | "stasis";
-export type TowerKind = GunnerTower | TrapperTower | PilotTower | EngineerTower;
+export type CommanderTower = "trooper" | "mech" | "baton" | "crawler" | "jet" | "shieldbot";
+export type TowerKind = GunnerTower | TrapperTower | PilotTower | EngineerTower | CommanderTower;
 export type AlienKind = "skitter" | "mite" | "gnawer" | "bulwark" | "drifter" | "broodsac" | "mender" | "burrower" | "matriarch"
   | "cinderling" | "slagback" | "emberwing" | "ashweaver" | "tyrant"
   | "ravager" | "shade" | "carrier" | "binder" | "hivemind"
@@ -24,7 +25,7 @@ export type RaceId = "colony" | "ember" | "hive" | "frost" | "dune";
 /** The landscape is that of the race living there; it changes the picture only. */
 export type Biome = RaceId;
 /** Who builds the towers; each builder has its own set. */
-export type BuilderId = "gunner" | "trapper" | "pilot" | "engineer";
+export type BuilderId = "gunner" | "trapper" | "pilot" | "engineer" | "commander";
 
 export interface GameMap {
   id: string;
@@ -87,7 +88,27 @@ export type Attack =
   /** Bursts among flyers, at one more target per link. */
   | { kind: "volley"; radius: number }
   /** Slows everything in range, which grows by `grow` cells per link. */
-  | { kind: "stasis"; factor: number; duration: number; expose: number; grow: number };
+  | { kind: "stasis"; factor: number; duration: number; expose: number; grow: number }
+  /* Robots: up to `robots` of them stand on the path in range and hold `holds` aliens each. They have `hp`, see `reach` cells far and are rebuilt after `rebuild` seconds. See `troops.ts`. */
+  /** Shoots one alien. */
+  | (Squad & { kind: "rifle" })
+  /** Fire on its target and everything around it. */
+  | (Squad & { kind: "flame"; radius: number })
+  /** Every `every`-th hit stuns for `time` seconds. */
+  | (Squad & { kind: "baton"; every: number; time: number })
+  /** Its hits leave acid. When it is destroyed it bursts: `burst` times its damage and the acid for everything around it. */
+  | (Squad & { kind: "crawl"; radius: number; dps: number; duration: number; burst: number })
+  /** Rockets among flyers. */
+  | (Squad & { kind: "jet"; radius: number })
+  /** Slows everything around it. */
+  | (Squad & { kind: "guard"; radius: number; factor: number; duration: number; expose: number });
+interface Squad {
+  robots: number;
+  hp: number;
+  holds: number;
+  reach: number;
+  rebuild: number;
+}
 
 export interface TowerLevel {
   /** Price of this level (level 1: the build price). */
@@ -271,7 +292,14 @@ export type EngineerPart =
   | "thick-lines" | "splash-head" | "pure-acid" | "slow-acid"
   | "sky-radar" | "fast-pods" | "heavy-pods" | "wide-pods"
   | "stasis-port" | "long-stasis" | "deep-stasis" | "weak-spot";
-export type PartId = GunnerPart | TrapperPart | PilotPart | EngineerPart | "mount" | "frame" | "shield";
+export type CommanderPart =
+  | "trooper-armor" | "assembly" | "ap-rounds" | "heavy-rifles"
+  | "wide-flamer" | "mech-armor" | "hot-fuel" | "fuel-pump"
+  | "quick-arms" | "guard-armor" | "high-charge" | "stun-cells"
+  | "quick-hatch" | "long-tanks" | "strong-acid" | "big-burst"
+  | "jet-armor" | "twin-racks" | "wide-rockets" | "heavy-rockets"
+  | "thick-shield" | "wide-stance" | "cold-field" | "scanner";
+export type PartId = GunnerPart | TrapperPart | PilotPart | EngineerPart | CommanderPart | "mount" | "frame" | "shield";
 
 /** What parts change. Factors are 1 and additions 0 without them. */
 export interface Fit {
@@ -307,6 +335,10 @@ export interface Fit {
   bond: number;
   /** Added to the links a tower can have. */
   port: number;
+  /** Factor on the HP of robots. */
+  hp: number;
+  /** Factor on how fast lost robots are rebuilt. */
+  rebuild: number;
   /** Factor on how long stuns of the tower last. */
   stun: number;
 }
@@ -388,6 +420,8 @@ export interface Tower {
   charge?: { left: number; next: number };
   /** Towers it is linked to; absent for those that never link. */
   links?: number[];
+  /** Robots that were destroyed and wait to be rebuilt. */
+  lost?: number;
 }
 
 export interface Drill {
@@ -437,6 +471,9 @@ export interface Alien {
   guard?: DamageType;
   adapt?: number;
   hurt?: Partial<Record<DamageType, number>>;
+  /** The robot that holds it and seconds until it breaks through; `free`: how far it must come until the next one can hold it. */
+  held?: { by: number; left: number };
+  free?: number;
   /** Hits its crust still swallows. */
   crust?: number;
   slow?: { factor: number; left: number; expose?: number };
@@ -473,6 +510,26 @@ export interface Drone {
   streak?: number;
   /** Bombers: bombs left, and how far along the path it is while it drops them. */
   run?: { left: number; at?: number };
+}
+
+/** A robot on the path, `distance` cells from the nest. */
+export interface Robot {
+  id: number;
+  tower: number;
+  /** Its place in the tower. */
+  slot: number;
+  /** Where it waits, and how far it may walk from there. */
+  post: number;
+  from: number;
+  to: number;
+  distance: number;
+  /** Share of the way from its tower to the path still ahead; absent once it is there. */
+  way?: number;
+  /** Damage it took. */
+  hurt: number;
+  /** Seconds until it acts again. */
+  wait: number;
+  hits?: number;
 }
 
 export interface Shell {
@@ -518,6 +575,7 @@ export interface State {
   shells: Shell[];
   traps: Trap[];
   drones: Drone[];
+  robots: Robot[];
   spawns: Spawn[];
   nextId: number;
   /** Set once Last Light has saved the core. */
@@ -547,6 +605,10 @@ export type GameEvent =
   | { type: "takeoff"; tower: number }
   /** What a drone does once per interval, from its place to its target. */
   | { type: "drone"; tower: number; drone: number; at: Point; to: Point; alien?: number; radius: number }
+  | { type: "deploy"; tower: number; robot: number }
+  /** What a robot does once per interval, from its place to its target. */
+  | { type: "robot"; tower: number; robot: number; at: Point; to: Point; alien: number; radius: number }
+  | { type: "wreck"; tower: number; robot: number; at: Point; /** Of its burst, 0 when it has none. */ radius: number }
   | { type: "cut"; at: Point; broken: boolean }
   | { type: "heal"; alien: number; targets: number[] }
   | { type: "brood"; at: Point; alien: number }
