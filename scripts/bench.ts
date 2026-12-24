@@ -13,7 +13,7 @@ import { launch } from "./browser";
  * the frame rate does not (software WebGL here). For that open the game with `?fps`.
  * `-- high commander dune` measures that builder against that race, `-- high cinder-gate` takes that mission instead of a run's first.
  * `picture ms` is the whole picture down to its last pixel: only good for comparing two versions on one machine (`GAME=<url>` measures another one).
- * `-- leak` instead switches quality and mission twelve times and fails if anything on the GPU piles up.
+ * `-- leak` instead switches quality, mission, builder and landscape 18 times and fails if anything on the GPU piles up.
  */
 type Hook = { __xeno: { game: Game; view: BoardView } };
 const words = process.argv.slice(2).filter((a) => a !== "--");
@@ -43,19 +43,22 @@ const result = await page.evaluate(({ towers, aliens, settle }) => {
   game.command({ type: "wave" });
   s.spawns = [];
   for (let i = 0; i < 200; i++) s.aliens.push({ id: s.nextId++, kind: aliens[i % aliens.length], hp: 1e6, maxHp: 2e6, distance: (i / 200) * 46, pace: 1, act: 0 });
-  // Time for drones, robots and traps to come out.
+  // Time for drones, robots and traps to come out, and a core that lasts so long.
+  s.core = 1e9;
   for (let i = 0; i < settle; i++) game.tick();
   if (settle) view.consume(game.drain());
   const { renderer } = view.stage;
   renderer.info.autoReset = false;
-  let sim = 0;
-  let draw = 0;
-  const frames = 6;
+  // The middle of many: the first ones still compile, some meet the garbage collector.
+  const sim: number[] = [];
+  const draw: number[] = [];
+  const middle = (n: number[]) => n.sort((a, b) => a - b)[n.length >> 1];
+  const frames = 90;
   for (let f = 0; f < frames; f++) {
     let t = performance.now();
     game.tick();
     game.tick();
-    sim += performance.now() - t;
+    sim.push((performance.now() - t) / 2);
     renderer.info.reset();
     // Only the work of the script: the picture itself is skipped.
     const { render } = view.stage;
@@ -63,7 +66,7 @@ const result = await page.evaluate(({ towers, aliens, settle }) => {
     t = performance.now();
     view.consume(game.drain());
     view.render(0.5, 1 / 60, 1 / 60);
-    draw += performance.now() - t;
+    draw.push(performance.now() - t);
     view.stage.render = render;
   }
   renderer.info.reset();
@@ -80,7 +83,8 @@ const result = await page.evaluate(({ towers, aliens, settle }) => {
     gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
     times.push(performance.now() - t);
   }
-  return { "sim ms per tick": sim / frames / 2, "view script ms per frame": draw / frames, "picture ms": times.sort((a, b) => a - b)[3], "draw calls": calls, triangles };
+  if (s.status !== "wave") throw new Error("the fight is over, nothing was measured");
+  return { aliens: s.aliens.length, "sim ms per tick": middle(sim), "view script ms per frame": middle(draw), "slowest of 20": draw[Math.floor(frames * 0.95)], "picture ms": times.sort((a, b) => a - b)[3], "draw calls": calls, triangles };
 }, { towers, aliens: [...aliens], settle: builder || race ? 90 : 0 });
 console.log(quality, builder ?? "", race ?? "", result);
 await browser.close();

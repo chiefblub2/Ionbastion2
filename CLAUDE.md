@@ -22,7 +22,7 @@ npx vite-node scripts/shots.ts -- high board     # screenshots into shots/, name
 npx vite-node scripts/film.ts -- commander 3      # a builder's six towers in a fight, four pictures in a row
 npx vite-node scripts/land.ts -- dune             # the landscape of a race
 npx vite-node scripts/bench.ts -- high           # script time, draw calls and triangles at 200 aliens and 40 towers; `high commander dune` for a builder and a race
-npx vite-node scripts/bench.ts -- leak           # 18 switches of quality, mission, builder and landscape; fails if GPU objects pile up; about 95 s. Run after renderer changes
+npx vite-node scripts/bench.ts -- leak           # 18 switches of quality, mission, builder and landscape; fails if GPU objects pile up; about 150 s. Run after renderer changes
 npx vite-node scripts/sound-check.ts             # a battle through the real mixer at 44.1, 48 and 96 kHz, then the output of the running game with mouse and touch; `GAME=<url>` for a built page
 # /sounds.html plays every sound and that battle (development only)
 ```

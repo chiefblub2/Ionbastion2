@@ -6,11 +6,13 @@ A single-player roguelite tower defense in 3D, in the browser. Choose one of fiv
 
 ![A battle in the first act: towers and drills beside the path, aliens on their way to the core](docs/images/battle.webp)
 
-| Ember boss: Pyre Tyrant | Hive boss: Hive Mind |
+| Choose one of five builders | Choose your enemy before every act |
 | --- | --- |
-| ![The Pyre Tyrant between lava and heat vents](docs/images/pyre-tyrant.webp) | ![The Hive Mind among mutated towers](docs/images/hive-mind.webp) |
-| **Choose your next mission** | **Upgrade towers in the Workshop** |
-| ![The act map with two missions to choose from](docs/images/act-map.webp) | ![The Workshop with a mutated tower and its weapon parts](docs/images/workshop.webp) |
+| ![The page for choosing a builder, with the six towers of the Gunner](docs/images/builders.webp) | ![Two alien races to choose from: Dune and Ember](docs/images/races.webp) |
+| **Trapper against Frost** | **Commander against Dune** |
+| ![Saw blades, mines and acid clouds on a frozen path](docs/images/frost.webp) | ![Robots block the path in the desert](docs/images/dune.webp) |
+| **Grid Engineer against the Hive** | **Drone Pilot against Ember** |
+| ![Linked towers between plates of bone](docs/images/hive.webp) | ![Drones attack aliens on a path of lava](docs/images/ember.webp) |
 
 ## Builders
 
@@ -42,6 +44,9 @@ Before each act you choose one of two.
 - **Build** towers beside the path and drills on ore deposits. Start each wave yourself, or call the next one early for extra ore.
 - **Mix damage types.** After each mission the aliens become more resistant to the one you used most.
 - **Upgrade towers** in the Workshop before every mission: genomes pay for weapon parts and mutations.
+
+  ![The Workshop with a mutated tower and its weapon parts](docs/images/workshop.webp)
+
 - **Play again:** five builders, five races, five difficulty levels, a daily run with the same choice of races and missions for everyone, and waves that change from run to run.
 
 ## Controls

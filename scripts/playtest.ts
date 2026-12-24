@@ -505,7 +505,7 @@ async function hive({ recorded, page, errors, reload, state, click, find, step, 
   assert.match(await page.evaluate(() => navigator.clipboard.readText()), /daily run \d{4}-\d\d-\d\d\nDefeat after 0 of 12 missions\nTrapper against \w+\nhttp/);
   await page.click('[data-a="title"]');
   await page.click('[data-a="daily"]');
-  assert.match(await page.locator(".note").innerText(), /Your result[^]*Defeat after 0/);
+  assert.match(await page.locator(".note >> nth=0").innerText(), /Your result[^]*Defeat after 0/);
   // The same seed again, but nothing of the first try is left.
   await page.click('[data-a="daily-start"]');
   await page.click(".race >> nth=0");

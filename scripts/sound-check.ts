@@ -68,6 +68,7 @@ async function game(touch: boolean) {
     });
   };
   await press('[data-a="new"]');
+  await press('[data-a="start"]');
   await page.evaluate(() => void ((window as never as { __xeno: { view: { stage: { render: () => void } } } }).__xeno.view.stage.render = () => {}));
   await page.waitForTimeout(6000);
   await press('[data-a="wave"]');
