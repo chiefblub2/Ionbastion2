@@ -1,7 +1,8 @@
-import { type BufferGeometry, Color, Group, Mesh } from "three";
+import { type BufferGeometry, Color, Group, Mesh, Vector3 } from "three";
 import { GENOMES } from "../content/genomes";
 import type { Genes } from "../sim/mutation";
 import type { BuilderId, Genome, PartId, TowerKind } from "../sim/types";
+import { type Gear, chosenDrill, drillName } from "./drills";
 import { fit } from "./fittings";
 import { ACID, COPPER, DARK, EMBER, FROST, ION, LAMP, ORANGE, STEEL, VOLT } from "./palette";
 import { shared } from "./shared";
@@ -25,6 +26,8 @@ export interface Model {
   recoil: number;
   /** Where drones are parked, in the space of `head`. */
   docks?: [number, number, number][];
+  /** What moves by itself on a drill. */
+  gears?: { piece: Group; move: Gear["move"] }[];
 }
 
 /** `Parts` stay open until the model is built, so a genome can still grow onto them. */
@@ -42,6 +45,7 @@ export interface Design {
   /** Size of the main piece: radius of the barrel, widest ring, glass or height of the crystal. */
   bulk: number;
   docks?: [number, number, number][];
+  gears?: Gear[];
 }
 
 const ICE: Finish = { color: 0x5aa9d6, rough: 0.05, glow: 0.2 };
@@ -353,13 +357,13 @@ export const LOOKS: Record<TowerKind | "drill", Look> = {
   acid: { coat: { color: 0x5b7a34, metal: 0.15, rough: 0.5 }, gleam: 0x9dff2e, foot: 0.52, design: acid },
   flak: { coat: { color: 0xd2a021, metal: 0.15, rough: 0.5 }, gleam: 0xffb050, foot: 0.52, design: flak },
   cryo: { coat: { color: 0x7fa9c4, metal: 0.15, rough: 0.35 }, gleam: 0x7fdcff, foot: 0.5, design: cryo },
-  drill: { coat: ORANGE, gleam: 0, foot: 0.5, design: drill },
+  drill: { coat: ORANGE, gleam: 0, foot: 0.5, design: (level, coat) => (chosenDrill() ?? drill)(level, coat) },
   ...TRAPPER_LOOKS.towers,
   ...PILOT_LOOKS.towers,
   ...ENGINEER_LOOKS.towers,
   ...COMMANDER_LOOKS.towers,
 };
-const cache = new Map<string, Omit<Design, "base" | "head" | "barrel"> & Record<"base" | "head" | "barrel", ReturnType<Parts["build"]>>>();
+const cache = new Map<string, Omit<Design, "base" | "head" | "barrel"> & Record<"base" | "head" | "barrel", ReturnType<Parts["build"]>> & { turning?: ReturnType<Parts["build"]>[] }>();
 
 /** What becomes of the paint once a genome has taken hold. */
 function overgrown(coat: Finish, genome: Genome): Finish {
@@ -402,11 +406,11 @@ export function pieceOf(kind: TowerKind, level: number, genes: Genes, wanted: Pi
 
 export function createModel(kind: TowerKind | "drill", level: number, genes: Genes = {}): Model {
   const { genome } = genes;
-  const key = `${kind}-${level}-${lookKey(genes)}`;
+  const key = `${kind}-${level}-${kind === "drill" ? drillName() : lookKey(genes)}`;
   let d = cache.get(key);
   if (!d) {
     const design = assemble(kind, level, genes);
-    d = { ...design, base: shared(design.base.build()), head: shared(design.head.build()), barrel: shared(design.barrel.build()) };
+    d = { ...design, base: shared(design.base.build()), head: shared(design.head.build()), barrel: shared(design.barrel.build()), turning: design.gears?.map((g) => shared(g.parts.build())) };
     cache.set(key, d);
   }
   const mesh = (g: ReturnType<Parts["build"]>) => {
@@ -424,5 +428,15 @@ export function createModel(kind: TowerKind | "drill", level: number, genes: Gen
   barrel.add(mesh(d.barrel));
   head.add(mesh(d.head), barrel);
   root.add(mesh(d.base), head);
-  return { root, head, barrel, muzzle: d.muzzle, pitch: d.pitch, recoil: d.recoil, docks: d.docks };
+  const gears = d.gears?.map(({ at, axis, move }, i) => {
+    const seat = new Group();
+    const piece = new Group();
+    seat.position.set(...at);
+    if (axis) seat.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), new Vector3(...axis));
+    piece.add(mesh(d.turning![i]));
+    root.add(seat.add(piece));
+    move(piece, 0, false);
+    return { piece, move };
+  });
+  return { gears, root, head, barrel, muzzle: d.muzzle, pitch: d.pitch, recoil: d.recoil, docks: d.docks };
 }

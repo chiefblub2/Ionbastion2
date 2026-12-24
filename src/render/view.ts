@@ -222,6 +222,8 @@ export class BoardView {
     const model = this.model(kind, level);
     model.root.position.copy(this.toWorld(at, cellHeight(this.map, at.x, at.y)));
     if (u) this.stage.scene.remove(u.model.root);
+    // Its working side looks at the player, no two quite alike.
+    if (model.gears) model.root.rotation.y = -0.2 - hash01(id) * 0.6;
     // Its drones are drawn on their own.
     if (model.docks) model.barrel.visible = false;
     u = { model, key, yaw: u?.yaw ?? this.facing(id, kind, at), kick: 0, follow: u?.follow };
@@ -827,6 +829,7 @@ export class BoardView {
       const u = this.unit(d.id, "drill", d.level, d);
       const deposit = s.deposits.find((o) => o.x === d.x && o.y === d.y)!;
       const busy = s.status === "wave" && (deposit.left > 0 || !!this.game.mission.mods?.seep);
+      for (const g of u.model.gears ?? []) g.move(g.piece, u.kick, busy);
       if (busy && dt) {
         u.kick += dt;
         u.model.barrel.rotation.y -= dt * 9;
