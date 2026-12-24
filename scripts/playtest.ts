@@ -10,12 +10,14 @@ import { RACES, RACE_IDS } from "../src/content/races";
 import { choose, meet, newRun } from "../src/run/run";
 import { launch } from "./browser";
 
-/** Plays a whole run through the interface with real mouse and keyboard input (`npm run dev` running). Fails on any page error. Prints how long every step took. */
+/** Plays a whole run through the interface with real mouse and keyboard input (`npm run dev` running). Fails on any page error. Prints how long every step took. `-- acts`, `-- builders` or `-- races` runs one part. */
 type Hook = { __xeno: { game: Game; view: BoardView; go(run: Run): void } };
 const browser = await launch();
 // All acts at once, each in a window of its own. The later ones start as runs that have just beaten the boss before.
-await Promise.all([colony(await open()), rifts(await open(wayInto(2, 5))), hive(await open(wayInto(3, 5)))]);
-await Promise.all([builders(await open()), races(await open())]);
+const part = process.argv.slice(2).find((w) => ["acts", "builders", "races"].includes(w));
+if (!part || part === "acts") await Promise.all([colony(await open()), rifts(await open(wayInto(2, 5))), hive(await open(wayInto(3, 5)))]);
+if (!part || part === "builders") await builders(await open());
+if (!part || part === "races") await races(await open());
 await browser.close();
 
 /** A window with the game and everything a player does in it. */
@@ -339,6 +341,7 @@ async function rifts({ recorded, page, errors, reload, settle, state, click, fin
   await page.click('[data-a="resume"]');
   await toRelics();
   await page.click(".relic >> nth=0");
+  await page.click('[data-race="ember"]');
   assert.match(await page.locator(".act-name").innerText(), /Act II/i);
   await page.click('[data-choose="0"]');
   await page.keyboard.press("1");
@@ -407,6 +410,7 @@ async function hive({ recorded, page, errors, reload, state, click, find, step, 
   await page.click('[data-a="resume"]');
   await toRelics();
   await page.click(".relic >> nth=0");
+  await page.click('[data-race="hive"]');
   await page.click('[data-choose="0"]');
   await page.keyboard.press("1");
   const nerve = await page.evaluate(() => {
@@ -548,8 +552,11 @@ async function builders({ page, errors, reload, settle, state, step, recorded }:
       await page.keyboard.press("Escape");
     }
     await page.keyboard.press("n");
-    await page.waitForFunction(() => (window as never as Hook).__xeno.game.state.tick > 450, null, { timeout: 60000 });
-    await page.keyboard.press("Space");
+    // Until the first wave is beaten or has lasted for fifteen seconds.
+    await page.waitForFunction(() => {
+      const s = (window as never as Hook).__xeno.game.state;
+      return s.tick > 450 || (s.wave === 1 && s.status === "ready");
+    }, null, { timeout: 60000 });
     await settle(200);
     // The script gave ore away, which no journal knows: only what the game does with it is compared.
     assert.ok((await state()).towers.some((t) => t.damageDealt > 0), `${id} hurts nothing`);

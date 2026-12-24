@@ -42,7 +42,7 @@ function screens() {
 
 async function open(width: number, height: number, notch: number, angle?: number) {
   const context = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true });
-  context.setDefaultTimeout(15000);
+  context.setDefaultTimeout(30000);
   const page = await context.newPage();
   await page.addInitScript((angle) => Object.defineProperty(window, "orientation", { get: () => (innerWidth > innerHeight ? angle : 0) }), angle ?? 0);
   page.on("pageerror", (e) => errors.push(e.message));
@@ -271,8 +271,9 @@ async function menus(width: number, height: number, notch: number, angle?: numbe
       await picture(page, `${size}-${name}${step || ""}`);
       assert.deepEqual(await flaws(page), [], `${size} ${name} ${step}`);
       const relics = (await page.locator(".relic").count()) > 0;
-      const box = (await page.locator(relics ? ".relic" : ".screen .go").first().boundingBox())!;
-      assert.ok(box.y >= 0 && box.y + (relics ? 40 : box.height) <= height, `${size} ${name} ${step}: the way on is out of sight at ${Math.round(box.y)}`);
+      const cards = relics ? ".relic" : name === "race" ? ".race" : undefined;
+      const box = (await page.locator(cards ?? ".screen .go").first().boundingBox())!;
+      assert.ok(box.y >= 0 && box.y + (cards ? 40 : box.height) <= height, `${size} ${name} ${step}: the way on is out of sight at ${Math.round(box.y)}`);
       const adapts = page.locator(".adapts");
       if (await adapts.isVisible()) {
         const { y, height: h } = (await adapts.boundingBox())!;

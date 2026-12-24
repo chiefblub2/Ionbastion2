@@ -1,12 +1,15 @@
 import { expect, test } from "vitest";
 import { ALIENS } from "../content/aliens";
+import { BUILDERS } from "../content/builders";
+import { PARTS } from "../content/parts";
 import { PLACES } from "../content/races";
 import { TOWERS } from "../content/towers";
 import { spawn } from "./aliens";
+import { fitted, sumOf } from "./fit";
 import { Game, STEP } from "./game";
 import { dist, pointAt } from "./path";
 import { PATIENCE, type Squad } from "./troops";
-import type { AlienKind, Mission, TowerKind } from "./types";
+import type { AlienKind, Mission, PartId, TowerKind } from "./types";
 
 const { map } = PLACES["hollow-reach"];
 const mission: Mission = { id: "t", name: "t", map, ore: 1e5, core: 20, hpGrowth: 0, waves: [[{ alien: "bulwark", count: 1, interval: 0, delay: 1e4 }], []], builder: "commander" };
@@ -115,4 +118,17 @@ test("robots go with their tower, and are whole again after a wave", () => {
   expect(state.status).toBe("ready");
   expect(state.robots.length).toBe(1);
   expect(state.robots[0].hurt).toBe(0);
+});
+
+test("no weapon part makes robots weaker or slower to rebuild", () => {
+  for (const kind of BUILDERS.commander.towers) {
+    const plain = TOWERS[kind].levels[0].attack as Squad;
+    for (const [id, part] of Object.entries(PARTS)) {
+      if (part.tower !== kind) continue;
+      const own = fitted(plain, sumOf([id as PartId]), 1) as Squad;
+      expect(own.hp, id).toBeGreaterThanOrEqual(plain.hp);
+      expect(own.rebuild, id).toBeLessThanOrEqual(plain.rebuild);
+      if (part.fit.hp) expect(own.hp, id).toBeGreaterThan(plain.hp);
+    }
+  }
 });

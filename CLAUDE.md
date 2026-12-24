@@ -13,7 +13,7 @@ npx vite-node scripts/balance.ts                 # the same for single missions 
 npx vite-node scripts/strength.ts -- mortar flak   # how much tougher aliens may be with one part, a full set or one relic (`relics`, `strong`, a relic's id); `swap <builder> [tower]` compares its towers with the Gunner's, `swap whole <builder>` all six at once; a minute or two each, start several at once
 npx vite-node scripts/wave-lists.ts -- 1-34      # how hard each wave list and special wave is; `act2`, `act3` for the later acts; about a minute, start several ranges at once
 # with `npm run dev` running (headless Chrome, software WebGL):
-npx vite-node scripts/playtest.ts                # real mouse and keyboard plays a whole run through the interface, all acts at once, a good minute
+npx vite-node scripts/playtest.ts                # real mouse and keyboard plays a whole run through the interface, then a wave with every builder and the boss of every race; `acts`, `builders`, `races` for one part, a minute or two each
 npx vite-node scripts/phone.ts -- mission 874     # touch input and layout on phones: `mission` or `menus`, sizes 667, 874 (three heights, cutout left, right and unknown), 956, 402 (menus upright) and tablets (1180, 820); about 30 s each
 npx vite-node scripts/golden.ts                  # fingerprint of the first act: save it before a change of the rules, diff it after
 npx vite-node scripts/screens.ts -- map camp     # run screens, hybrids and mutants into shots/, checks overflow

@@ -87,18 +87,18 @@ export const COMMANDER: Kit<CommanderTower, CommanderPart> = {
     shieldbot: { chitin: crack("Crushing Shield", 0.18, 1.5), spore: spores("Decay Shield", 0.18), synapse: stun("Torpor Shield", 7, 0.9) },
   },
   parts: {
-    "trooper-armor": { name: "Trooper Armor", slot: "barrel", tower: "trooper", fit: { hp: 0.3 } },
+    "trooper-armor": { name: "Trooper Armor", slot: "barrel", tower: "trooper", fit: { hp: 1.3 } },
     assembly: { name: "Fast Assembly", slot: "barrel", tower: "trooper", fit: { rebuild: 1.4 } },
     "ap-rounds": { name: "Tungsten Rounds", slot: "power", tower: "trooper", fit: { armor: 0.4 } },
     "heavy-rifles": { name: "Heavy Rifles", slot: "power", tower: "trooper", fit: { damage: 1.1 } },
 
     "wide-flamer": { name: "Wide Flamer", slot: "barrel", tower: "mech", fit: { radius: 1.15 } },
-    "mech-armor": { name: "Mech Armor", slot: "barrel", tower: "mech", fit: { hp: 0.3 } },
+    "mech-armor": { name: "Mech Armor", slot: "barrel", tower: "mech", fit: { hp: 1.3 } },
     "hot-fuel": { name: "Hot Fuel", slot: "power", tower: "mech", fit: { damage: 1.1 } },
     "fuel-pump": { name: "Fuel Pump", slot: "power", tower: "mech", fit: { rate: 1.12 } },
 
     "quick-arms": { name: "Quick Arms", slot: "barrel", tower: "baton", fit: { rate: 1.1 } },
-    "guard-armor": { name: "Guard Armor", slot: "barrel", tower: "baton", fit: { hp: 0.3 } },
+    "guard-armor": { name: "Guard Armor", slot: "barrel", tower: "baton", fit: { hp: 1.3 } },
     "high-charge": { name: "High Charge", slot: "power", tower: "baton", fit: { damage: 1.1 } },
     "stun-cells": { name: "Stun Cells", slot: "power", tower: "baton", fit: { duration: 1.4 } },
 
@@ -107,12 +107,12 @@ export const COMMANDER: Kit<CommanderTower, CommanderPart> = {
     "strong-acid": { name: "Strong Acid", slot: "power", tower: "crawler", fit: { dps: 1.1 } },
     "big-burst": { name: "Big Burst", slot: "power", tower: "crawler", fit: { radius: 1.25 } },
 
-    "jet-armor": { name: "Jet Armor", slot: "barrel", tower: "jet", fit: { hp: 0.3 } },
+    "jet-armor": { name: "Jet Armor", slot: "barrel", tower: "jet", fit: { hp: 1.3 } },
     "twin-racks": { name: "Twin Racks", slot: "barrel", tower: "jet", fit: { rate: 1.1 } },
     "wide-rockets": { name: "Wide Rockets", slot: "power", tower: "jet", fit: { radius: 1.15 } },
     "heavy-rockets": { name: "Heavy Rockets", slot: "power", tower: "jet", fit: { damage: 1.1 } },
 
-    "thick-shield": { name: "Thick Shield", slot: "barrel", tower: "shieldbot", fit: { hp: 0.3 } },
+    "thick-shield": { name: "Thick Shield", slot: "barrel", tower: "shieldbot", fit: { hp: 1.3 } },
     "wide-stance": { name: "Wide Stance", slot: "barrel", tower: "shieldbot", fit: { count: 1 } },
     "cold-field": { name: "Cold Field", slot: "power", tower: "shieldbot", fit: { chill: 1.15 } },
     scanner: { name: "Scanner", slot: "power", tower: "shieldbot", fit: { expose: 0.06 } },

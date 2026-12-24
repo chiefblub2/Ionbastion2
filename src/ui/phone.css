@@ -88,7 +88,7 @@
   .level { grid-template-columns: 92px 1fr; padding: 8px 12px; } .level small { grid-column: 2; } .level small:empty { display: none; } .runs th, .runs td { padding-left: 6px; padding-right: 6px; }
   .strip { flex: none; padding: 6px 6px 6px 14px; font-size: 14px; } .strip button { min-height: 44px; }
   .track li { padding-inline: 1px; } .track li > * { display: none; } .track .here > * { display: block; } .track .here { flex: 2.6; }
-  .builders { grid-template-columns: repeat(5, 1fr); gap: 5px; } .builder { padding: 4px 1px 6px; font-size: 12px; align-content: start; } .builder img { width: 52px; height: 52px; } .builder b { text-align: center; line-height: 1.15; } .kit ul { grid-template-columns: 1fr; }
+  .builders { grid-template-columns: repeat(5, 1fr); gap: 5px; } .builder { padding: 4px 1px 6px; font-size: 12px; align-content: start; } .builder img { width: 52px; height: 52px; } .builder b { text-align: center; line-height: 1.15; font-size: 11px; } .kit ul { grid-template-columns: 1fr; }
   .race img { aspect-ratio: 640 / 220; }
   .stop { max-width: none; width: 100%; padding: 14px 16px; gap: 10px; } .stop h2 { font-size: 22px; } .sketch { width: 120px; } .stop .go { align-self: stretch; }
   .choices { gap: 10px; } .relic { min-height: 72px; padding: 10px 16px; } .note { padding: 12px 14px; } .seg3 button { min-height: 44px; }
