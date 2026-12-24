@@ -1,6 +1,6 @@
 import { stagesOf } from "../src/content/races";
-import { actOf, choose, finishMission, missionOf, newRun, takeRelic, type Run } from "../src/run/run";
-import { wayInto } from "../src/run/sample";
+import { actOf, choose, finishMission, missionOf, takeRelic, type Run } from "../src/run/run";
+import { wayInto, homeRun } from "../src/run/sample";
 import type { TowerKind } from "../src/sim/types";
 import { TOWER_KINDS } from "../src/content/towers";
 import { camp, play } from "./bot";
@@ -17,7 +17,7 @@ const count = (key: string, lost: boolean, leak: number) => {
   return r;
 };
 for (let seed = first; seed <= last; seed++) {
-  let run: Run = act > 1 ? wayInto(act, seed * 7919) : newRun(seed * 7919);
+  let run: Run = act > 1 ? wayInto(act, seed * 7919) : homeRun(seed * 7919);
   let main: TowerKind[] = [];
   if (run.phase === "act") run = takeRelic(run, run.offers[seed % 3]);
   while (run.act === act && run.phase !== "won" && run.phase !== "act") {

@@ -482,6 +482,36 @@ export class Effects {
     this.burst(5, to, 0x3c3936, 0.6, { smoke: true, size: 0.36, grow: 2, life: 1.1, alpha: 0.55 });
   }
 
+  /** A short burst from two small guns. */
+  strafe(from: Vector3, to: Vector3, color: number) {
+    const side = new Vector3(from.z - to.z, 0, to.x - from.x).setLength(0.05);
+    for (const s of [-1, 1]) this.beam(from.clone().addScaledVector(side, s), to.clone().addScaledVector(side, s * 2.4), color, 0.06, 0.13);
+    this.flash(from, color, 0.8, 0.6, 0.1);
+    this.flash(to, color, 0.8, 0.6, 0.12);
+    this.burst(4, to, 0xffe0a0, 2.6, { size: 0.03, life: 0.3, gravity: 7 });
+  }
+
+  /** The air of the rotors blows dust away. */
+  wash(at: Vector3) {
+    this.dust(6, at.clone().setY(at.y + 0.08), 0.35, 0x8f8a86, 0.16);
+  }
+
+  /** A bomb on its way down. */
+  falling(at: Vector3) {
+    this.puff(this.light, { at, velocity: new Vector3(), color: new Color(0xff9a4a), life: 0.12, size: 0.1, grow: 0.5 });
+    this.puff(this.smoke, { at, velocity: new Vector3(0, 0.1, 0), color: new Color(0x3a3836), life: 0.3, size: 0.09, grow: 1.4, alpha: 0.6 });
+  }
+
+  /** The beam of a Tractor Drone takes hold, a ring shows how far. */
+  tow(from: Vector3, to: Vector3, radius: number) {
+    this.shock(to, radius, 0x35e6c8, 0.5);
+    this.flash(to, 0x35e6c8, 0.9, radius * 1.2, 0.4);
+    this.beam(from, to, 0x35e6c8, 0.24, 0.35, 1);
+  }
+  towing(from: Vector3, to: Vector3) {
+    this.beam(from, to, 0x35e6c8, 0.1, 0.1);
+  }
+
   /** Something heavy leaves a launcher: a short spark and a little dust. */
   throwOff(at: Vector3) {
     this.flash(at, 0xffc27a, 0.8, 0.9, 0.12);

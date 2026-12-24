@@ -3,6 +3,8 @@ import { LEVELS } from "./economy";
 /** Tuning of a run. */
 export const RUN = {
   core: 20,
+  /** Races to choose from before an act. */
+  races: 2,
   /** Relics to choose from after a won mission. */
   offers: 3,
   /** Genomes every won mission brings beside those of the mutations. */

@@ -21,9 +21,10 @@ export function stageOf(act: number, race: RaceId, stage: number): Mission & Sta
   const { ore, toughness } = stages[stage];
   const home = RACES[HOMES[act - 1]].stages[stage];
   const mine = RACES[race].stages[stage];
+  const match = RACES[race].match[act - 1]?.[stage] ?? 1;
   const own = mine === home ? home : { ...mine, waves: rescale(mine.waves, home.waves), others: mine.others.map((list) => rescale(list, home.waves)) };
   const growth = typeof hpGrowth === "number" ? hpGrowth : hpGrowth[stage];
-  return { ...own, id: own.map.id, name: own.map.name, ore, core, hpGrowth: growth, maxLevel, toughness: own === home ? toughness : (toughness * weight(home, growth)) / weight(own, growth) };
+  return { ...own, id: own.map.id, name: own.map.name, ore, core, hpGrowth: growth, maxLevel, toughness: own === home ? toughness : ((toughness * weight(home, growth)) / weight(own, growth)) * match };
 }
 export const stagesOf = (act: number, race = HOMES[act - 1]) => RACES[race].stages.map((_, i) => stageOf(act, race, i));
 /** Every map there is, by its id, with its race and place. */

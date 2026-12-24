@@ -2,7 +2,7 @@ import { PARTS } from "../content/parts";
 import { TOWER_KINDS } from "../content/towers";
 import { towersOf } from "../content/builders";
 import { isOver } from "../run/record";
-import { type Run, type Stop, actOf, partPrice, splicePrice, stepOf, stopOf } from "../run/run";
+import { type Run, type Stop, actOf, partPrice, racesFor, splicePrice, stepOf, stopOf } from "../run/run";
 import { type Game, sellValue } from "../sim/game";
 import { genesOf } from "../sim/mutation";
 import type { Command, DamageType, Drill, GameEvent, Genome, PartId, Point, Refusal, State, Tower, TowerKind } from "../sim/types";
@@ -34,8 +34,8 @@ export function runContext(run: Run): NonNullable<Context["run"]> {
     const { genome, second, twin } = genesOf(run, t);
     if (genome) mutations[t] = `${genome}-${second ? 2 : 1}${twin ? `+${twin}` : ""}`;
   }
-  const { seed, act, column, phase, core, maxCore, relics, genomes, parts = {} } = run;
-  return { seed, act, column, phase, difficulty: run.difficulty ?? 0, daily: !!run.daily, core, maxCore, relics, genomes, mutations, parts };
+  const { seed, builder, races, act, column, phase, core, maxCore, relics, genomes, parts = {} } = run;
+  return { seed, builder, races, act, column, phase, difficulty: run.difficulty ?? 0, daily: !!run.daily, core, maxCore, relics, genomes, mutations, parts };
 }
 
 /** Where a mission stands in its run; one opened by itself (`?mission=`) stands nowhere. */
@@ -59,6 +59,7 @@ export function runEvents(was: Run, is: Run): Tracked[] {
   const out: Tracked[] = [];
   const { act, column } = was;
   const left = is.genomes;
+  if (was.phase === "race" && is.races.length > was.races.length) out.push(["race.choose", { race: is.races.at(-1)!, offered: racesFor(was), act }]);
   if (was.phase === "map" && is.lane !== undefined) {
     const offered = actOf(was)[column].map(stopInfo);
     out.push(["mission.choose", { ...offered[is.lane], act, column, offered }]);
@@ -84,7 +85,7 @@ export function runEvents(was: Run, is: Run): Tracked[] {
     if (is.phase !== "camp" && !was.campUsed) out.push(["camp.use", { used: "nothing", core, maxCore }]);
   }
   if (isOver(is) && !isOver(was))
-    out.push(["run.end", { won: is.phase === "won", act, column, missions: is.log.length - Number(is.phase === "lost"), difficulty: is.difficulty ?? 0, daily: !!is.daily, core: is.core, maxCore: is.maxCore, relics: is.relics, left }]);
+    out.push(["run.end", { won: is.phase === "won", builder: is.builder, races: is.races, act, column, missions: is.log.length - Number(is.phase === "lost"), difficulty: is.difficulty ?? 0, daily: !!is.daily, core: is.core, maxCore: is.maxCore, relics: is.relics, left }]);
   return out;
 }
 

@@ -1,21 +1,14 @@
 import { ALIENS } from "../content/aliens";
 import { TOWERS } from "../content/towers";
+import { count, pick } from "./aim";
 import { callersOf, canHit, hardshipOf, layerOf } from "./aliens";
 import { around, strike, towerStats } from "./combat";
+import { command, hasDrones } from "./drones";
 import type { Game } from "./game";
-import { graftsOf, hold, infect, swarmChill } from "./mutation";
+import { hold, infect, swarmChill } from "./mutation";
 import { dist, pointAt } from "./path";
 import { lay, leaveCloud, placeFor, throwBlade } from "./traps";
 import type { Alien, Attack, Point, Tower, TowerLevel } from "./types";
-
-/** Order of preference; ties go to the alien further along, then to the older one. */
-function better(tower: Tower, a: Alien, b: Alien, at: (alien: Alien) => Point) {
-  let d = 0;
-  if (tower.priority === "last") d = b.distance - a.distance;
-  else if (tower.priority === "strong") d = a.hp - b.hp;
-  else if (tower.priority === "close") d = dist(tower, at(b)) - dist(tower, at(a));
-  return (d || a.distance - b.distance || b.id - a.id) > 0;
-}
 
 export function attack(game: Game, dt: number) {
   const s = game.state;
@@ -33,10 +26,14 @@ export function attack(game: Game, dt: number) {
     // Cold lets time pass slower for a tower, whatever it counts.
     const pass = dt * (1 - cold);
     tower.cooldown = Math.max(0, tower.cooldown - pass);
-    if (tower.cooldown > 0) continue;
-    const def = TOWERS[tower.kind];
+    const flight = hasDrones(TOWERS[tower.kind].levels[0].attack);
+    if (tower.cooldown > 0 && !flight) continue;
     const own = towerStats(game.mission, tower);
     const stats = dust ? { ...own, range: own.range * (1 - dust) } : own;
+    if (hasDrones(stats.attack)) {
+      command(game, tower, stats, stats.attack, dt, pass);
+      continue;
+    }
     const min = stats.attack.kind === "shell" ? stats.attack.minRange : 0;
     // Mines need no target, only a free place on the path.
     if (stats.attack.kind === "mines") {
@@ -54,29 +51,13 @@ export function attack(game: Game, dt: number) {
       continue;
     }
     if (stats.attack.kind === "gate" && !load(tower, stats, pass)) continue;
-    let target: Alien | undefined;
-    for (const alien of s.aliens) {
-      if (!canHit(def.targets, alien) || (WANTS[stats.attack.kind] as ((a: Alien, s: Attack) => boolean) | undefined)?.(alien, stats.attack) === false) continue;
-      const d = dist(tower, at(alien));
-      if (d > stats.range || d < min) continue;
-      if (!target || better(tower, alien, target, at)) target = alien;
-    }
+    const wants = WANTS[stats.attack.kind] as ((a: Alien, s: Attack) => boolean) | undefined;
+    const target = pick(game, tower, TOWERS[tower.kind].targets, stats.range, at, wants && ((a) => wants(a, stats.attack)), min);
     if (!target) continue;
-    const aim = target;
     tower.cooldown = stats.attack.kind === "gate" ? GATE_PACE : stats.interval;
-    tower.aim = at(aim);
-    count(game, tower, () => fire(game, tower, stats, aim, at));
+    tower.aim = at(target);
+    count(game, tower, () => fire(game, tower, stats, target, at));
   }
-}
-
-/** One shot, with everything that happens every so many shots. */
-function count(game: Game, tower: Tower, shot: () => void) {
-  const stun = graftsOf(game.mission, tower.kind).find((g) => g.kind === "stun");
-  const { twice } = game.mission.mods ?? {};
-  if (stun || twice) tower.shots = (tower.shots ?? 0) + 1;
-  if (stun) tower.charged = tower.shots! % stun.every === 0;
-  shot();
-  if (twice && tower.shots! % twice === 0) shot();
 }
 
 /** Aliens a kind of attack leaves out because it would do nothing to them. */
@@ -193,6 +174,11 @@ const FIRE: Fire = {
   },
   // Handled before a target is looked for.
   mines() {},
+  strafe() {},
+  bombs() {},
+  clamp() {},
+  douse() {},
+  tow() {},
 };
 /** Cells an alien must get beyond the point where it was caught before any tower drags it again, so none is held for ever. */
 const PULL_AGAIN = 1.2;

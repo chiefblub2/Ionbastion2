@@ -1,4 +1,4 @@
-import { HOMES, RACES } from "../content/races";
+import { RACES } from "../content/races";
 import { ACTS } from "../content/act";
 import { version } from "../../package.json";
 import { RUN } from "../content/act";
@@ -7,14 +7,14 @@ import { MAX_DIFFICULTY, difficultyName, ruleText, rulesTo } from "../content/di
 import { GENOMES, GENOME_KINDS } from "../content/genomes";
 import { MAX_MUTATION, MUTATIONS, MUTATION_KINDS } from "../content/mutations";
 import { RELICS, modsOf } from "../content/relics";
-import { towersOf } from "../content/builders";
+import { BUILDERS, BUILDER_IDS, towersOf } from "../content/builders";
 import { TOWERS } from "../content/towers";
-import { DAMAGE_TYPES, type Run, type Stop, actOf, canGather, canRepair, forecast, inWorkshop, newsOf, raceOf, owns, repairOf, supplyOf } from "../run/run";
+import { DAMAGE_TYPES, type Run, type Stop, actOf, canGather, canRepair, forecast, inWorkshop, newsOf, raceOf, racesFor, owns, repairOf, supplyOf } from "../run/run";
 import { MISSION_COUNT, type Result, type RunRecord, isOver, openTo, resultOf } from "../run/record";
 import { wavesOf } from "../run/waves";
 import { PARTS } from "../content/parts";
 import { type Genes, genesOf, graftsOf } from "../sim/mutation";
-import type { AlienKind, GameMap, Genome, MutationKind, PartId, RelicKind, Swarm, TowerKind } from "../sim/types";
+import type { AlienKind, BuilderId, GameMap, Genome, MutationKind, PartId, RaceId, RelicKind, Swarm, TowerKind } from "../sim/types";
 import { alienTraits, graftText, mutationName, mutationText, partText, roman, specialText } from "./facts";
 import { byKeys } from "./keys";
 import { damageBar, sharesOf, towersHtml } from "./swarm";
@@ -22,8 +22,11 @@ import type { ScreenName } from "../telemetry/events";
 import { type Bench, type Place, affordable, canSpend, exhibitOf, openBench, workshopHtml } from "./workshop";
 
 export interface ScreenActions {
-  start: (difficulty: number) => void;
-  daily: () => void;
+  start: (difficulty: number, builder: BuilderId) => void;
+  daily: (builder: BuilderId) => void;
+  /** A builder is looked at before a run. */
+  viewBuilder: (builder: BuilderId, daily: boolean) => void;
+  race: (race: RaceId) => void;
   /** Puts a text on the clipboard; says whether it worked. */
   copy: (text: string) => Promise<boolean>;
   resume: () => void;
@@ -52,8 +55,9 @@ export interface Keep {
   record: RunRecord;
   /** Today's date (UTC). */
   today: string;
-  /** The difficulty chosen last. */
+  /** Chosen last. */
   difficulty: number;
+  builder: BuilderId;
 }
 type Icon = (kind: TowerKind, genes?: Genes) => string;
 /** Pictures of the towers as this run has them. */
@@ -115,7 +119,10 @@ export function resultText(r: Result) {
   const at = r.difficulty ? ` at difficulty ${r.difficulty}` : "";
   return r.won ? `Victory${at} with ${r.core}/${r.maxCore} core HP` : `Defeat${at} after ${r.missions} of ${MISSION_COUNT} missions`;
 }
-export const shareText = (r: Result) => `Ion Bastion 2: Xeno, daily run ${r.day}\n${resultText(r)}`;
+/** Who played against whom. Results from before the choice belong to the Gunner. */
+export const sidesText = ({ builder = "gunner", races = [] }: Pick<Result, "builder" | "races">) => `${BUILDERS[builder].name}${races.length ? ` against ${races.map(raceName).join(", ")}` : ""}`;
+export const shareText = (r: Result) => `Ion Bastion 2: Xeno, daily run ${r.day}\n${resultText(r)}\n${sidesText(r)}`;
+export const raceName = (r: RaceId) => r[0].toUpperCase() + r.slice(1);
 
 /** "0.5.0-beta" reads "0.5 Beta". */
 export const versionText = (v: string) => v.replace(/\.0(?=-|$)/, "").replace(/-(\w)/, (_, c: string) => ` ${c.toUpperCase()}`);
@@ -147,6 +154,19 @@ function stopCard(run: Run, stop: Stop, lane: number, icon: Icon) {
     <button class="go" data-choose="${lane}">Start mission</button></article>`;
 }
 
+/** Pictures of the landscapes, made by `scripts/land.ts`. */
+const VIEWS = import.meta.glob<string>("../assets/races/*.jpg", { eager: true, query: "?url", import: "default" });
+const viewOf = (race: RaceId) => VIEWS[`../assets/races/${race}.jpg`];
+
+function raceHtml(run: Run) {
+  return `<h1>Act ${roman(run.act)}: choose your enemy</h1><p class="lead">You fight this race for ${ACTS[run.act - 1].stages.length} missions. Races you don't choose may come back later.</p>
+    <div class="races">${racesFor(run).map((id) => {
+      const { name, text, boss, news, stages } = RACES[id];
+      const kinds = [...new Set(stages.flatMap((s) => s.waves.flat().map((g) => g.alien)))].filter((k) => k !== boss);
+      return `<button class="panel race ${id}" data-race="${id}"><img src="${viewOf(id)}" alt="" width="640" height="280"><span class="race-name"><b>${raceName(id)}</b> ${name}</span><span>${text}</span>${news.map((n) => `<span>${n}</span>`).join("")}<span class="aliens">${kinds.map((k) => `<i class="alien ${k}" title="${alienTraits(ALIENS[k]).join(", ") || "no special abilities"}">${ALIENS[k].name}</i>`).join("")}</span><span class="special">Boss: ${ALIENS[boss].name}</span></button>`;
+    }).join("")}</div>`;
+}
+
 type RewardStep = "act" | "swarm" | "harvest" | "relic";
 /** What there is to see after a won mission, one thing at a time. */
 const rewardSteps = (run: Run): RewardStep[] => [
@@ -166,9 +186,8 @@ function rewardHtml(run: Run, at: number, icon: Icon) {
 const REWARD: Record<RewardStep, (run: Run, icon: Icon) => string> = {
   act: (run) => {
     const last = run.log.at(-1)!;
-    const next = RACES[HOMES[run.act]];
     return `<h1>${bossOf(run)} defeated</h1><p class="lead">${last.core < run.core ? `Core repaired: ${last.core} → ${run.core}/${run.maxCore}` : `Core: ${run.core}/${run.maxCore}`}</p>
-    <section class="panel note next-act"><h3>Act ${roman(run.act + 1)}: ${next.name}</h3><p>New maps and new aliens.</p>${[...next.news, ...ACTS[run.act].news].map((n) => `<p>${n}</p>`).join("")}</section>`;
+    <section class="panel note next-act"><h3>New in Act ${roman(run.act + 1)}</h3>${[...ACTS[run.act].news, "Tougher aliens and more ore."].map((n) => `<p>${n}</p>`).join("")}</section>`;
   },
   swarm: (run, icon) => {
     const kind = run.adapting!;
@@ -212,7 +231,7 @@ function resultHtml(run: Run) {
   const per = ACTS[0].stages.length;
   const acts = run.races.map((r, i) => ({ name: RACES[r].name, log: run.log.slice(i * per, (i + 1) * per) })).filter((a) => a.log.length);
   const { best, opens } = run.counted ?? {};
-  return `<h1>${won ? "Victory" : "Defeat"}</h1><p class="lead">${won ? `You defeated the ${bossOf(run)} and completed the run.` : `Core destroyed in ${run.log.at(-1)?.name ?? "Landfall"}.`}</p>
+  return `<h1>${won ? "Victory" : "Defeat"}</h1><p class="lead">${BUILDERS[run.builder].name}. ${won ? `You defeated the ${bossOf(run)} and completed the run.` : `Core destroyed in ${run.log.at(-1)?.name ?? "Landfall"}.`}</p>
     ${best || opens ? `<p class="gained">${[best && "New best result", opens && `${difficultyName(opens)} unlocked`].filter(Boolean).map((t) => `<b>${t}</b>`).join("")}</p>` : ""}
     <div class="ways"><button class="go" data-a="new">New run</button>${run.counted?.daily ? copyButton : ""}</div>${run.daily && !run.counted?.daily ? `<p class="dim">Only your first finished daily run of the day counts.</p>` : ""}
     <table class="panel log"><tr><th>Mission</th><th>Killed</th><th>Ore mined</th><th>Core</th></tr>${acts.map((a) => `${acts.length > 1 ? `<tr class="act-row"><th colspan="4">${a.name}</th></tr>` : ""}${a.log.map((l) => `<tr><td>${l.name}</td><td>${l.kills}</td><td>${l.mined}</td><td>${l.core}</td></tr>`).join("")}`).join("")}</table>
@@ -221,31 +240,38 @@ function resultHtml(run: Run) {
 
 const copyButton = '<button class="go plain" data-a="copy">Copy result</button>';
 const ENDS = '<p class="ends">This ends your current run.</p>';
+/** Who builds: all builders, and the towers of the one selected. */
+function buildersHtml(on: BuilderId, icon: Icon) {
+  const { text, towers } = BUILDERS[on];
+  return `<div class="builders" role="radiogroup" aria-label="Builder">${BUILDER_IDS.map((b) => `<button class="panel builder" role="radio" aria-checked="${b === on}" data-builder="${b}"><img src="${icon(BUILDERS[b].towers[0])}" alt=""><b>${BUILDERS[b].name}</b></button>`).join("")}</div>
+    <section class="panel note kit"><p>${text}.</p><ul>${towers.map((t) => `<li><img src="${icon(t)}" alt=""><span><b>${TOWERS[t].name}</b> ${TOWERS[t].type ? `<em class="dmg ${TOWERS[t].type}">${TOWERS[t].type}</em>` : ""}<small>${TOWERS[t].role}</small></span></li>`).join("")}</ul></section>`;
+}
+
 /** Head of a page behind the title. */
 const back = '<div class="panel strip"><b class="game">Ion Bastion 2: Xeno</b><button data-a="title">Menu</button></div>';
 
-function newHtml({ record, difficulty }: Keep, open: boolean) {
+function newHtml({ record, difficulty, builder }: Keep, open: boolean, icon: Icon) {
   const top = openTo(record);
-  return `${back}<div class="page"><h1>New run</h1><p class="lead">Each difficulty also has all rules above it.</p>${open ? ENDS : ""}
-    <div class="levels" role="radiogroup" aria-label="Difficulty">${Array.from({ length: MAX_DIFFICULTY + 1 }, (_, d) => {
+  return `${back}<div class="page"><h1>Choose a builder</h1>${open ? ENDS : ""}${buildersHtml(builder, icon)}
+    ${top ? `<h2>Difficulty</h2><p class="lead">Each difficulty also has all rules above it.</p><div class="levels" role="radiogroup" aria-label="Difficulty">${Array.from({ length: MAX_DIFFICULTY + 1 }, (_, d) => {
       const wins = record.wins[d];
       return `<button class="panel level${d <= difficulty ? " on" : ""}" role="radio" aria-checked="${d === difficulty}" data-level="${d}"${d > top ? " disabled" : ""}><b>${difficultyName(d)}</b><span>${d ? ruleText(d) : "No extra rules"}</span><small>${d > top ? `Win at ${difficultyName(d - 1)} to unlock` : wins ? `Won ${wins}×` : ""}</small></button>`;
-    }).join("")}</div><button class="go" data-a="start">Start run</button></div>`;
+    }).join("")}</div>` : ""}<div class="way-on"><button class="go" data-a="start">Start run</button></div></div>`;
 }
 
-function dailyHtml({ record, today }: Keep, open: boolean) {
+function dailyHtml({ record, today, builder }: Keep, open: boolean, icon: Icon) {
   const done = record.daily?.day === today ? record.daily : undefined;
   return `${back}<div class="page"><h1>Daily run</h1><p class="lead">${dateText(today)}. Everyone gets the same maps and waves today.</p>${open ? ENDS : ""}
-    <section class="panel note">${done ? `<h3>Your result</h3><p class="today">${resultText(done)}</p>${copyButton}<p class="dim">Only your first finished run of the day counts.</p>` : "<p>Normal difficulty. Only your first finished run of the day counts. A new daily run starts at 00:00 UTC.</p>"}</section>
-    <button class="go" data-a="daily-start">${done ? "Play again" : "Start daily run"}</button></div>`;
+    <section class="panel note">${done ? `<h3>Your result</h3><p class="today">${resultText(done)}</p><p>${sidesText(done)}</p>${copyButton}<p class="dim">Only your first finished run of the day counts.</p>` : "<p>Normal difficulty. Only your first finished run of the day counts. A new daily run starts at 00:00 UTC.</p>"}</section>${buildersHtml(builder, icon)}
+    <div class="way-on"><button class="go" data-a="daily-start">${done ? "Play again" : "Start daily run"}</button></div></div>`;
 }
 
 function historyHtml({ record }: Keep) {
   const { best, runs, wins } = record;
   const won = wins.map((n, d) => n && `<span>${difficultyName(d)} <b>${n}×</b></span>`).filter(Boolean);
   return `${back}<div class="page"><h1>History</h1>
-    <section class="panel note"><h3>Best result</h3><p class="today">${best ? resultText(best) : "No finished run yet."}</p><h3>Wins</h3><p class="wins">${won.join("") || "None yet"}</p></section>
-    <table class="panel log runs"><tr><th>Last runs</th><th>Result</th><th>Missions</th><th>Difficulty</th><th>Core</th></tr>${runs.map((r) => `<tr class="${r.won ? "won" : ""}"><td>${dateText(r.day)}${r.daily ? " <small>Daily</small>" : ""}</td><td>${r.won ? "Victory" : "Defeat"}</td><td>${r.missions}</td><td>${r.difficulty || "Normal"}</td><td>${r.core}</td></tr>`).join("")}</table></div>`;
+    <section class="panel note"><h3>Best result</h3><p class="today">${best ? resultText(best) : "No finished run yet."}</p>${best ? `<p>${sidesText(best)}</p>` : ""}<h3>Wins</h3><p class="wins">${won.join("") || "None yet"}</p></section>
+    <table class="panel log runs"><tr><th>Last runs</th><th>Builder</th><th>Result</th><th>Missions</th><th>Difficulty</th><th>Core</th></tr>${runs.map((r) => `<tr class="${r.won ? "won" : ""}"><td>${dateText(r.day)}${r.daily ? " <small>Daily</small>" : ""}</td><td title="${sidesText(r)}">${BUILDERS[r.builder ?? "gunner"].name}</td><td>${r.won ? "Victory" : "Defeat"}</td><td>${r.missions}</td><td>${r.difficulty || "Normal"}</td><td>${r.core}</td></tr>`).join("")}</table></div>`;
 }
 
 /** Everything outside a mission: title, act map, rewards, camp and result. Pictures the run, never changes it. */
@@ -255,10 +281,10 @@ export class Screens {
   private bench?: Bench;
   private screen: Screen = "title";
   private run?: Run;
-  private sure = false;
   private page: Page = "title";
   /** Chosen on the page for a new run. */
   private difficulty?: number;
+  private builder?: BuilderId;
   /** How far the player has looked through what a mission brought. */
   private step = 0;
 
@@ -267,8 +293,9 @@ export class Screens {
     this.root.addEventListener("click", (e) => {
       const b = (e.target as HTMLElement).closest<HTMLButtonElement>("button");
       if (!b || b.disabled) return;
-      const { a, choose, relic, level, gather, rack, place, pick, grade } = b.dataset;
+      const { a, choose, relic, level, gather, rack, place, pick, grade, race, builder } = b.dataset;
       if (choose) return actions.choose(Number(choose));
+      if (race) return actions.race(race as RaceId);
       if (relic) return actions.relic(relic as RelicKind);
       if (gather) return actions.gather(gather as Genome);
       if (a === "shop" || a === "close-shop") {
@@ -286,22 +313,18 @@ export class Screens {
         if (rack || place || pick || grade) return this.draw();
         if (a === "install" && bench.pick) return this.install(bench.tower, bench.pick);
       }
+      if (builder) {
+        this.builder = builder as BuilderId;
+        actions.viewBuilder(this.builder, this.page === "daily");
+        return this.draw();
+      }
       if (level) {
         this.difficulty = Number(level);
         return this.draw();
       }
-      if (a === "new") {
-        // With nothing to choose the run starts at once; an open one is only given up on a second press.
-        if (openTo(this.keep().record)) return this.turnTo("new");
-        if (this.unfinished && !this.sure) {
-          this.sure = true;
-          return this.draw();
-        }
-        return actions.start(0);
-      }
-      if (a === "start") return actions.start(this.chosen());
-      if (a === "daily" || a === "history") return this.turnTo(a);
-      if (a === "daily-start") return actions.daily();
+      if (a === "start") return actions.start(this.chosen(), this.team());
+      if (a === "new" || a === "daily" || a === "history") return this.turnTo(a);
+      if (a === "daily-start") return actions.daily(this.team());
       if (a === "copy") {
         const { record, today } = this.keep();
         const result = this.screen === "run" ? resultOf(this.run!, today) : record.daily!;
@@ -340,9 +363,8 @@ export class Screens {
     if (screen !== "run" || !run || !inWorkshop(run) || run.phase !== this.run?.phase || run.column !== this.run.column || run.act !== this.run.act) this.bench = undefined;
     this.screen = screen;
     this.run = run;
-    this.sure = false;
     this.page = "title";
-    this.difficulty = undefined;
+    this.difficulty = this.builder = undefined;
     this.root.hidden = false;
     this.draw();
   }
@@ -363,7 +385,7 @@ export class Screens {
     const { run } = this;
     if (this.screen === "title" || !run) return "title";
     if (this.bench) return "workshop";
-    return isOver(run) ? "result" : run.phase === "act" ? "reward" : (run.phase as "map" | "reward" | "camp");
+    return isOver(run) ? "result" : run.phase === "act" ? "reward" : (run.phase as "race" | "map" | "reward" | "camp");
   }
 
   private turnTo(page: Page) {
@@ -379,6 +401,10 @@ export class Screens {
   private chosen() {
     const { record, difficulty } = this.keep();
     return Math.min(this.difficulty ?? difficulty, openTo(record));
+  }
+
+  private team() {
+    return this.builder ?? this.keep().builder;
   }
 
   /** Draws the page anew. With the keyboard the focus stays on the same button, or goes to the way on when that is gone. */
@@ -397,18 +423,18 @@ export class Screens {
 
   private write() {
     const { run } = this;
-    const keep = this.keep();
+    const keep = { ...this.keep(), builder: this.team() };
     const open = this.unfinished;
     const title = !run || this.screen === "title";
     this.root.className = `screen${title && this.page === "title" ? " title" : ""}`;
     if (this.page !== "title") {
-      this.root.innerHTML = this.page === "new" ? newHtml({ ...keep, difficulty: this.chosen() }, open) : this.page === "daily" ? dailyHtml(keep, open) : historyHtml(keep);
+      this.root.innerHTML = this.page === "new" ? newHtml({ ...keep, difficulty: this.chosen() }, open, this.icon) : this.page === "daily" ? dailyHtml(keep, open, this.icon) : historyHtml(keep);
       return;
     }
     if (title || !run) {
       this.root.innerHTML = `<div class="name"><p>Ion Bastion 2</p><h1>Xeno</h1><p class="pitch">Defend the core against aliens that adapt to your damage.</p>
         <div class="main-ways">${open ? `<button class="go" data-a="resume">Continue run</button>` : ""}
-        <button class="go${open ? " plain" : ""}" data-a="new">${open ? (this.sure ? "Abandon current run?" : "New run") : "Start run"}</button></div>
+        <button class="go${open ? " plain" : ""}" data-a="new">${open ? "New run" : "Start run"}</button></div>
         ${keep.record.runs.length ? `<div class="more-ways"><button class="go plain" data-a="daily">Daily run</button><button class="go plain" data-a="history">History</button></div><p class="best">Best result: ${resultText(keep.record.best!)}</p>` : ""}</div><p class="imprint">Version ${versionText(version)} <a href="licenses.txt" target="_blank" rel="noopener">Licenses</a></p>`;
       return;
     }
@@ -418,7 +444,9 @@ export class Screens {
       return;
     }
     const body =
-      run.phase === "map"
+      run.phase === "race"
+        ? raceHtml(run)
+        : run.phase === "map"
         ? `${track(run)}<div class="stops">${actOf(run)[run.column].map((s, i) => stopCard(run, s, i, this.icon)).join("")}</div>`
         : run.phase === "reward" || run.phase === "act"
           ? rewardHtml(run, this.step, this.icon)

@@ -1,7 +1,7 @@
 import { launch } from "./browser";
-import { type Outcome, type Run, choose, finishMission, leaveCamp, newRun, splice, takeRelic } from "../src/run/run";
+import { type Outcome, type Run, choose, finishMission, leaveCamp, meet, newRun, splice, takeRelic } from "../src/run/run";
 import { dayOf, settle } from "../src/run/record";
-import { onPaper, someRecord, wayInto } from "../src/run/sample";
+import { onPaper, someRecord, wayInto, homeRun } from "../src/run/sample";
 
 /** Pictures of every screen of a run into `shots/` (`npm run dev` running), and a check that nothing overflows sideways. `-- map camp` picks some. */
 const won = (dealt: Partial<Outcome["dealt"]>): Outcome => ({ status: "won", core: 14, kills: 118, mined: 640, dealt: { kinetic: 0, thermal: 0, shock: 0, acid: 0, ...dealt } });
@@ -10,8 +10,9 @@ const record = someRecord(today);
 /** Pages behind the title, by the buttons that lead there. */
 const PAGES: Record<string, string[]> = { best: [], new: ["new"], daily: ["daily"], history: ["history"] };
 const states: Record<string, Run | undefined> = { title: undefined, ...Object.fromEntries(Object.keys(PAGES).map((k) => [k, undefined])) };
-let run = finishMission(choose(newRun(5), 0), won({ kinetic: 9 }));
+let run = finishMission(choose(homeRun(5), 0), won({ kinetic: 9 }));
 states.reward = run;
+states.race = newRun(5);
 run = states.map = takeRelic(run, run.offers[0]);
 run = states.harvest = finishMission(choose(run, 0), won({ kinetic: 9, thermal: 5, shock: 3, acid: 2 }));
 run = choose(takeRelic(run, run.offers[1]), 0);
@@ -23,13 +24,14 @@ states.hybrids = run;
 states.mutants = { ...run, swarm: { plating: 2, frenzy: 1, regrowth: 1, mucus: 1 } };
 states["mutants-heat"] = { ...run, swarm: { heatscale: 2, insulation: 2 } };
 states.act = wayInto(2, 5);
-const rifts = takeRelic(states.act, states.act.offers[0]);
+states["race-2"] = takeRelic(states.act, states.act.offers[0]);
+const rifts = meet(states["race-2"], "ember");
 states["map-rifts"] = rifts;
 states.boss = onPaper(rifts, (r) => r.column === 5 && r.phase === "map");
 states["camp-crew"] = { ...onPaper(rifts, (r) => r.phase === "camp"), relics: ["crew", "optics"], core: 9, genomes: { chitin: 3, spore: 2, synapse: 2 } };
 states["camp-second"] = { ...onPaper(rifts, (r) => r.phase === "camp"), hybrids: { railgun: "chitin", mortar: "chitin", arc: "synapse", flak: "spore" }, potent: ["mortar"], campUsed: "genomes", genomes: { chitin: 5, spore: 2, synapse: 3 } };
 states["act-3"] = wayInto(3, 5);
-const hive = takeRelic(states["act-3"], states["act-3"].offers[0]);
+const hive = meet(takeRelic(states["act-3"], states["act-3"].offers[0]), "hive");
 states["map-hive"] = onPaper(hive, (r) => r.column === 1);
 states["boss-hive"] = onPaper(hive, (r) => r.column === 5 && r.phase === "map");
 states["camp-twin"] = { ...onPaper(hive, (r) => r.phase === "camp"), hybrids: { railgun: "chitin", mortar: "chitin", arc: "synapse", flak: "spore", cryo: "spore" }, potent: ["mortar", "arc"], twins: { arc: "spore", railgun: "synapse" }, genomes: { chitin: 4, spore: 7, synapse: 5 } };

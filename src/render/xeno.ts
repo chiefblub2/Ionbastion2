@@ -10,11 +10,11 @@ import { type Finish, Parts, ball, gem, limb, ring, slab, turned } from "./surfa
 type Spot = [number, number, number];
 
 /** Lets a genome take over a tower: roots around its foot, organs on its back, and something that holds the barrel. More of it with every level. `guest`: a second genome, which finds the roots of the first. */
-export function grow({ base, head, barrel, headY, barrelAt, muzzle }: Design, kind: TowerKind, genome: Genome, level: number, guest = false) {
+export function grow({ base, head, barrel, headY, barrelAt, muzzle, docks }: Design, kind: TowerKind, genome: Genome, level: number, guest = false) {
   const glow: Finish = { color: new Color(GENOMES[genome].color).getHex(), rough: 0.2, glow: genome === "spore" ? 0.8 : 1.4 };
   const skin: Finish = { ...FLESH, color: 0x52265a };
   const horn: Finish = { ...BONE, color: 0xd9c19c };
-  const tall = kind === "arc" || kind === "cryo";
+  const tall = kind === "arc" || kind === "cryo" || !!docks;
   const at = (a: number, r: number, y: number): Spot => [Math.cos(a) * r, y, Math.sin(a) * r];
   // Roots reach over the ground and grip the foot.
   if (!guest) for (let i = 0; i < 6 + level; i++) {

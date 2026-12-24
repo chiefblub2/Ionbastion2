@@ -3,7 +3,8 @@ export type Layer = "ground" | "air";
 export type Priority = "first" | "last" | "strong" | "close";
 export type GunnerTower = "railgun" | "mortar" | "arc" | "acid" | "flak" | "cryo";
 export type TrapperTower = "saw" | "minelayer" | "gate" | "vent" | "harpoon" | "gravity";
-export type TowerKind = GunnerTower | TrapperTower;
+export type PilotTower = "fighter" | "bomber" | "shocker" | "sprayer" | "hunter" | "tractor";
+export type TowerKind = GunnerTower | TrapperTower | PilotTower;
 export type AlienKind = "skitter" | "mite" | "gnawer" | "bulwark" | "drifter" | "broodsac" | "mender" | "burrower" | "matriarch"
   | "cinderling" | "slagback" | "emberwing" | "ashweaver" | "tyrant"
   | "ravager" | "shade" | "carrier" | "binder" | "hivemind"
@@ -22,7 +23,7 @@ export type RaceId = "colony" | "ember" | "hive" | "frost" | "dune";
 /** The landscape is that of the race living there; it changes the picture only. */
 export type Biome = RaceId;
 /** Who builds the towers; each builder has its own set. */
-export type BuilderId = "gunner" | "trapper";
+export type BuilderId = "gunner" | "trapper" | "pilot";
 
 export interface GameMap {
   id: string;
@@ -61,7 +62,18 @@ export type Attack =
   /** Its net pulls the flyers around the target to the ground for `duration` seconds; everything can hit them there. */
   | { kind: "harpoon"; radius: number; duration: number }
   /** Drags everything in range back by `pull` cells and slows it. */
-  | { kind: "pull"; pull: number; factor: number; duration: number; expose: number };
+  | { kind: "pull"; pull: number; factor: number; duration: number; expose: number }
+  /* Drones: up to `drones` of them fly `speed` cells per second and act once per interval when they are close. */
+  /** Shoots at its target, at everything around it with a radius. */
+  | { kind: "strafe"; drones: number; speed: number; radius: number }
+  /** Flies along the path towards the nest and drops `count` bombs. */
+  | { kind: "bombs"; drones: number; speed: number; count: number; radius: number }
+  /** Stays on one alien. Every hit in a row adds `ramp` to the damage, up to `most`. */
+  | { kind: "clamp"; drones: number; speed: number; ramp: number; most: number }
+  /** Covers aliens in acid, one group after the other. */
+  | { kind: "douse"; drones: number; speed: number; radius: number; dps: number; duration: number }
+  /** Slows its target and everything around it. */
+  | { kind: "tow"; drones: number; speed: number; radius: number; factor: number; duration: number; expose: number };
 
 export interface TowerLevel {
   /** Price of this level (level 1: the build price). */
@@ -79,6 +91,8 @@ export interface TowerDef {
   /** Absent for towers that only control. */
   type?: DamageType;
   targets: Layer[];
+  /** What a new one aims at; the first alien when absent. */
+  priority?: Priority;
   levels: TowerLevel[];
 }
 
@@ -227,7 +241,14 @@ export type TrapperPart =
   | "wide-grate" | "long-pipe" | "thick-acid" | "linger"
   | "long-cable" | "winch" | "barbs" | "net"
   | "strong-pull" | "wide-ring" | "crush" | "fast-cycle";
-export type PartId = GunnerPart | TrapperPart | "mount" | "frame" | "shield";
+export type PilotPart =
+  | "engines" | "antenna" | "hard-tips" | "guns"
+  | "bay" | "swept" | "heavy-bombs" | "cluster"
+  | "grip" | "relay-mast" | "surge" | "high-volt"
+  | "tanks" | "jets" | "strong-mix" | "wide-spray"
+  | "afterburner" | "radar" | "warheads" | "seekers"
+  | "wide-beam" | "long-beam" | "strong-beam" | "marker";
+export type PartId = GunnerPart | TrapperPart | PilotPart | "mount" | "frame" | "shield";
 
 /** What parts change. Factors are 1 and additions 0 without them. */
 export interface Fit {
@@ -253,8 +274,12 @@ export interface Fit {
   chill: number;
   /** Added to the extra damage slowed aliens take. */
   expose: number;
-  /** Added to how many aliens a blade cuts, mines lie on the path or charges a gate holds. */
+  /** Added to how many aliens a blade cuts, mines lie on the path, charges a gate holds or bombs a drone carries. */
   count: number;
+  /** Factor on how fast drones fly. */
+  speed: number;
+  /** Factor on the damage a drone gains with every hit in a row. */
+  ramp: number;
   /** Factor on how long stuns of the tower last. */
   stun: number;
 }
@@ -404,6 +429,23 @@ export type Trap = { id: number; tower: number; distance: number; /** Seconds un
   | { kind: "cloud"; left: number; radius: number; dps: number }
 );
 
+/** A drone in the air. Those at home are not listed. */
+export interface Drone {
+  id: number;
+  tower: number;
+  /** Its place in the tower. */
+  slot: number;
+  x: number;
+  y: number;
+  /** Seconds until it acts again. */
+  wait: number;
+  target?: number;
+  /** Hits in a row on the same target. */
+  streak?: number;
+  /** Bombers: bombs left, and how far along the path it is while it drops them. */
+  run?: { left: number; at?: number };
+}
+
 export interface Shell {
   id: number;
   tower: number;
@@ -415,6 +457,8 @@ export interface Shell {
   damage: number;
   type: DamageType;
   radius: number;
+  /** Falls from a drone instead of flying in an arc. */
+  bomb?: true;
 }
 
 export interface Spawn {
@@ -444,6 +488,7 @@ export interface State {
   aliens: Alien[];
   shells: Shell[];
   traps: Trap[];
+  drones: Drone[];
   spawns: Spawn[];
   nextId: number;
   /** Set once Last Light has saved the core. */
@@ -466,6 +511,9 @@ export type GameEvent =
   | { type: "cloud"; tower: number; to: Point; radius: number; time: number }
   | { type: "harpoon"; tower: number; to: Point; alien: number; radius: number }
   | { type: "pull"; tower: number; radius: number; aliens: number[] }
+  | { type: "takeoff"; tower: number }
+  /** What a drone does once per interval, from its place to its target. */
+  | { type: "drone"; tower: number; drone: number; at: Point; to: Point; alien?: number; radius: number }
   | { type: "cut"; at: Point; broken: boolean }
   | { type: "heal"; alien: number; targets: number[] }
   | { type: "brood"; at: Point; alien: number }

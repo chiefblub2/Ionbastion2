@@ -5,12 +5,12 @@ import { spawn } from "../sim/aliens";
 import { Game } from "../sim/game";
 import { shareText } from "../ui/screens";
 import { KEPT_RUNS, type RunRecord, dailySeed, dayOf, newRecord, openTo, parseRecord, settle } from "./record";
-import { type Run, choose, missionOf, newRun, gather, repair } from "./run";
-import { onPaper } from "./sample";
+import { type Run, choose, missionOf, gather, repair } from "./run";
+import { onPaper, homeRun } from "./sample";
 import { parseRun } from "./storage";
 
 const TODAY = "2026-12-23";
-const over = (phase: "won" | "lost", missions = 12, extra: Partial<Run> = {}): Run => ({ ...newRun(1), column: 5, lane: 0, phase, log: Array(missions).fill({ name: "Landfall", core: 9, kills: 1, mined: 1 }), ...extra });
+const over = (phase: "won" | "lost", missions = 12, extra: Partial<Run> = {}): Run => ({ ...homeRun(1), column: 5, lane: 0, phase, log: Array(missions).fill({ name: "Landfall", core: 9, kills: 1, mined: 1 }), ...extra });
 const after = (...runs: Run[]) => runs.reduce((r: RunRecord, run) => settle(r, run, TODAY).record, newRecord());
 
 test("a finished run counts once, an open one not at all", () => {
@@ -19,7 +19,7 @@ test("a finished run counts once, an open one not at all", () => {
   expect(record.wins[0]).toBe(1);
   expect(settle(record, run, TODAY).record).toBe(record);
   expect(settle(record, parseRun(JSON.stringify(run))!, TODAY).record).toBe(record);
-  expect(settle(record, newRun(1), TODAY).record).toBe(record);
+  expect(settle(record, homeRun(1), TODAY).record).toBe(record);
 });
 
 test("each win opens the next difficulty, a loss none", () => {
@@ -63,7 +63,7 @@ test("a daily run is the same for everyone and its first finished try counts", (
   expect(day).toBe(TODAY);
   const seeds = ["2026-12-22", TODAY, "2026-12-24"].map(dailySeed);
   expect(new Set(seeds).size).toBe(3);
-  expect(newRun(dailySeed(day), { daily: day }).seed).toBe(seeds[1]);
+  expect(homeRun(dailySeed(day), { daily: day }).seed).toBe(seeds[1]);
   const first = settle(newRecord(), over("lost", 5, { daily: TODAY }), TODAY);
   expect(first.run.counted!.daily).toBe(true);
   const second = settle(first.record, over("won", 12, { daily: TODAY }), TODAY);
@@ -77,7 +77,7 @@ test("a daily run is the same for everyone and its first finished try counts", (
 test("every difficulty keeps the rules before it and changes the run", () => {
   const boss = (r: Run) => r.act === 1 && r.column === 5 && r.phase === "map";
   const at = (difficulty: number) => {
-    const run = newRun(8, { difficulty });
+    const run = homeRun(8, { difficulty });
     const last = missionOf(choose(onPaper(run, boss), 0));
     const game = new Game(last);
     const camp = onPaper(run, (r) => r.phase === "camp");
@@ -99,7 +99,7 @@ test("every difficulty keeps the rules before it and changes the run", () => {
 });
 
 test("runs with an unknown difficulty or day are not loaded, those without still are", () => {
-  const read = (extra: object) => parseRun(JSON.stringify({ ...newRun(1), ...extra }));
+  const read = (extra: object) => parseRun(JSON.stringify({ ...homeRun(1), ...extra }));
   expect(read({})).toBeDefined();
   expect(read({ difficulty: MAX_DIFFICULTY, daily: TODAY })).toBeDefined();
   for (const bad of [{ difficulty: MAX_DIFFICULTY + 1 }, { difficulty: -1 }, { difficulty: "2" }, { daily: 5 }, { daily: "today" }]) expect(read(bad)).toBeUndefined();

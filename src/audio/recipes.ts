@@ -164,6 +164,47 @@ export const RECIPES = {
     make: (r) =>
       mix(1.2, [grains(0.8, (t) => 150 * Math.exp(-t / 0.2), 900, 3600, 0.012, r), 0.8], [ring(1.2, 620 * (0.95 + r() * 0.1), BODY.crystal, 0.16, r), 0.2], [shape(filter(noise(1, r), "band", glide(480, 1300, 0.4), 1.8), swell(0.12, 0.25, 0.2)), 0.7], [thump(95, 48, 0.09), 0.7]),
   },
+  // The Drone Pilot: rotors and small weapons, heavy enough to belong to the rest.
+  takeoff: {
+    versions: 3, level: -19, bus: "body", gap: 0.12, top: 4200,
+    make: (r) => {
+      const v = 0.92 + r() * 0.16;
+      return mix(0.9, [drive(shape(filter(mix(0.8, [saw(0.8, glide(62 * v, 148 * v, 0.2)), 0.6], [saw(0.8, glide(64 * v, 153 * v, 0.2)), 0.5]), "band", glide(420, 1300, 0.2), 1), swell(0.08, 0.15, 0.22)), 2), 0.8], [air(r, 700, 1800, 0.2), 0.35], [thump(110, 48, 0.05), 0.5]);
+    },
+  },
+  strafe: {
+    versions: 4, level: -17, bus: "shot", gap: 0.05, top: 5200,
+    make: (r) => {
+      const v = 0.93 + r() * 0.14;
+      return mix(0.4, ...[0, 0.055, 0.11].flatMap((at): [Wave, number, number][] => [[thump(260 * v, 70, 0.025, 3), 0.7, at], [crack(r, 0.004, 1500), 0.5, at]]), [ring(0.3, 240 * v, BODY.tube, 0.04, r), 0.3]);
+    },
+  },
+  drop: {
+    versions: 3, level: -18, bus: "shot", gap: 0.08, top: 3800,
+    make: (r) => mix(0.5, [clank(r, 260 * (0.94 + r() * 0.12), 0.03), 0.6], [shape(filter(noise(0.4, r), "band", glide(1500, 500, 0.2), 2.4), swell(0.05, 0.1, 0.08)), 0.5], [thump(140, 60, 0.04), 0.6]),
+  },
+  clamp: {
+    versions: 4, level: -15, bus: "shot", gap: 0.07, top: 5400,
+    make: (r) => {
+      const v = 0.94 + r() * 0.12;
+      return mix(0.45, [crack(r, 0.004, 1500), 0.6], [drive(shape(fm(0.4, glide(330 * v, 110, 0.05), 1.51, glide(5, 0.8, 0.08)), hit(0.08)), 3), 0.8], [thump(170, 48, 0.05, 2.5), 0.9]);
+    },
+  },
+  douse: {
+    versions: 3, level: -17, bus: "shot", gap: 0.12, top: 4600,
+    make: (r) => mix(0.7, [shape(filter(noise(0.7, r), "band", glide(1900, 620, 0.2), 0.9), swell(0.04, 0.16, 0.12)), 0.9], [bubbles(0.5, 7, 160, 620, r), 0.3, 0.08], [thump(120, 60, 0.03), 0.4]),
+  },
+  missile: {
+    versions: 3, level: -12, bus: "shot", gap: 0.07, top: 5600,
+    make: (r) => {
+      const v = 0.94 + r() * 0.12;
+      return mix(0.8, [shape(filter(noise(0.3, r), "band", glide(700, 2600, 0.09), 1.1), swell(0.05, 0.05, 0.05)), 0.6], [thump(190 * v, 46, 0.09, 3), 1, 0.07], [air(r, 1700, 260, 0.11), 0.6, 0.07], [grains(0.4, (t) => 500 * Math.exp(-t / 0.08), 600, 2600, 0.004, r), 0.4, 0.08]);
+    },
+  },
+  tow: {
+    versions: 2, level: -19, bus: "shot", gap: 0.4, top: 3400,
+    make: (r) => mix(1, [drive(shape(mix(0.9, [sine(0.9, glide(110, 82, 0.4)), 0.8], [sine(0.9, glide(166, 121, 0.4)), 0.4]), swell(0.12, 0.3, 0.22)), 2.2), 1], [shape(filter(noise(0.8, r), "band", glide(900, 380, 0.4), 2), swell(0.14, 0.2, 0.18)), 0.35]),
+  },
   // The Trapper: heavy machines, steel on steel.
   saw: {
     versions: 3, level: -11, bus: "shot", gap: 0.07, top: 6000,

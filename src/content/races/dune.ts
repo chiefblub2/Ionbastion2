@@ -117,7 +117,9 @@ export const DUNE: Race = {
   id: "dune",
   name: "The Sunken Dunes",
   boss: "sandworm",
+  text: "Aliens limit damage per hit, reduce range and switch between ground and air.",
   news: ["Kills of towers in <b>ruins</b> give more ore."],
   specials: { flying: ["skimmer"], armored: ["delver"], fast: ["sandling", "skimmer"], burrowers: ["delver"] },
+  match: [[0.68, 1.2, 1.25, 1.2], [0.66, 0.94, 0.7, 1.63], [0.66, 1.2, 0.76, 1.3]],
   stages: [CARAVAN, TEMPLE, FLATS, PIT].map((map, i) => ({ map, waves: CASTS[i][0], others: CASTS[i].slice(1) })),
 };

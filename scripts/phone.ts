@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import type { Page } from "playwright-core";
-import { choose, finishMission, leaveCamp, newRun, splice, takeRelic, type Outcome, type Run } from "../src/run/run";
-import { onPaper, wayInto } from "../src/run/sample";
+import { choose, finishMission, leaveCamp, meet, splice, takeRelic, type Outcome, type Run } from "../src/run/run";
+import { onPaper, wayInto, homeRun } from "../src/run/sample";
 import type { Game } from "../src/sim/game";
 import type { BoardView } from "../src/render/view";
 import type { Command } from "../src/sim/types";
@@ -22,16 +22,17 @@ mkdirSync("shots", { recursive: true });
 const won = (dealt: Partial<Outcome["dealt"]>): Outcome => ({ status: "won", core: 14, kills: 118, mined: 640, dealt: { kinetic: 0, thermal: 0, shock: 0, acid: 0, ...dealt } });
 function screens() {
   const out: Record<string, Run | undefined> = { title: undefined };
-  let run = (out.reward = finishMission(choose(newRun(5), 0), won({ kinetic: 9 })));
+  let run = (out.reward = finishMission(choose(homeRun(5), 0), won({ kinetic: 9 })));
   run = out.map = takeRelic(run, run.offers[0]);
   run = out.harvest = finishMission(choose(run, 0), won({ kinetic: 9, thermal: 5, shock: 3, acid: 2 }));
   run = out.camp = choose(takeRelic(run, run.offers[1]), 0);
   run = out.elite = leaveCamp(splice(run, "railgun", (["chitin", "spore", "synapse"] as const).find((g) => run.genomes[g])!));
   out.act = wayInto(2, 5);
-  const rifts = (out["map-rifts"] = takeRelic(out.act, out.act.offers[0]));
+  out.race = takeRelic(out.act, out.act.offers[0]);
+  const rifts = (out["map-rifts"] = meet(out.race, "ember"));
   out.boss = onPaper(rifts, (r) => r.column === 5 && r.phase === "map");
   out["camp-crew"] = { ...onPaper(rifts, (r) => r.phase === "camp"), relics: ["crew", "optics"], core: 9, genomes: { chitin: 3, spore: 2, synapse: 2 } };
-  const hive = takeRelic((out["act-3"] = wayInto(3, 5)), out["act-3"].offers[0]);
+  const hive = meet(takeRelic((out["act-3"] = wayInto(3, 5)), out["act-3"].offers[0]), "hive");
   out["map-hive"] = onPaper(hive, (r) => r.column === 1);
   out["camp-twin"] = { ...onPaper(hive, (r) => r.phase === "camp"), hybrids: { railgun: "chitin", mortar: "chitin", arc: "synapse", flak: "spore" }, potent: ["mortar"], twins: { arc: "spore" }, genomes: { chitin: 4, spore: 7, synapse: 5 } };
   out.won = onPaper(rifts, (r) => r.phase === "won");
@@ -111,7 +112,7 @@ async function mission(width: number, height: number, notch: number, angle: numb
   const shot = (name: string) => picture(page, `${size}-${name}`);
   await page.tap('[data-a="new"]');
   // Always the same board.
-  await page.evaluate((run) => (window as never as Hook).__xeno.go(run), choose(newRun(5), 0));
+  await page.evaluate((run) => (window as never as Hook).__xeno.go(run), choose(homeRun(5), 0));
   await page.waitForTimeout(700);
   /** Free cells near the middle, far from each other. */
   const spots = await page.evaluate(() => {
@@ -319,7 +320,7 @@ async function menus(width: number, height: number, notch: number, angle?: numbe
 async function tablet(width: number, height: number) {
   const size = `${width}x${height}`;
   const page = await open(width, height, 0);
-  const run = onPaper(newRun(5), (r) => r.phase === "mission" && r.column === 5);
+  const run = onPaper(homeRun(5), (r) => r.phase === "mission" && r.column === 5);
   await page.evaluate((run) => (window as never as Hook).__xeno.go(run), run);
   await page.waitForTimeout(700);
   assert.deepEqual(await flaws(page), [], size);

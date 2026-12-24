@@ -85,8 +85,10 @@ export const COLONY: Race = {
   id: "colony",
   name: "The Colony",
   boss: "matriarch",
+  text: "Swarms and armored aliens. Some heal others, some burrow.",
   news: [],
   specials: { flying: ["drifter"], armored: ["bulwark"], fast: ["skitter", "mite"], burrowers: ["burrower"] },
+  match: [undefined, [1.04, 0.63, 0.69, 1.38], [1.21, 0.8, 0.64, 1.04]],
   stages: [
     {
       map: LANDFALL,

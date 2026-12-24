@@ -11,14 +11,24 @@ import { attack } from "../sim/fire";
 import { Game, STEP } from "../sim/game";
 import { graftOf } from "../sim/mutation";
 import type { Graft } from "../sim/types";
-import { type Run, actOf, canSplice, choose, missionOf, newRun, splice, splicePrice } from "./run";
-import { wayInto } from "./sample";
+import { type Run, actOf, canSplice, choose, missionOf, splice, splicePrice } from "./run";
+import { wayInto, homeRun } from "./sample";
 import { parseRun } from "./storage";
 import { waveHp } from "../content/race";
 import { wavesOf } from "./waves";
 
 const total = (waves: Parameters<typeof waveHp>[0][]) => waves.reduce((sum, w) => sum + waveHp(w), 0);
 const at = (seed: number, act: number, column: number) => ({ seed, act, column, races: HOMES });
+
+test("a run meets the waves of its act, whatever race it chose", () => {
+  for (const race of RACE_IDS)
+    for (const act of [1, 2, 3])
+      for (let stage = 0; stage < 4; stage++) {
+        const { waves, specials } = wavesOf({ ...at(7, act, 1), races: HOMES.map((h, i) => (i === act - 1 ? race : h)) }, stage, 0);
+        const home = stagesOf(act)[stage].waves;
+        waves.forEach((w, i) => { if (!specials.some((s) => s.wave === i)) expect(Math.abs(waveHp(w) / waveHp(home[i]) - 1), `${race} in act ${act}`).toBeLessThan(0.3); });
+      }
+});
 
 test("every wave list of a mission is about equally strong, wave by wave", () => {
   // Wherever a race turns up, its waves are as strong as those the act was tuned with. A few big ones cannot be split evenly.
@@ -67,7 +77,7 @@ test("a special wave comes in the second half, never last, and has the health of
 });
 
 test("the very first mission keeps the waves its hints talk about", () => {
-  for (let seed = 1; seed < 9; seed++) expect(missionOf(choose(newRun(seed, { first: true }), 0)).waves).toEqual(stagesOf(1)[0].waves);
+  for (let seed = 1; seed < 9; seed++) expect(missionOf(choose(homeRun(seed, { first: true }), 0)).waves).toEqual(stagesOf(1)[0].waves);
 });
 
 const camp = (over: Partial<Run> = {}): Run => ({ ...wayInto(2, 5), phase: "camp", act: 2, races: HOMES.slice(0, 2), campUsed: undefined, hybrids: { railgun: "chitin" }, potent: undefined, genomes: { chitin: 9, spore: 9, synapse: 9 }, ...over });

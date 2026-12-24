@@ -1,4 +1,5 @@
 import { towersOf } from "../content/builders";
+import { TOWERS } from "../content/towers";
 import { DRILL, EARLY_BONUS, LEVELS, WAVE_BONUS } from "../content/economy";
 import { BASE_MODS } from "../content/relics";
 import { moveAliens, spawn } from "./aliens";
@@ -43,6 +44,7 @@ export function initialState(mission: Mission): State {
     aliens: [],
     shells: [],
     traps: [],
+    drones: [],
     spawns: [],
     nextId: 1,
   };
@@ -125,7 +127,7 @@ export class Game {
         const cost = buildPrice(this.mission, c.tower);
         if (!this.pay(cost)) return no("no-ore");
         const id = s.nextId++;
-        s.towers.push({ id, kind: c.tower, x: c.x, y: c.y, level: this.mission.mods?.start?.level ?? 1, cooldown: 0, spent: cost, priority: "first", damageDealt: 0, kills: 0 });
+        s.towers.push({ id, kind: c.tower, x: c.x, y: c.y, level: this.mission.mods?.start?.level ?? 1, cooldown: 0, spent: cost, priority: TOWERS[c.tower].priority ?? "first", damageDealt: 0, kills: 0 });
         this.emit({ type: "build", at: { x: c.x, y: c.y } });
         return { ok: true, id };
       }
@@ -163,6 +165,7 @@ export class Game {
         s.towers = s.towers.filter((t) => t !== unit);
         s.drills = s.drills.filter((d) => d !== unit);
         s.traps = s.traps.filter((t) => t.tower !== unit.id);
+        s.drones = s.drones.filter((d) => d.tower !== unit.id);
         this.emit({ type: "sell", at: { x: unit.x, y: unit.y } });
         return { ok: true };
       }
@@ -203,6 +206,7 @@ export class Game {
     if (s.core <= 0) return this.end(false);
     if (s.spawns.length || s.aliens.length) return;
     s.shells = [];
+    s.drones = [];
     // Mines stay for the next wave, gates load up again.
     s.traps = s.traps.filter((t) => t.kind === "mine");
     for (const t of s.towers) {

@@ -54,8 +54,10 @@ There is no ID for player or device, no name, no address and no name of the grap
 
 | Event | Details |
 | --- | --- |
-| `run.start` | `seed`, `difficulty`, `daily`, `first` (hints are shown) |
-| `run.end` | `won`, `act`, `column`, `missions` won, `difficulty`, `daily`, `core`, `maxCore`, `relics`, `left` (genomes nobody used) |
+| `builder.view` | A builder was selected on the page for a new or daily run: `builder`, `offered`, `daily` |
+| `run.start` | `seed`, `builder`, `difficulty`, `daily`, `first` (hints are shown) |
+| `race.choose` | The race of the next act: `race`, `offered` (all to choose from), `act` |
+| `run.end` | `won`, `builder`, `races` (one per act), `act`, `column`, `missions` won, `difficulty`, `daily`, `core`, `maxCore`, `relics`, `left` (genomes nobody used) |
 | `mission.choose` | `stop` (`mission` or `camp`), `map`, `elite`, `wild` (mutation), `act`, `column`, `offered` (all stops to choose from) |
 | `mission.start` | `map`, `act`, `column`, `elite`, `boss`, `waves`, `ore`, `core`, `again` (the game was updated while it was open). Not repeated after a reload |
 | `mission.end` | *moment*, `won`, `map`, `waves`, `seconds` since it was opened on this page, `kills`, `mined`, `drills`, `dealt` (damage by type), `towers` (standing ones by kind: `count`, highest `level`, `damage`, `kills`) |

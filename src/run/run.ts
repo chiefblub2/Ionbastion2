@@ -2,7 +2,7 @@ import { ACTS, RUN } from "../content/act";
 import { PARTS, SLOTS } from "../content/parts";
 import { rulesOf } from "../content/difficulty";
 import { GENOME_KINDS } from "../content/genomes";
-import { HOMES, RACES, stageOf } from "../content/races";
+import { HOMES, RACES, RACE_IDS, stageOf } from "../content/races";
 import { ANSWER, MAX_MUTATION, MUTATIONS, MUTATION_KINDS, wildsOf } from "../content/mutations";
 import { RELICS, RELIC_KINDS, modsOf, strongAfter } from "../content/relics";
 import { vary } from "../content/vary";
@@ -30,12 +30,12 @@ export interface Run {
   builder: BuilderId;
   /** From 1 on. */
   act: number;
-  /** The race of each act so far; the last one is that of the act under way. */
+  /** The race of each act so far; the last one is that of the act under way, unless the player is still choosing it (`race`). */
   races: RaceId[];
   /** Position in the act; `lane` once a stop of the column is chosen. */
   column: number;
   lane?: number;
-  phase: "map" | "mission" | "reward" | "camp" | "act" | "won" | "lost";
+  phase: "race" | "map" | "mission" | "reward" | "camp" | "act" | "won" | "lost";
   core: number;
   maxCore: number;
   genomes: Record<Genome, number>;
@@ -70,7 +70,7 @@ export interface Run {
 }
 
 
-/** The race of the act under way. */
+/** The race of the act under way; only once it is chosen. */
 export const raceOf = ({ act, races }: Pick<Run, "act" | "races">) => RACES[races[act - 1]];
 
 /** An act follows from the seed and its race alone: a run only stores where it stands. */
@@ -99,14 +99,15 @@ function born(seed: number, difficulty: number): Swarm {
   return mutation ? { [kinds[Math.floor(streamOf(seed, "born")() * kinds.length)]]: mutation } : {};
 }
 
-export const newRun = (seed: number, { first, difficulty = 0, daily, builder = "gunner", races = [HOMES[0]] }: { first?: boolean; difficulty?: number; daily?: string; builder?: BuilderId; races?: RaceId[] } = {}): Run => ({
+/** The hints of the very first run belong to the Colony; every other run begins with a choice. */
+export const newRun = (seed: number, { first, difficulty = 0, daily, builder = "gunner", races = first ? [HOMES[0]] : [] }: { first?: boolean; difficulty?: number; daily?: string; builder?: BuilderId; races?: RaceId[] } = {}): Run => ({
   v: 2,
   seed: seed >>> 0,
   builder,
   act: 1,
   races,
   column: 0,
-  phase: "map",
+  phase: races.length ? "map" : "race",
   core: RUN.core,
   maxCore: RUN.core,
   genomes: { chitin: 0, spore: 0, synapse: 0 },
@@ -120,6 +121,16 @@ export const newRun = (seed: number, { first, difficulty = 0, daily, builder = "
   ...(difficulty && { difficulty }),
   ...(daily && { daily }),
 });
+
+/** The races to choose from before an act; none comes twice in a run. */
+export function racesFor({ seed, act, races }: Pick<Run, "seed" | "act" | "races">): RaceId[] {
+  const random = streamOf(seed, "races", act);
+  const left = RACE_IDS.filter((r) => !races.slice(0, act - 1).includes(r));
+  return Array.from({ length: RUN.races }, () => left.splice(Math.floor(random() * left.length), 1)[0]);
+}
+/** Begins the act against a race. */
+export const meet = (run: Run, race: RaceId): Run => ({ ...run, races: [...run.races, race], phase: "map" });
+export const chooseRace = (run: Run, race: RaceId): Run => (run.phase === "race" && racesFor(run).includes(race) ? meet(run, race) : run);
 
 /** The swarm as it will stand at a stop: what it has, its answer and the stop's wild mutation. */
 export function forecast(run: Run, stop: Stop): Swarm {
@@ -223,7 +234,7 @@ export function takeRelic(run: Run, relic: RelicKind): Run {
   if ((run.phase !== "reward" && run.phase !== "act") || !run.offers.includes(relic)) return run;
   const gain = RELICS[relic].core ?? 0;
   const next = advance({ ...run, relics: [...run.relics, relic], core: run.core + gain, maxCore: run.maxCore + gain });
-  return run.phase === "act" ? { ...next, act: run.act + 1, column: 0, races: [...run.races, HOMES[run.act]] } : next;
+  return run.phase === "act" ? { ...next, act: run.act + 1, column: 0, phase: "race" } : next;
 }
 
 /** With the Field Crew a camp does both jobs. */

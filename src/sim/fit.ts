@@ -49,5 +49,15 @@ export function fitted(a: Attack, fit: Fit, power: number): Attack {
       return { ...a, radius: a.radius * fit.radius, duration: a.duration * fit.duration };
     case "pull":
       return { ...a, pull: a.pull * fit.chill, expose: a.expose + fit.expose };
+    case "strafe":
+      return { ...a, speed: a.speed * fit.speed, radius: a.radius * fit.radius };
+    case "bombs":
+      return { ...a, speed: a.speed * fit.speed, radius: a.radius * fit.radius, count: a.count + fit.count };
+    case "clamp":
+      return { ...a, speed: a.speed * fit.speed, ramp: a.ramp * fit.ramp, most: a.most * fit.ramp };
+    case "douse":
+      return { ...a, speed: a.speed * fit.speed, radius: a.radius * fit.radius, dps: a.dps * power * fit.dps, duration: a.duration * fit.duration };
+    case "tow":
+      return { ...a, speed: a.speed * fit.speed, radius: a.radius * fit.radius, factor: fit.chill === 1 ? a.factor : 1 - (1 - a.factor) * fit.chill, duration: a.duration * fit.duration, expose: a.expose + fit.expose };
   }
 }

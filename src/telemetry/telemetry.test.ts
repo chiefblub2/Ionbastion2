@@ -2,8 +2,8 @@ import { stagesOf } from "../content/races";
 import { readFileSync } from "node:fs";
 import { afterEach, expect, test, vi } from "vitest";
 import { GENOME_KINDS } from "../content/genomes";
-import { type Run, buyPart, choose, finishMission, fitPart, gather, leaveCamp, newRun, splice, takeRelic } from "../run/run";
-import { onPaper } from "../run/sample";
+import { type Run, buyPart, choose, finishMission, fitPart, gather, leaveCamp, splice, takeRelic } from "../run/run";
+import { onPaper, homeRun } from "../run/sample";
 import { Game } from "../sim/game";
 import type { Command, GameEvent } from "../sim/types";
 import type { Context, Events } from "./events";
@@ -29,7 +29,7 @@ test("only what changed of the state goes along, and what is gone is null", () =
 
 test("Adobe's library takes over what happened before it was there and keeps the state", async () => {
   vi.stubGlobal("window", globalThis);
-  let run = runContext(newRun(5));
+  let run = runContext(homeRun(5));
   describeState(() => ({ run }) as Context);
   track("game.speed", { wave: 1, fighting: true, clock: 1, ore: 1, core: 1, speed: 2 });
   await import("@adobe/adobe-client-data-layer/dist/adobe-client-data-layer.min.js" as string);
@@ -145,7 +145,7 @@ test("a mission rebuilt after a reload repeats nothing", () => {
 
 test("a run tells every choice once, with what else there was", () => {
   const rich = (run: Run): Run => ({ ...run, genomes: { chitin: 9, spore: 9, synapse: 9 } });
-  const start = newRun(3);
+  const start = homeRun(3);
   expect(names(runEvents(start, choose(start, 0)))).toEqual(["mission.choose"]);
   const won = onPaper(start, (r) => r.phase === "reward");
   const [relic] = only(runEvents(won, takeRelic(won, won.offers[1])), "relic.choose");

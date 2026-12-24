@@ -11,11 +11,11 @@ import { damage, towerStats } from "../sim/combat";
 import { Game } from "../sim/game";
 import type { Mission, PartId } from "../sim/types";
 import { newJournal, replay } from "./journal";
-import { type Run, buyPart, canSplice, fitPart, inWorkshop, missionOf, newRun, owns, partPrice } from "./run";
-import { onPaper } from "./sample";
+import { type Run, buyPart, canSplice, fitPart, inWorkshop, missionOf, owns, partPrice } from "./run";
+import { onPaper, homeRun } from "./sample";
 import { parseRun } from "./storage";
 
-const rich = (over: Partial<Run> = {}): Run => ({ ...newRun(7), genomes: { chitin: 2, spore: 5, synapse: 3 }, ...over });
+const rich = (over: Partial<Run> = {}): Run => ({ ...homeRun(7), genomes: { chitin: 2, spore: 5, synapse: 3 }, ...over });
 const total = (run: Run) => GENOME_KINDS.reduce((sum, g) => sum + run.genomes[g], 0);
 
 test("every tower has a choice in every slot", () => {

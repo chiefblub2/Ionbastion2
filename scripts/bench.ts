@@ -1,6 +1,7 @@
+import { homeRun } from "../src/run/sample";
 import type { Game } from "../src/sim/game";
 import type { BoardView } from "../src/render/view";
-import { choose, newRun } from "../src/run/run";
+import { choose } from "../src/run/run";
 import { launch } from "./browser";
 
 /**
@@ -18,7 +19,7 @@ if (quality === "leak") {
 }
 const browser = await launch();
 const page = await browser.newPage({ viewport: { width: 960, height: 540 } });
-const run = { ...choose(newRun(1), 0), swarm: { plating: 3, heatscale: 2, frenzy: 2, regrowth: 1 }, hybrids: { railgun: "chitin", mortar: "spore", arc: "synapse", acid: "chitin", flak: "spore", cryo: "synapse" } };
+const run = { ...choose(homeRun(1), 0), swarm: { plating: 3, heatscale: 2, frenzy: 2, regrowth: 1 }, hybrids: { railgun: "chitin", mortar: "spore", arc: "synapse", acid: "chitin", flak: "spore", cryo: "synapse" } };
 await page.addInitScript((text) => localStorage.setItem("xeno:run", text), JSON.stringify(run));
 await page.goto(`${process.env.GAME ?? "http://localhost:4180/"}?quality=${quality}${mission ? `&mission=${mission}` : ""}`);
 await page.waitForFunction("window.__xeno");

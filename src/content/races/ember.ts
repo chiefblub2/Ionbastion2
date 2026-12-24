@@ -117,7 +117,9 @@ export const EMBER: Race = {
   id: "ember",
   name: "Ember Rifts",
   boss: "tyrant",
+  text: "Aliens stun towers, block hits and shield each other.",
   news: ["Towers on <b>heat vents</b> fire faster."],
   specials: { flying: ["emberwing"], armored: ["slagback"], fast: ["cinderling", "sparkmite"] },
+  match: [[0.8, 1.2, 1.4, 0.7], undefined, [0.95, 1.1, 0.72, 0.9]],
   stages: [GATE, SLAG, SPAN, CRUCIBLE].map((map, i) => ({ map, waves: CASTS[i][0], others: CASTS[i].slice(1) })),
 };

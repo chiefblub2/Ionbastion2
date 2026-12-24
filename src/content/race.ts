@@ -87,12 +87,16 @@ export interface Race {
   id: RaceId;
   /** Its landscape, which names the act. */
   name: string;
+  /** What its aliens do, in one line. */
+  text: string;
   /** Whoever waits in the last mission. */
   boss: AlienKind;
   /** What is special about its landscape, for the screen that leads here. */
   news: string[];
   /** Who comes in a special wave; a kind it does not know never appears. */
   specials: Partial<Record<SpecialKind, AlienKind[]>>;
+  /** Health of its aliens in every mission of every act, so that it is as hard to beat there as the race the act was tuned with; measured by `scripts/match.ts`. Absent where it is that race. */
+  match: (number[] | undefined)[];
   /** First mission, the two in the middle in any order, boss. Each brings in its own aliens before mixing them. */
   stages: Stage[];
 }

@@ -1,4 +1,5 @@
-import { HOMES, PLACES } from "../content/races";
+import { homeRun } from "./sample";
+import { HOMES, PLACES, RACE_IDS } from "../content/races";
 import { ACTS } from "../content/act";
 import { RUN } from "../content/act";
 import { expect, test } from "vitest";
@@ -17,7 +18,7 @@ import { pathDistance } from "../sim/path";
 import { streamOf } from "../sim/rng";
 import type { DamageType } from "../sim/types";
 import { newJournal, replay } from "./journal";
-import { type Outcome, type Run, actOf, canSplice, choose, finishMission, gather, leaveCamp, missionOf, newRun, newsOf, repair, splice, takeRelic } from "./run";
+import { type Outcome, type Run, actOf, canSplice, choose, chooseRace, newRun, racesFor, finishMission, gather, leaveCamp, missionOf, newsOf, repair, splice, takeRelic } from "./run";
 import { parseRun } from "./storage";
 
 const REACH = PLACES["hollow-reach"].map;
@@ -25,7 +26,7 @@ const REACH = PLACES["hollow-reach"].map;
 const outcome = (type: DamageType, over: Partial<Outcome> = {}): Outcome => ({ status: "won", core: 15, kills: 1, mined: 1, dealt: { kinetic: 0, thermal: 0, shock: 0, acid: 0, [type]: 9 }, ...over });
 /** Plays on paper up to the first camp. */
 function atCamp(seed = 5): Run {
-  let run = choose(newRun(seed), 0);
+  let run = choose(homeRun(seed), 0);
   run = finishMission(run, outcome("kinetic"));
   run = choose(takeRelic(run, run.offers[0]), 1);
   run = finishMission(run, outcome("kinetic"));
@@ -34,7 +35,7 @@ function atCamp(seed = 5): Run {
 
 test("the swarm answers the damage that hurt it most, one mission later", () => {
   for (const type of Object.keys(ANSWER) as DamageType[]) {
-    const run = finishMission(choose(newRun(3), 0), outcome(type));
+    const run = finishMission(choose(homeRun(3), 0), outcome(type));
     expect(run.adapting).toBe(ANSWER[type]);
     const next = choose(takeRelic(run, run.offers[0]), 0);
     expect(next.swarm[ANSWER[type]]).toBeGreaterThanOrEqual(1);
@@ -118,14 +119,15 @@ test("the core carries over, a loss ends the run, the boss opens the second act"
   expect(act.core).toBeGreaterThan(6);
   expect(act.offers.every((r) => RELICS[r].strong)).toBe(true);
   const second = takeRelic(act, act.offers[0]);
-  expect(second).toMatchObject({ act: 2, column: 0, phase: "map", hybrids: run.hybrids, genomes: act.genomes });
-  expect(missionOf(choose(second, 0)).maxLevel).toBeGreaterThan(3);
+  expect(second).toMatchObject({ act: 2, column: 0, phase: "race", hybrids: run.hybrids, genomes: act.genomes });
+  expect(missionOf(choose(chooseRace(second, racesFor(second)[0]), 0)).maxLevel).toBeGreaterThan(3);
 });
 
 /** Wins on paper until the run ends or `until` holds. */
 function paper(run: Run, until: (r: Run) => boolean = () => false): Run {
   while (run.phase !== "won" && !until(run)) {
-    if (run.phase === "map") run = choose(run, 0);
+    if (run.phase === "race") run = chooseRace(run, racesFor(run)[1]);
+    else if (run.phase === "map") run = choose(run, 0);
     else if (run.phase === "mission") run = finishMission(run, outcome("shock"));
     else if (run.phase === "camp") run = leaveCamp(run);
     else run = takeRelic(run, run.offers[0]);
@@ -135,7 +137,7 @@ function paper(run: Run, until: (r: Run) => boolean = () => false): Run {
 
 test("a run has three acts, and only the later ones bring new mutations", () => {
   for (const seed of [1, 2, 3]) {
-    const end = paper(newRun(seed));
+    const end = paper(homeRun(seed));
     expect(end).toMatchObject({ act: ACTS.length, phase: "won" });
     expect(end.log).toHaveLength(ACTS.length * 4);
     expect(new Set(end.relics).size).toBe(end.relics.length);
@@ -144,11 +146,30 @@ test("a run has three acts, and only the later ones bring new mutations", () => 
   }
 });
 
+test("before every act the player picks one of two races, and meets none twice", () => {
+  const seen = new Set<string>();
+  for (let seed = 1; seed < 30; seed++) {
+    const start = newRun(seed);
+    expect(start).toMatchObject({ phase: "race", races: [] });
+    expect(parseRun(JSON.stringify(start))).toEqual(start);
+    const offers = racesFor(start);
+    expect(new Set(offers).size).toBe(RUN.races);
+    offers.forEach((r) => seen.add(r));
+    const other = RACE_IDS.find((r) => !offers.includes(r))!;
+    expect(chooseRace(start, other)).toBe(start);
+    expect(chooseRace(start, offers[1])).toMatchObject({ phase: "map", races: [offers[1]] });
+  }
+  expect(seen.size).toBe(RACE_IDS.length);
+  const end = paper(newRun(6));
+  expect(new Set(end.races).size).toBe(ACTS.length);
+  expect(newRun(6, { first: true })).toMatchObject({ phase: "map", races: ["colony"] });
+});
+
 test("a stored run needs its builder and a race for every act; older formats are dropped", () => {
   const run = atCamp();
   expect(parseRun(JSON.stringify(run))).toEqual(run);
   for (const change of [{ v: 1 }, { races: [] }, { races: ["nobody"] }, { builder: "nobody" }]) expect(parseRun(JSON.stringify({ ...run, ...change }))).toBeUndefined();
-  const act = paper(newRun(4), (r) => r.phase === "act");
+  const act = paper(homeRun(4), (r) => r.phase === "act");
   expect(parseRun(JSON.stringify(act))).toEqual(act);
   expect(parseRun(JSON.stringify({ ...act, act: ACTS.length + 1 }))).toBeUndefined();
 });
@@ -164,7 +185,7 @@ test("the Field Crew does both jobs of a camp, each repair once", () => {
 });
 
 test("offers never repeat an owned relic, and every relic changes something", () => {
-  const run = finishMission({ ...choose(newRun(9), 0), relics: RELIC_KINDS.slice(0, 6) }, outcome("shock"));
+  const run = finishMission({ ...choose(homeRun(9), 0), relics: RELIC_KINDS.slice(0, 6) }, outcome("shock"));
   expect(new Set(run.offers).size).toBe(run.offers.length);
   expect(run.offers.some((r) => run.relics.includes(r))).toBe(false);
   for (const r of [...RELIC_KINDS, ...strongAfter(9).filter((r) => r !== "crew")]) expect(RELICS[r].core || JSON.stringify(modsOf([r])) !== JSON.stringify(BASE_MODS), r).toBeTruthy();
@@ -184,7 +205,7 @@ test("varied maps keep path, amounts and distances", () => {
 });
 
 test("a mission saved while two waves overlap goes on in the same state", () => {
-  const mission = missionOf(choose(newRun(12), 0));
+  const mission = missionOf(choose(homeRun(12), 0));
   const game = new Game(mission);
   const journal = newJournal(mission);
   for (let wave = 0; wave < 2; wave++) {
@@ -200,7 +221,7 @@ test("a mission saved while two waves overlap goes on in the same state", () => 
 });
 
 test("a journal rebuilds a mission exactly, and a foreign one is refused", () => {
-  const mission = missionOf(choose(newRun(12), 0));
+  const mission = missionOf(choose(homeRun(12), 0));
   const game = new Game(mission);
   const journal = newJournal(mission);
   const give = (c: Parameters<Game["command"]>[0]) => {
@@ -236,11 +257,11 @@ test("a hybrid's paralysis never locks an alien for good", () => {
 });
 
 test("the swarm tells where a mutation comes from, before and after deploying", () => {
-  const map = takeRelic(finishMission(choose(newRun(5), 0), outcome("shock")), finishMission(choose(newRun(5), 0), outcome("shock")).offers[0]);
+  const map = takeRelic(finishMission(choose(homeRun(5), 0), outcome("shock")), finishMission(choose(homeRun(5), 0), outcome("shock")).offers[0]);
   const [stop] = actOf(map)[map.column];
   const news = newsOf(map, stop);
   expect(news.learned && MUTATIONS[news.learned].resists).toBe("shock");
   expect(news.wild).toBeDefined();
   expect(newsOf(choose(map, 0), stop)).toEqual(news);
-  expect(newsOf(newRun(5), actOf(newRun(5))[0][0])).toEqual({});
+  expect(newsOf(homeRun(5), actOf(homeRun(5))[0][0])).toEqual({});
 });

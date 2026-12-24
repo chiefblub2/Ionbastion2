@@ -24,14 +24,12 @@ export function parseRun(text: string | null): Run | undefined {
     const known =
       stored.v === 2 &&
       Number.isInteger(run.seed) &&
-      ["map", "mission", "reward", "camp", "act", "won", "lost"].includes(run.phase) &&
+      ["race", "map", "mission", "reward", "camp", "act", "won", "lost"].includes(run.phase) &&
       run.builder in BUILDERS &&
       !!ACTS[run.act - 1] &&
-      run.races.length === run.act &&
+      run.races.length === run.act - Number(run.phase === "race") &&
       run.races.every((r) => r in RACES) &&
-      !!actOf(run)[run.column] &&
-      (run.lane === undefined || !!actOf(run)[run.column][run.lane]) &&
-      (run.lane !== undefined || run.phase === "map") &&
+      (run.phase === "race" ? !run.column && run.lane === undefined : !!actOf(run)[run.column] && (run.lane === undefined ? run.phase === "map" : !!actOf(run)[run.column][run.lane])) &&
       [run.core, run.maxCore, ...Object.values(run.genomes)].every(Number.isFinite) &&
       [...run.relics, ...run.offers].every((r) => r in RELICS) &&
       Number.isInteger(run.difficulty ?? 0) &&

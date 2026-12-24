@@ -1,6 +1,9 @@
 import { MAX_DIFFICULTY } from "../content/difficulty";
 import { ACTS } from "../content/act";
 import { streamOf } from "../sim/rng";
+import type { BuilderId, RaceId } from "../sim/types";
+import { BUILDERS } from "../content/builders";
+import { RACES } from "../content/races";
 import type { Run } from "./run";
 
 /** How a finished run went. */
@@ -14,6 +17,9 @@ export interface Result {
   core: number;
   maxCore: number;
   daily?: true;
+  /** Absent in results from before there was a choice. */
+  builder?: BuilderId;
+  races?: RaceId[];
 }
 
 export interface RunRecord {
@@ -51,6 +57,8 @@ export const resultOf = (run: Run, today: string): Result => ({
   difficulty: run.difficulty ?? 0,
   core: run.core,
   maxCore: run.maxCore,
+  builder: run.builder,
+  races: run.races,
   ...(run.daily && { daily: true as const }),
 });
 
@@ -77,7 +85,7 @@ export const dayOf = (date: Date) => date.toISOString().slice(0, 10);
 export const dailySeed = (day: string) => Math.floor(streamOf(0, "daily", day)() * 2 ** 32);
 
 const isResult = (r: Result | undefined): r is Result =>
-  !!r && /^\d{4}-\d\d-\d\d$/.test(r.day) && !Number.isNaN(Date.parse(r.day)) && typeof r.won === "boolean" && [r.missions, r.core, r.maxCore].every(Number.isFinite) && Number.isInteger(r.difficulty) && r.difficulty >= 0 && r.difficulty <= MAX_DIFFICULTY;
+  !!r && /^\d{4}-\d\d-\d\d$/.test(r.day) && !Number.isNaN(Date.parse(r.day)) && typeof r.won === "boolean" && [r.missions, r.core, r.maxCore].every(Number.isFinite) && Number.isInteger(r.difficulty) && r.difficulty >= 0 && r.difficulty <= MAX_DIFFICULTY && (r.builder === undefined || r.builder in BUILDERS) && (r.races === undefined || (Array.isArray(r.races) && r.races.every((x) => x in RACES)));
 
 /** Reads a stored record and keeps whatever part of it is sound. */
 export function parseRecord(text: string | null): RunRecord {

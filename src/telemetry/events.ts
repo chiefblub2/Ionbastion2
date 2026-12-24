@@ -1,4 +1,4 @@
-import type { SpecialKind } from "../sim/types";
+import type { BuilderId, RaceId, SpecialKind } from "../sim/types";
 import type { Refusal, AlienKind, CellKind, DamageType, Genome, MutationKind, PartId, Priority, RelicKind, Slot, TowerKind } from "../sim/types";
 import type { QualityLevel } from "../render/quality";
 import type { Step } from "../run/run";
@@ -7,7 +7,7 @@ import type { Step } from "../run/run";
 export const SCHEMA = 1;
 
 export type Input = "mouse" | "touch" | "key";
-export type ScreenName = "title" | "new" | "daily" | "history" | "map" | "reward" | "camp" | "workshop" | "result" | "mission";
+export type ScreenName = "title" | "new" | "daily" | "history" | "race" | "map" | "reward" | "camp" | "workshop" | "result" | "mission";
 
 /** What every event during a mission says: the wave started last, whether it is under way, seconds of game time, ore and core HP. */
 export interface Moment {
@@ -55,8 +55,11 @@ export interface Events {
   "run.abandon": { act: number; column: number; missions: number; phase: string; core: number };
 
   /* Balance: runs and missions */
-  "run.start": { seed: number; difficulty: number; daily: boolean; first: boolean };
-  "run.end": { won: boolean; act: number; column: number; missions: number; difficulty: number; daily: boolean; core: number; maxCore: number; relics: RelicKind[]; left: Record<Genome, number> };
+  "run.start": { seed: number; builder: BuilderId; difficulty: number; daily: boolean; first: boolean };
+  "run.end": { won: boolean; builder: BuilderId; races: RaceId[]; act: number; column: number; missions: number; difficulty: number; daily: boolean; core: number; maxCore: number; relics: RelicKind[]; left: Record<Genome, number> };
+  /** A builder is looked at on the page for a new run; `run.start` says who plays. */
+  "builder.view": { builder: BuilderId; offered: BuilderId[]; daily: boolean };
+  "race.choose": { race: RaceId; offered: RaceId[]; act: number };
   "mission.choose": StopInfo & { act: number; column: number; offered: StopInfo[] };
   "mission.start": { map: string; act: number; column: number; elite: boolean; boss: boolean; waves: number; ore: number; core: number; /** The game was updated while the mission was open. */ again: boolean };
   "mission.end": Moment & {
@@ -131,6 +134,9 @@ export interface Context {
   /** Absent before the first run. */
   run?: {
     seed: number;
+    builder: BuilderId;
+    /** Of every act so far. */
+    races: RaceId[];
     act: number;
     column: number;
     phase: string;

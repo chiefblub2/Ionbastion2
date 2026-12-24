@@ -20,7 +20,7 @@ import { BoardView } from "./render/view";
 import { drillPrice, drillRate } from "./sim/mining";
 import { adaptText, earlyText, incomeText } from "./ui/facts";
 import { type Journal, newJournal, replay } from "./run/journal";
-import { type Run, actOf, buyPart, choose, finishMission, fitPart, gather, leaveCamp, missionOf, newRun, newsOf, repair, splice, stopOf, takeRelic } from "./run/run";
+import { type Run, actOf, buyPart, choose, chooseRace, finishMission, fitPart, gather, leaveCamp, missionOf, newRun, newsOf, repair, splice, stopOf, takeRelic } from "./run/run";
 import { dailySeed, dayOf, isOver, newRecord, settle } from "./run/record";
 import { JOURNAL_KEY, RECORD_KEY, RUN_KEY, dropJournal, loadJournal, loadRecord, loadRun, readFlag, saveJournal, saveRecord, saveRun, writeFlag } from "./run/storage";
 import { Game, STEP } from "./sim/game";
@@ -91,12 +91,22 @@ addEventListener("error", (e) => {
 addEventListener("unhandledrejection", (e) => String(e.reason?.stack).includes(location.origin) && telemetry.error(e.reason));
 
 const screens = new Screens(app, {
-  start: (difficulty) => {
+  start: (difficulty, builder) => {
     writeFlag("difficulty", String(difficulty));
+    writeFlag("builder", builder);
     // The seed is the one place where chance enters; everything after follows from it.
-    begin(newRun(crypto.getRandomValues(new Uint32Array(1))[0], { first: !readFlag("trained") && !run?.log.length, difficulty }));
+    begin(newRun(crypto.getRandomValues(new Uint32Array(1))[0], { first: !readFlag("trained") && !run?.log.length, difficulty, builder }));
   },
-  daily: () => begin(newRun(dailySeed(today()), { daily: today() })),
+  daily: (builder) => {
+    writeFlag("builder", builder);
+    begin(newRun(dailySeed(today()), { daily: today(), builder }));
+  },
+  viewBuilder: (builder, daily) => telemetry.tell("builder.view", { builder, offered: BUILDER_IDS, daily }),
+  race: (race) => {
+    go(chooseRace(run!, race));
+    // The first act begins with a single mission and nothing to spend.
+    if (run!.act === 1) go(choose(run!, 0));
+  },
   copy: (text) => Promise.resolve(navigator.clipboard?.writeText(`${text}\n${location.origin}${location.pathname}`)).then(() => !!navigator.clipboard, () => false),
   resume: () => {
     telemetry.resume(run!);
@@ -125,7 +135,7 @@ const screens = new Screens(app, {
   repair: () => go(repair(run!)),
   leave: () => go(leaveCamp(run!)),
   title: () => title(),
-}, (kind, genes) => modelIcons([[kind, genes]])(kind, genes), () => ({ record, today: today(), difficulty: Number(readFlag("difficulty")) || 0 }));
+}, (kind, genes) => modelIcons([[kind, genes]])(kind, genes), () => ({ record, today: today(), difficulty: Number(readFlag("difficulty")) || 0, builder: BUILDER_IDS.find((b) => b === readFlag("builder")) ?? "gunner" }));
 
 /** A daily run may be played again with the same seed, so nothing of the last mission may be left. */
 function begin(next: Run) {
@@ -134,7 +144,7 @@ function begin(next: Run) {
   const open = run && !isOver(run) ? run : undefined;
   run = next;
   telemetry.begin(next, open);
-  go(choose(next, 0));
+  go(next.phase === "race" ? next : choose(next, 0));
 }
 
 /** Enters a run that has ended into the record. */

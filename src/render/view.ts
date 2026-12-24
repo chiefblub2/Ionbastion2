@@ -25,6 +25,7 @@ import { PATH_DEPTH, cellHeight, smoothAt, worldX, worldZ } from "./space";
 import { Stage } from "./stage";
 import { TIME, WORLD } from "./surface";
 import { type Terrain, createTerrain } from "./terrain";
+import { DroneView, isPilot } from "./drones";
 import { IceView } from "./ice";
 import { TrapView } from "./traps";
 
@@ -72,6 +73,7 @@ export class BoardView {
   private ghostMaterial = new MeshLambertMaterial({ color: 0x59d9ff, emissive: 0x0b4a60, transparent: true, opacity: 0.72 });
   private vents: Point[];
   private ice = new IceView();
+  private drones = new DroneView();
   /** Who stands frozen, to show how it breaks out. */
   private frozen = new Set<number>();
   private time = 0;
@@ -100,6 +102,7 @@ export class BoardView {
       this.swarm.group,
       this.fx.group,
       this.traps.group,
+      this.drones.group,
       this.ice.mesh,
       this.bars.mesh,
       this.range.group,
@@ -119,6 +122,7 @@ export class BoardView {
     this.ghostMaterial.dispose();
     this.fx.dispose();
     this.traps.dispose();
+    this.drones.dispose();
     this.ice.dispose();
     this.stage.dispose();
   }
@@ -204,6 +208,8 @@ export class BoardView {
     const model = this.model(kind, level);
     model.root.position.copy(this.toWorld(at, cellHeight(this.map, at.x, at.y)));
     if (u) this.stage.scene.remove(u.model.root);
+    // Its drones are drawn on their own.
+    if (model.docks) model.barrel.visible = false;
     u = { model, key, yaw: u?.yaw ?? this.facing(id, kind, at), kick: 0, follow: u?.follow };
     this.units.set(id, u);
     this.stage.scene.add(model.root);
@@ -277,6 +283,23 @@ export class BoardView {
           const to = this.body(e.alien) ?? this.toWorld(e.to);
           if (e.type === "spray") this.fx.spray(this.muzzle(e.tower)!, to.setY(low + 0.05), e.radius, FX.acid);
           else this.fx.flak(this.muzzle(e.tower)!, to, e.radius, FX.burst);
+          break;
+        }
+        case "drone": {
+          const tower = towers.find((t) => t.id === e.tower);
+          if (!tower || !isPilot(tower.kind)) break;
+          const from = this.drones.at(this.droneKey(e.drone)) ?? this.toWorld(e.at, 1);
+          const to = (e.alien !== undefined && this.body(e.alien)) || this.toWorld(e.to, low + 0.2);
+          if (tower.kind === "fighter") this.fx.strafe(from, to, FX.kinetic);
+          else if (tower.kind === "hunter") this.fx.flak(from, to, e.radius, FX.burst);
+          else if (tower.kind === "shocker") this.fx.arc([from, to], FX.shock);
+          else if (tower.kind === "sprayer") this.fx.spray(from, to.setY(low + 0.05), e.radius, FX.acid);
+          else if (tower.kind === "tractor") this.fx.tow(from, to.setY(Math.max(low + 0.1, to.y - 0.3)), e.radius);
+          break;
+        }
+        case "takeoff": {
+          const u = this.units.get(e.tower);
+          if (u) this.fx.wash(u.model.root.position);
           break;
         }
         case "cut":
@@ -538,6 +561,47 @@ export class BoardView {
     this.traps.end();
   }
 
+  private droneKey(id: number) {
+    const d = this.game.state.drones.find((o) => o.id === id);
+    return d ? `${d.tower}-${d.slot}` : "";
+  }
+
+  /** Every drone a tower has: over its target when it is out, on its place in the tower otherwise. `real` moves those that fly home after a wave. */
+  private drawDrones(real: number, moving: boolean) {
+    const s = this.game.state;
+    this.drones.begin();
+    for (const t of s.towers) {
+      if (!isPilot(t.kind)) continue;
+      const u = this.units.get(t.id)!;
+      const { docks = [], head, root } = u.model;
+      const scale = root.scale.x;
+      root.updateMatrixWorld(true);
+      docks.forEach((dock, slot) => {
+        const key = `${t.id}-${slot}`;
+        const out = s.drones.find((d) => d.tower === t.id && d.slot === slot);
+        if (!out || s.status !== "wave") {
+          this.drones.put({ kind: t.kind as never, key, to: head.localToWorld(new Vector3(...dock)), yaw: u.yaw, scale }, real);
+          return;
+        }
+        const target = out.target === undefined ? undefined : this.poses.get(out.target);
+        const to = this.toWorld(out, (target && target.y > 0.5 ? target.y + 0.45 : 1.05) + Math.sin(this.time * 2.6 + out.id) * 0.05);
+        // They circle what they fight; bombers keep to their line.
+        if (!out.run && target) {
+          const a = this.time * 1.5 + slot * 2.1 + t.id;
+          const r = t.kind === "shocker" ? 0.12 : 0.42;
+          to.x += Math.cos(a) * r;
+          to.z += Math.sin(a) * r;
+        }
+        this.drones.put({ kind: t.kind as never, key, to, scale }, moving ? real : 0);
+        if (!moving) return;
+        const at = this.drones.at(key)!;
+        this.fx.lamp(at, LOOKS[t.kind].gleam, 0.3, 0.8);
+        if (t.kind === "tractor" && target && hash01(s.tick, out.id) < 0.5) this.fx.towing(at, new Vector3(target.x, Math.max(target.y, 0), target.z));
+      });
+    }
+    this.drones.end();
+  }
+
   /** `alpha`: how far the clock is between two ticks; `dt`: game seconds since the last frame (0 while paused). */
   render(alpha: number, dt: number, real: number) {
     const s = this.game.state;
@@ -638,6 +702,10 @@ export class BoardView {
     if (dt) {
       for (const shell of s.shells) {
         const t = Math.min(1, (shell.time + alpha * STEP) / shell.flight);
+        if (shell.bomb) {
+          this.fx.falling(this.toWorld(shell.from, 1).lerp(this.toWorld(shell.to, -PATH_DEPTH), t * t));
+          continue;
+        }
         const from = this.toWorld(shell.from, 0.75);
         const to = this.toWorld(shell.to, -PATH_DEPTH);
         const p = from.lerp(to, t);
@@ -646,6 +714,7 @@ export class BoardView {
       }
     }
     this.drawTraps(alpha, dt);
+    this.drawDrones(dt || (s.status === "wave" ? 0 : real), dt > 0);
     const beat = Math.floor(this.wall * 60);
     const over = (height: number, a: number, b: number) => new Vector3((hash01(beat, a) - 0.5) * (this.map.width + 6), height, (hash01(beat, b) - 0.5) * (this.map.height + 4));
     const { air } = this.look;

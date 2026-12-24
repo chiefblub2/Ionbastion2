@@ -92,7 +92,7 @@ export class Telemetry {
   begin(next: Run, open?: Run) {
     if (open) this.tell("run.abandon", { ...standing(open), core: open.core });
     this.leave();
-    this.tell("run.start", { seed: next.seed, difficulty: next.difficulty ?? 0, daily: !!next.daily, first: !!next.first });
+    this.tell("run.start", { seed: next.seed, builder: next.builder, difficulty: next.difficulty ?? 0, daily: !!next.daily, first: !!next.first });
   }
   resume(run: Run) {
     this.tell("run.resume", standing(run));
