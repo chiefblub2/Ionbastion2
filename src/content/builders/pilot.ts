@@ -89,10 +89,10 @@ export const PILOT: Kit<PilotTower, PilotPart> = {
   parts: {
     engines: { name: "Fast Engines", slot: "barrel", tower: "fighter", fit: { speed: 1.35 } },
     antenna: { name: "Long Antenna", slot: "barrel", tower: "fighter", fit: { range: 0.5 } },
-    "hard-tips": { name: "Tungsten Tips", slot: "power", tower: "fighter", fit: { armor: 0.4 } },
+    "hard-tips": { name: "Tungsten Tips", slot: "power", tower: "fighter", fit: { armor: 0.3 } },
     guns: { name: "Heavy Guns", slot: "power", tower: "fighter", fit: { damage: 1.1 } },
 
-    bay: { name: "Wide Bomb Bay", slot: "barrel", tower: "bomber", fit: { count: 1 } },
+    bay: { name: "Wide Bomb Bay", slot: "barrel", tower: "bomber", fit: { count: 1, damage: 0.9 } },
     swept: { name: "Fast Loader", slot: "barrel", tower: "bomber", fit: { rate: 1.12 } },
     "heavy-bombs": { name: "Heavy Bombs", slot: "power", tower: "bomber", fit: { damage: 1.1 } },
     cluster: { name: "Cluster Bombs", slot: "power", tower: "bomber", fit: { radius: 1.15 } },

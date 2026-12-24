@@ -7,7 +7,7 @@ import { TOWER_KINDS } from "../src/content/towers";
 import type { BuilderId, Mission, PartId, RelicKind, TowerKind } from "../src/sim/types";
 import { type Role, roleOf, towerFor } from "./bot";
 import { crew } from "./crew";
-import type { HoldJob } from "./jobs";
+import type { HoldJob, HoldResult } from "./jobs";
 
 /**
  * How much tougher the aliens may be for the same result when the player has one part, a full set or one relic.
@@ -39,19 +39,25 @@ const asked: Ask[] = [];
 const ask = (label: string, missions: Mission[], towers: Ask["towers"], change: Change, mixed?: TowerKind[]) => asked.push({ label, missions, towers, change, mixed });
 async function answer() {
   const start = performance.now();
-  const plain = [...new Map(asked.flatMap((a) => a.missions.map((m) => [keyOf(m, a.towers), { do: "hold" as const, mission: m, towers: a.towers, from: 0.5, step: STEP }]))).entries()];
+  const plain = [...new Map(asked.flatMap((a) => a.missions.map((m) => [keyOf(m, a.towers), { do: "hold" as const, mission: m, towers: a.towers, from: START, step: STEP }]))).entries()];
   const base = new Map((await crew(plain.map(([, job]) => job), (j) => `plain ${j.mission.id}`)).map((r, i) => [plain[i][0], r]));
-  // What the plain defense holds without a scratch is not played again.
-  const jobs = asked.flatMap((a) => a.missions.map((m): HoldJob & { label: string } => ({ do: "hold", label: a.label, mission: a.change(m), towers: a.towers, from: Math.max(0.25, (base.get(keyOf(m, a.towers))?.safe ?? 0.5) / STEP ** 2), step: STEP, mixed: a.mixed })));
+  // What the plain defense holds nearly unharmed is not played again: up to there the result is taken as the same.
+  const jobs = asked.flatMap((a) => a.missions.map((m): HoldJob & { label: string } => ({ do: "hold", label: a.label, mission: a.change(m), towers: a.towers, from: START * STEP ** skipped(base.get(keyOf(m, a.towers))), step: STEP, mixed: a.mixed })));
   const results = await crew(jobs, (j) => `${j.label.trim()} ${j.mission.id}`);
   let next = 0;
   for (const { label, missions, towers } of asked) {
     const gains = missions.map((m) => [results[next++], base.get(keyOf(m, towers))] as const);
-    const sum = gains.reduce((total, [r, b]) => total + (r && b ? r.area - b.area : NaN), 0);
+    const sum = gains.reduce((total, [r, b]) => total + (r && b ? r.area + lentBy(b) - b.area : NaN), 0);
     console.log(label, percent(sum / missions.length));
   }
   console.log(`${plain.length + jobs.length} missions with rising toughness in ${((performance.now() - start) / 1000).toFixed(0)} s`);
 }
+/** Low enough for the weakest team, or nothing would be measured. */
+const START = 0.12;
+/** Tries left out, up to two before the plain defense first loses a tenth of the core. */
+const skipped = (plain?: HoldResult) => Math.max(0, (plain?.shares.findIndex((s) => s < 0.9) ?? 0) - 2);
+/** What the plain defense gained in the tries that were taken from it, and not as if it had held everything. */
+const lentBy = (plain: HoldResult) => plain.shares.slice(0, skipped(plain)).reduce((sum, s) => sum - (1 - s) * Math.log(STEP), 0);
 const keyOf = (m: Mission, towers: Ask["towers"]) => JSON.stringify([m.id, m.builder, towers, m.waves.length, m.waves[0]]);
 const percent = (log: number) => `${log < 0 ? "" : "+"}${((Math.exp(log) - 1) * 100).toFixed(0)}%`.padStart(5);
 

@@ -93,8 +93,8 @@ export const ENGINEER: Kit<EngineerTower, EngineerPart> = {
 
     "wide-lens": { name: "Wide Lens", slot: "barrel", tower: "pylon", fit: { radius: 1.3 } },
     "far-lens": { name: "Far Lens", slot: "barrel", tower: "pylon", fit: { range: 0.4 } },
-    "hot-core": { name: "Hot Core", slot: "power", tower: "pylon", fit: { damage: 1.1 } },
-    "fast-burn": { name: "Fast Burner", slot: "power", tower: "pylon", fit: { rate: 1.1 } },
+    "hot-core": { name: "Hot Core", slot: "power", tower: "pylon", fit: { damage: 1.08 } },
+    "fast-burn": { name: "Fast Burner", slot: "power", tower: "pylon", fit: { rate: 1.08 } },
 
     booster: { name: "Relay Booster", slot: "barrel", tower: "relay", fit: { jumps: 1 } },
     "long-arcs": { name: "Long Arcs", slot: "barrel", tower: "relay", fit: { radius: 1.25, range: 0.2 } },
@@ -109,7 +109,7 @@ export const ENGINEER: Kit<EngineerTower, EngineerPart> = {
     "sky-radar": { name: "Array Radar", slot: "barrel", tower: "array", fit: { range: 0.5 } },
     "fast-pods": { name: "Fast Pods", slot: "barrel", tower: "array", fit: { rate: 1.1 } },
     "heavy-pods": { name: "Heavy Pods", slot: "power", tower: "array", fit: { damage: 1.1 } },
-    "wide-pods": { name: "Wide Pods", slot: "power", tower: "array", fit: { radius: 1.15 } },
+    "wide-pods": { name: "Wide Pods", slot: "power", tower: "array", fit: { radius: 1.05 } },
 
     "stasis-port": { name: "Extra Port", slot: "barrel", tower: "stasis", fit: { port: 1 } },
     "long-stasis": { name: "Slow Clock", slot: "barrel", tower: "stasis", fit: { duration: 1.4 } },

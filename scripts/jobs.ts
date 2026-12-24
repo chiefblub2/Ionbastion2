@@ -46,8 +46,8 @@ export interface HoldJob {
 export interface HoldResult {
   /** The logarithm of the toughness it holds; the core that is left smooths the steps. */
   area: number;
-  /** The highest toughness it holds without a scratch: a stronger defense may start here. */
-  safe: number;
+  /** The core that was left at each toughness tried, as a share. */
+  shares: number[];
 }
 
 export type Job = RunJob | HoldJob;
@@ -85,17 +85,15 @@ const DRILLS = [1, 2, 2, 3];
 function hold({ mission, towers, from, step, mixed }: HoldJob): HoldResult {
   if (mixed) BUILDERS["mixed" as BuilderId] = { ...BUILDERS.gunner, towers: mixed };
   let area = Math.log(from);
-  let safe = from;
-  let whole = true;
+  const shares: number[] = [];
   for (let toughness = from, lost = 0; lost < 3; toughness *= step) {
     const { state } = play({ ...mission, toughness: (mission.toughness ?? 1) * toughness }, { drills: DRILLS, towers }).game;
     const share = state.status === "won" ? state.core / mission.core : 0;
-    whole &&= share === 1;
-    if (whole) safe = toughness;
+    shares.push(share);
     lost = share ? 0 : lost + 1;
     area += share * Math.log(step);
   }
-  return { area, safe };
+  return { area, shares };
 }
 
 parentPort?.on("message", (job: Job) => {
