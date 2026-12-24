@@ -1,11 +1,11 @@
 import { ALIENS } from "../content/aliens";
 import { TOWERS } from "../content/towers";
 import { canHit } from "./aliens";
-import { blast, strike, towerStats } from "./combat";
+import { blast, statsOf, strike } from "./combat";
 import type { Game } from "./game";
 import { infect } from "./mutation";
 import { coverage, dist, pathLength, pointAt } from "./path";
-import type { Alien, Attack, Point, Tower, TowerLevel, Trap } from "./types";
+import type { Alien, Attack, Layer, Point, Tower, TowerLevel, Trap } from "./types";
 
 /** Cells per second a blade rolls, seconds everything thrown is in the air, and how close an alien must come to a mine. */
 export const ROLL_SPEED = 4;
@@ -67,7 +67,8 @@ export function leaveCloud(game: Game, tower: Tower, stats: TowerLevel, spec: Sp
   for (const alien of inside(game, trap)) strike(game, tower, alien, stats.damage);
 }
 
-const walkers = (game: Game) => game.state.aliens.filter((a) => canHit(["ground"], a));
+const GROUND: Layer[] = ["ground"];
+const walkers = (game: Game) => game.state.aliens.filter((a) => canHit(GROUND, a));
 const inside = (game: Game, { distance, radius }: Extract<Trap, { kind: "cloud" }>) => {
   const { map } = game.mission;
   const at = pointAt(map, distance);
@@ -105,9 +106,9 @@ export function moveTraps(game: Game, dt: number) {
       }
       if (!trap.count || trap.roll <= 0 || trap.distance <= 0 || !tower) gone.add(trap);
     } else if (trap.kind === "mine") {
-      if (!tower || !maker || !walkers(game).some((a) => Math.abs(a.distance - trap.distance) <= STEP_ON)) continue;
+      if (!tower || !maker || !s.aliens.some((a) => Math.abs(a.distance - trap.distance) <= STEP_ON && canHit(GROUND, a))) continue;
       gone.add(trap);
-      const { damage, attack } = towerStats(game.mission, tower);
+      const { damage, attack } = statsOf(game, tower);
       blast(game, { at: pointAt(map, trap.distance), radius: (attack as Spec<"mines">).radius, amount: damage, type: TOWERS[tower.kind].type!, source: tower.id }, maker);
     } else {
       for (const alien of inside(game, trap)) {

@@ -2,7 +2,7 @@ import { ALIENS } from "../content/aliens";
 import { TOWERS } from "../content/towers";
 import { count, pick } from "./aim";
 import { canHit, layerOf } from "./aliens";
-import { around, strike } from "./combat";
+import { around, statsOf, strike } from "./combat";
 import type { Game } from "./game";
 import { RECOVERY, hold, infect, swarmChill } from "./mutation";
 import { coverage, dist, pathLength, pointAt } from "./path";
@@ -64,10 +64,10 @@ export function lead(game: Game, tower: Tower, stats: TowerLevel, spec: Squad, d
     else {
       const { post, from, to } = place;
       const slot = [0, 1, 2, 3, 4, 5].find((n) => !mine.some((r) => r.slot === n))!;
-      const robot: Robot = { id: s.nextId++, tower: tower.id, slot, post, from, to, distance: post, way: 1, hurt: 0, wait: 0 };
+      const robot: Robot = { id: s.nextId++, tower: tower.id, slot, post, from, to, distance: post, way: 1, hurt: 0, wait: 0, hits: undefined };
       s.robots.push(robot);
       mine.push(robot);
-      if (tower.lost && !--tower.lost) delete tower.lost;
+      if (tower.lost && !--tower.lost) tower.lost = undefined;
       tower.cooldown = tower.lost ? spec.rebuild : LAUNCH;
       game.emit({ type: "deploy", tower: tower.id, robot: robot.id });
     }
@@ -79,19 +79,29 @@ export function lead(game: Game, tower: Tower, stats: TowerLevel, spec: Squad, d
       const long = dist(tower, pointAt(map, robot.distance));
       robot.way = Math.max(0, robot.way - (WALK * dt) / Math.max(0.1, long));
       if (robot.way) continue;
-      delete robot.way;
+      robot.way = undefined;
     }
     const here = pointAt(map, robot.distance);
     const at = (a: Alien) => pointAt(map, a.distance);
-    const held = s.aliens.filter((a) => a.held?.by === robot.id && canHit(targets, a));
+    /** The oldest alien it holds, the next one that comes, and a boss on the way. */
+    let held: Alien | undefined;
+    let next: Alien | undefined;
+    let boss: Alien | undefined;
+    for (const a of s.aliens) {
+      if (a.held?.by === robot.id && (!held || a.id < held.id) && canHit(targets, a)) held = a;
+      const ahead = robot.distance - a.distance;
+      if (ahead <= -0.2) continue;
+      if (ALIENS[a.kind].phases) {
+        if (!boss && ahead > 0 && ahead < Math.max(spec.reach, 1.2) + ALIENS[a.kind].size && layerOf(a) === targets[0] && canHit(targets, a)) boss = a;
+      } else if (a.distance > robot.from - 1.5 && a.distance < robot.distance + 0.2 && (!next || a.distance > next.distance || (a.distance === next.distance && a.id < next.id)) && layerOf(a) === targets[0] && canHit(targets, a)) next = a;
+    }
     // It fights whoever it holds, then whoever is close enough.
     const inReach = (a: Alien) => dist(here, at(a)) <= spec.reach + ALIENS[a.kind].size;
-    const target = held.sort((a, b) => a.id - b.id)[0] ?? pick(game, tower, targets, stats.range + spec.reach, at, inReach);
-    if (!held.length) {
+    // Only asked for when it could change what the robot does.
+    const target = held ?? (robot.wait > 0 && (boss || !next) ? undefined : pick(game, tower, targets, stats.range + spec.reach, at, inReach));
+    if (!held) {
       // Towards the next alien that comes, never further than the tower's range; otherwise back to its post.
-      const next = s.aliens.filter((a) => layerOf(a) === targets[0] && canHit(targets, a) && a.distance > robot.from - 1.5 && a.distance < robot.distance + 0.2 && !ALIENS[a.kind].phases).sort((a, b) => b.distance - a.distance || a.id - b.id)[0];
       // It falls back in front of a boss and keeps firing for as long as the tower's range allows.
-      const boss = s.aliens.find((a) => ALIENS[a.kind].phases && layerOf(a) === targets[0] && canHit(targets, a) && a.distance < robot.distance && robot.distance - a.distance < Math.max(spec.reach, 1.2) + ALIENS[a.kind].size);
       const goal = boss ? Math.min(robot.to, Math.max(robot.distance, boss.distance + ALIENS[boss.kind].size + spec.reach * 0.7)) : next ? Math.max(robot.from, Math.min(robot.to, next.distance + reachOf(next))) : robot.post;
       const way = goal - robot.distance;
       if (boss || !target || !next) robot.distance += Math.max(-WALK * pass, Math.min(WALK * pass, way));
@@ -155,22 +165,22 @@ function fall(game: Game, robot: Robot, tower: Tower, stats: TowerLevel, spec: S
   }
 }
 function release(alien: Alien) {
-  delete alien.held;
+  alien.held = undefined;
   alien.free = alien.distance + BREAK;
 }
 
 /** Whether a robot stops an alien that is about to walk `step` cells. Bosses walk through robots and destroy them. */
 export function stopped(game: Game, alien: Alien, step: number, dt: number, squads: Squads) {
   const s = game.state;
-  if (alien.free !== undefined && alien.distance >= alien.free) delete alien.free;
+  if (alien.free !== undefined && alien.distance >= alien.free) alien.free = undefined;
   const layer = layerOf(alien);
   const boss = !!ALIENS[alien.kind].phases;
+  const reach = reachOf(alien) + 1e-9;
   for (const robot of s.robots) {
-    if (robot.way || (alien.held && alien.held.by !== robot.id)) continue;
+    const gap = robot.distance - alien.distance;
+    if (gap < 0 || gap - step > reach || robot.way || (alien.held && alien.held.by !== robot.id)) continue;
     const squad = squads.get(robot.tower);
     if (!squad || squad.layer !== layer) continue;
-    const gap = robot.distance - alien.distance;
-    if (gap < 0 || gap - step > reachOf(alien) + 1e-9) continue;
     if (boss) {
       if (gap < ALIENS[alien.kind].size) fall(game, robot, squad.tower, squad.stats, squad.spec);
       continue;
@@ -186,18 +196,18 @@ export function stopped(game: Game, alien: Alien, step: number, dt: number, squa
     return true;
   }
   // The robot has walked off, or was sold.
-  if (alien.held) delete alien.held;
+  if (alien.held) alien.held = undefined;
   return false;
 }
 
 /** What `stopped` needs to know about every tower with robots, once per tick. */
 export type Squads = Map<number, { tower: Tower; stats: TowerLevel; spec: Squad; /** Of the aliens its robots hold. */ layer: Layer }>;
-export function squadsOf(game: Game, stats: (tower: Tower) => TowerLevel): Squads {
+export function squadsOf(game: Game): Squads {
   const all: Squads = new Map();
   if (!game.state.robots.length) return all;
   for (const tower of game.state.towers) {
     if (!hasRobots(TOWERS[tower.kind].levels[0].attack)) continue;
-    const own = stats(tower);
+    const own = statsOf(game, tower);
     all.set(tower.id, { tower, stats: own, spec: own.attack as Squad, layer: TOWERS[tower.kind].targets[0] });
   }
   return all;
@@ -209,11 +219,11 @@ export function rally(game: Game) {
     robot.hurt = 0;
     robot.wait = 0;
     robot.distance = robot.post;
-    delete robot.way;
+    robot.way = undefined;
   }
   for (const tower of game.state.towers) {
     if (!tower.lost) continue;
-    delete tower.lost;
+    tower.lost = undefined;
     tower.cooldown = 0;
   }
 }

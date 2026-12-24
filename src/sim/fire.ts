@@ -2,7 +2,7 @@ import { ALIENS } from "../content/aliens";
 import { TOWERS } from "../content/towers";
 import { count, pick } from "./aim";
 import { callersOf, canHit, hardshipOf, layerOf } from "./aliens";
-import { around, strike, towerStats } from "./combat";
+import { around, statsOf, strike } from "./combat";
 import { command, hasDrones } from "./drones";
 import type { Game } from "./game";
 import { burn, relay } from "./links";
@@ -19,10 +19,10 @@ export function attack(game: Game, dt: number) {
   const callers = callersOf(game);
   for (const tower of s.towers) {
     const { cold, dust } = hardshipOf(game, tower, callers);
-    for (const what of ["cold", "dust"] as const) if (tower[what] && (tower[what].left -= dt) <= 0) delete tower[what];
+    for (const what of ["cold", "dust"] as const) if (tower[what] && (tower[what].left -= dt) <= 0) tower[what] = undefined;
     if (tower.stunned) {
       tower.stunned -= dt;
-      if (tower.stunned <= 0) delete tower.stunned;
+      if (tower.stunned <= 0) tower.stunned = undefined;
       continue;
     }
     // Cold lets time pass slower for a tower, whatever it counts.
@@ -31,7 +31,7 @@ export function attack(game: Game, dt: number) {
     const { attack: sort } = TOWERS[tower.kind].levels[0];
     const flight = hasDrones(sort) || hasRobots(sort);
     if (tower.cooldown > 0 && !flight) continue;
-    const own = towerStats(game.mission, tower);
+    const own = statsOf(game, tower);
     const stats = dust ? { ...own, range: own.range * (1 - dust) } : own;
     if (hasDrones(stats.attack)) {
       command(game, tower, stats, stats.attack, dt, pass);
@@ -86,7 +86,7 @@ function load(tower: Tower, { interval, attack }: TowerLevel, dt: number) {
     charge.left++;
     charge.next += interval;
   }
-  if (attack.kind === "gate" && charge.left >= attack.count) delete tower.charge;
+  if (attack.kind === "gate" && charge.left >= attack.count) tower.charge = undefined;
   return charge.left > 0;
 }
 

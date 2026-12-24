@@ -59,7 +59,7 @@ A `Kit`: towers with four levels, three genomes each (`crack`, `spores`, `stun` 
 
 ## 6. Balance
 
-1. `scripts/run-balance.ts -- 1-10 smart <builder>`, four ranges at once, 40 to 60 runs: as many wins as the Gunner within five of sixty.
+1. `scripts/run-balance.ts -- 60 smart <builder>` (under a minute, all cores): as many wins as the Gunner within five of sixty.
 2. `scripts/strength.ts -- swap <builder> <tower>` says how much stronger one tower is than the Gunner's in its role. Values near 0% do not mean that the six work together: play whole runs.
 3. Look at what gets through before changing values. The Trapper lost to groups of flyers, bosses and to a bot that spent too much on flyers, not to weak damage. The Commander lost every boss fight because robots stood still in front of bosses; falling back while firing fixed what more damage did not.
    Attacks that need closeness reach their targets for a much shorter time than a gun does, so they need more damage per ore. Compare how long they fight, not the numbers in the data.

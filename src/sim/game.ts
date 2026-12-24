@@ -130,7 +130,7 @@ export class Game {
         const cost = buildPrice(this.mission, c.tower);
         if (!this.pay(cost)) return no("no-ore");
         const id = s.nextId++;
-        s.towers.push({ id, kind: c.tower, x: c.x, y: c.y, level: this.mission.mods?.start?.level ?? 1, cooldown: 0, spent: cost, priority: TOWERS[c.tower].priority ?? "first", damageDealt: 0, kills: 0 });
+        s.towers.push({ id, kind: c.tower, x: c.x, y: c.y, level: this.mission.mods?.start?.level ?? 1, cooldown: 0, spent: cost, priority: TOWERS[c.tower].priority ?? "first", damageDealt: 0, kills: 0, aim: undefined, stunned: undefined, cold: undefined, dust: undefined, shots: undefined, charged: undefined, charge: undefined, links: undefined, lost: undefined });
         relink(this);
         this.emit({ type: "build", at: { x: c.x, y: c.y } });
         return { ok: true, id };
@@ -216,10 +216,10 @@ export class Game {
     // Mines stay for the next wave, gates load up again.
     s.traps = s.traps.filter((t) => t.kind === "mine");
     for (const t of s.towers) {
-      delete t.stunned;
-      delete t.cold;
-      delete t.dust;
-      delete t.charge;
+      t.stunned = undefined;
+      t.cold = undefined;
+      t.dust = undefined;
+      t.charge = undefined;
     }
     rally(this);
     const bonus = waveBonus(this.mission, s.wave);

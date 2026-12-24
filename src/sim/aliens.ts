@@ -3,22 +3,31 @@ import { fitOf } from "./fit";
 import type { Game } from "./game";
 import { swarmArmor, swarmHp, swarmRegrow, swarmRush, swarmSpeed } from "./mutation";
 import { squadsOf, stopped } from "./troops";
-import { towerStats } from "./combat";
 import { dist, pathLength, pointAt } from "./path";
 import type { Alien, AlienKind, BossPhase, DamageType, Drill, Hardship, Layer, Point, Swarm, Tower } from "./types";
+
+type Optional<T> = { [K in keyof T]-?: undefined extends T[K] ? K : never }[keyof T];
+/** Every field an alien can ever have. Objects that all have the same fields are much faster to read, so nothing is ever deleted either: absent is `undefined`. */
+const BLANK: Record<Optional<Alien>, undefined> = {
+  screech: undefined, heat: undefined, regrow: undefined, storm: undefined, spring: undefined, ice: undefined, risen: undefined, leap: undefined, leapt: undefined, winded: undefined,
+  guard: undefined, adapt: undefined, hurt: undefined, held: undefined, free: undefined, crust: undefined, slow: undefined, acid: undefined, crack: undefined, spores: undefined, stun: undefined, down: undefined, drag: undefined,
+};
 
 export function spawn(game: Game, kind: AlienKind, distance = 0) {
   const s = game.state;
   const { hp: base, heal, phases } = ALIENS[kind];
   const hp = Math.round(base * (1 + game.mission.hpGrowth * (s.wave - 1)) * swarmHp(game.mission.swarm) * (game.mission.toughness ?? 1) * (phases ? (game.mission.bossHp ?? 1) : 1));
-  const alien: Alien = { id: s.nextId++, kind, hp, maxHp: hp, distance: Math.max(0, distance), pace: 1, act: heal?.interval ?? phases?.[0].brood.every ?? 0 };
+  const alien: Alien = { id: s.nextId++, kind, hp, maxHp: hp, distance: Math.max(0, distance), pace: 1, act: heal?.interval ?? phases?.[0].brood.every ?? 0, ...BLANK };
   const crust = ALIENS[kind].crust ?? phases?.[0].crust?.hits;
   if (crust) alien.crust = crust;
   s.aliens.push(alien);
   return alien;
 }
 
-export const burrowOf = (alien: Pick<Alien, "kind" | "hp" | "maxHp">) => ALIENS[alien.kind].burrow ?? phaseOf(alien)?.burrow;
+export function burrowOf(alien: Pick<Alien, "kind" | "hp" | "maxHp">) {
+  const def = ALIENS[alien.kind];
+  return def.burrow ?? (def.phases && phaseOf(alien)?.burrow);
+}
 
 /** Underground it is out of reach of everything. Follows from the distance alone. */
 export function isBelow(alien: Pick<Alien, "kind" | "distance" | "hp" | "maxHp">) {
@@ -28,15 +37,16 @@ export function isBelow(alien: Pick<Alien, "kind" | "distance" | "hp" | "maxHp">
 
 /** On the ground or in the air right now. A flyer in a net is on the ground; some take off for a part of the way. */
 export function layerOf(alien: Pick<Alien, "kind" | "distance" | "down">): Layer {
-  const { layer, glide } = ALIENS[alien.kind];
   if (alien.down) return "ground";
+  const { layer, glide } = ALIENS[alien.kind];
   return glide && alien.distance % glide.period >= glide.period - glide.above ? "air" : layer;
 }
 /** A flyer in a net can be hit by everything, a frozen alien by nothing. */
 export const canHit = (targets: Layer[], alien: Alien) => alien.hp > 0 && !alien.ice && (!!alien.down || targets.includes(layerOf(alien))) && !isBelow(alien);
 
 export function phaseOf(alien: Pick<Alien, "kind" | "hp" | "maxHp">): BossPhase | undefined {
-  return ALIENS[alien.kind].phases?.findLast((p) => alien.hp <= alien.maxHp * p.below);
+  const { phases } = ALIENS[alien.kind];
+  return phases?.findLast((p) => alien.hp <= alien.maxHp * p.below);
 }
 
 /** Armor right now, its own and the swarm's; acid halves it. */
@@ -46,18 +56,23 @@ export function armorOf(alien: Alien, swarm?: Swarm) {
   return (own + swarmArmor(swarm)) * (alien.acid ? 0.5 : 1);
 }
 
+const EASY: Readonly<Record<Hardship, number>> = { cold: 0, dust: 0 };
 /** What aliens nearby and storms take from a tower right now, as shares of its fire rate and range. The strongest of each counts. */
-export function hardshipOf(game: Game, tower: Tower, callers = callersOf(game)) {
+export function hardshipOf(game: Game, tower: Tower, callers = callersOf(game)): Readonly<Record<Hardship, number>> {
+  if (!callers.length && !tower.cold && !tower.dust) return EASY;
   const worst = { cold: tower.cold?.share ?? 0, dust: tower.dust?.share ?? 0 };
   for (const { at, aura } of callers) if (aura.share > worst[aura.what] && dist(at, tower) <= aura.radius) worst[aura.what] = aura.share;
   return worst;
 }
 /** Aliens whose neighbourhood is hard on towers. Underground or frozen they do nothing. */
-export const callersOf = (game: Game) =>
-  game.state.aliens.flatMap((a) => {
+export function callersOf(game: Game) {
+  const callers: { at: Point; aura: NonNullable<(typeof ALIENS)[AlienKind]["aura"]> }[] = [];
+  for (const a of game.state.aliens) {
     const { aura } = ALIENS[a.kind];
-    return aura && a.hp > 0 && !a.ice && !isBelow(a) ? [{ at: pointAt(game.mission.map, a.distance), aura }] : [];
-  });
+    if (aura && a.hp > 0 && !a.ice && !isBelow(a)) callers.push({ at: pointAt(game.mission.map, a.distance), aura });
+  }
+  return callers;
+}
 
 /** A storm over the towers around: the worse one stays, an equal one starts over. */
 export function storm(game: Game, at: Point, { what, radius, share, time }: { what: Hardship; radius: number; share: number; time: number }) {
@@ -88,8 +103,8 @@ const NONE = { others: [] as Alien[], share: 0 };
 /** Whom a Binder nearby makes take a share of the damage. Binders and bosses stay out of it, so killing the Binder first always pays. */
 export function linkedTo(game: Game, alien: Alien) {
   const { link: own, phases } = ALIENS[alien.kind];
+  if (own || phases || !game.state.aliens.some((a) => ALIENS[a.kind].link && a.hp > 0)) return NONE;
   const binders = game.state.aliens.filter((a) => a.hp > 0 && ALIENS[a.kind].link);
-  if (!binders.length || own || phases) return NONE;
   const { map } = game.mission;
   const at = pointAt(map, alien.distance);
   const binder = binders.find((b) => dist(at, pointAt(map, b.distance)) <= ALIENS[b.kind].link!.radius);
@@ -113,14 +128,14 @@ export function moveAliens(game: Game, dt: number) {
   const speed = swarmSpeed(game.mission.swarm);
   const regrow = swarmRegrow(game.mission.swarm);
   const rush = swarmRush(game.mission.swarm);
-  const squads = squadsOf(game, (t) => towerStats(game.mission, t));
+  const squads = squadsOf(game);
   for (const alien of [...s.aliens]) {
     const def = ALIENS[alien.kind];
     // The burst of a robot may have killed it on the way.
     if (alien.hp <= 0) continue;
     if (alien.ice) {
       alien.pace = 0;
-      if ((alien.ice -= dt) <= 0) delete alien.ice;
+      if ((alien.ice -= dt) <= 0) alien.ice = undefined;
       continue;
     }
     const phase = phaseOf(alien);
@@ -129,19 +144,19 @@ export function moveAliens(game: Game, dt: number) {
     if (alien.slow) {
       alien.pace *= alien.slow.factor;
       alien.slow.left -= dt;
-      if (alien.slow.left <= 0) delete alien.slow;
+      if (alien.slow.left <= 0) alien.slow = undefined;
     }
     // Bosses are too big to regrow at the full rate.
     if (regrow) alien.hp = Math.min(alien.maxHp, alien.hp + alien.maxHp * regrow * (phase ? 0.15 : 1) * dt);
-    if (alien.crack && (alien.crack.left -= dt) <= 0) delete alien.crack;
-    if (alien.spores && (alien.spores.left -= dt) <= 0) delete alien.spores;
+    if (alien.crack && (alien.crack.left -= dt) <= 0) alien.crack = undefined;
+    if (alien.spores && (alien.spores.left -= dt) <= 0) alien.spores = undefined;
     if (alien.stun) {
       if (alien.stun.left > 0) {
         alien.stun.left -= dt;
         alien.pace = 0;
         continue;
       }
-      if ((alien.stun.rest -= dt) <= 0) delete alien.stun;
+      if ((alien.stun.rest -= dt) <= 0) alien.stun = undefined;
     }
     if (alien.drag) {
       if (alien.drag.left > 0) {
@@ -151,11 +166,11 @@ export function moveAliens(game: Game, dt: number) {
         alien.pace = -step / (def.speed * dt);
         continue;
       }
-      if (alien.distance >= alien.drag.until) delete alien.drag;
+      if (alien.distance >= alien.drag.until) alien.drag = undefined;
     }
     if (alien.down) {
       alien.pace *= DOWN_PACE;
-      if ((alien.down.left -= dt) <= 0) delete alien.down;
+      if ((alien.down.left -= dt) <= 0) alien.down = undefined;
     }
     alien.act = Math.max(0, alien.act - dt);
     if (def.bite) bite(game, alien);
@@ -168,7 +183,7 @@ export function moveAliens(game: Game, dt: number) {
     if (alien.leap) {
       const step = Math.min(alien.leap, LEAP_SPEED * dt);
       alien.leap -= step;
-      if (alien.leap <= 0) delete alien.leap;
+      if (alien.leap <= 0) alien.leap = undefined;
       alien.pace = step / (def.speed * dt);
     }
     if (squads.size && !alien.leap && !isBelow(alien) && stopped(game, alien, def.speed * alien.pace * dt, dt, squads)) {
@@ -255,24 +270,24 @@ function rage(game: Game, alien: Alien, phase: BossPhase, dt: number) {
     alien.regrow = (alien.regrow ?? phase.crust.every) - dt;
     if (alien.regrow <= 0) {
       alien.crust = phase.crust.hits;
-      delete alien.regrow;
+      alien.regrow = undefined;
     }
-  } else if (!phase.crust) delete alien.crust;
+  } else if (!phase.crust) alien.crust = undefined;
   if (phase.adapt) {
     alien.adapt = (alien.adapt ?? phase.adapt.every / 2) - dt;
     if (alien.adapt <= 0) {
       alien.adapt = phase.adapt.every;
       const [top] = (Object.entries(alien.hurt ?? {}) as [DamageType, number][]).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
-      delete alien.hurt;
+      alien.hurt = undefined;
       if (top && top[0] !== alien.guard) {
         alien.guard = top[0];
         game.emit({ type: "adapt", alien: alien.id, at, damage: top[0] });
       }
     }
   } else if (alien.guard || alien.adapt !== undefined) {
-    delete alien.guard;
-    delete alien.adapt;
-    delete alien.hurt;
+    alien.guard = undefined;
+    alien.adapt = undefined;
+    alien.hurt = undefined;
   }
   if (phase.heat) {
     const { radius, time, every, burn } = phase.heat;

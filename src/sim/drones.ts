@@ -56,7 +56,7 @@ export function command(game: Game, tower: Tower, stats: TowerLevel, spec: Fligh
     const target = choose();
     if (target) {
       const slot = [0, 1, 2, 3, 4, 5].find((n) => !mine.some((d) => d.slot === n))!;
-      const drone: Drone = { id: s.nextId++, tower: tower.id, slot, x: tower.x, y: tower.y, wait: 0, target: target.id };
+      const drone: Drone = { id: s.nextId++, tower: tower.id, slot, x: tower.x, y: tower.y, wait: 0, target: target.id, streak: undefined, run: undefined };
       if (spec.kind === "bombs") drone.run = { left: spec.count };
       s.drones.push(drone);
       mine.push(drone);
@@ -78,9 +78,9 @@ export function command(game: Game, tower: Tower, stats: TowerLevel, spec: Fligh
     if (target && (!canHit(targets, target) || dist(tower, at(target)) > stats.range + 0.3)) target = undefined;
     if (!target && (!drone.run || drone.run.left)) target = choose(drone);
     if (target?.id !== drone.target) {
-      delete drone.streak;
+      drone.streak = undefined;
       if (target) drone.target = target.id;
-      else delete drone.target;
+      else drone.target = undefined;
     }
     if (!target) {
       if (fly(drone, tower, step, 0.05)) gone.add(drone);
@@ -122,8 +122,8 @@ function bombRun(game: Game, tower: Tower, stats: TowerLevel, spec: Spec<"bombs"
   if (run.left && run.at > 0) return;
   // Empty: home, without looking for anything on the way.
   run.left = 0;
-  delete run.at;
-  delete drone.target;
+  run.at = undefined;
+  drone.target = undefined;
 }
 
 type Act = { [K in Exclude<Flight["kind"], "bombs">]: (game: Game, tower: Tower, stats: TowerLevel, spec: Spec<K>, drone: Drone, target: Alien) => void };
@@ -139,7 +139,7 @@ const ACT: Act = {
   },
   douse(game, tower, stats, spec, drone, target) {
     // On to the next one.
-    delete drone.target;
+    drone.target = undefined;
     for (const alien of around(game, tower, place(game)(target), spec.radius, place(game))) {
       strike(game, tower, alien, stats.damage);
       if (!alien.acid || alien.acid.dps <= spec.dps) alien.acid = { dps: spec.dps, left: spec.duration, source: tower.id };

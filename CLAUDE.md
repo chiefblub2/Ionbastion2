@@ -8,9 +8,9 @@ Notes for agents working on ION BASTION 2: XENO. Design and progress: `docs/desi
 npm run dev      # game on :4180
 npm test         # unit tests
 npm run build    # tsc --noEmit && vite build
-npx vite-node scripts/run-balance.ts -- 40       # bot plays whole runs with different plans, a few minutes; `-- 1-40 smart` plays those seeds with that plan only (start several at once); `act2` and `act3` start at the way into that act, `level3` sets the difficulty, `trapper` the builder, `frost dune` the races act by act, `once` stops after one act
+npx vite-node scripts/run-balance.ts -- 60 smart builders   # bot plays whole runs on all cores: 60 with each builder, under two minutes; without `smart` every plan (single damage types, no drills …); `trapper pilot` for some builders, `41-80` for other seeds; `act2` and `act3` start at the way into that act, `level3` sets the difficulty, `frost dune` the races act by act, `once` stops after one act
 npx vite-node scripts/balance.ts                 # the same for single missions without mutations
-npx vite-node scripts/strength.ts -- mortar flak   # how much tougher aliens may be with one part, a full set or one relic (`relics`, `strong`, a relic's id); `swap <builder> [tower]` compares its towers with the Gunner's, `swap whole <builder>` all six at once; a minute or two each, start several at once
+npx vite-node scripts/strength.ts -- mortar flak   # how much tougher aliens may be with one part, a full set or one relic (a builder for all its towers, `relics`, `strong`, a relic's id); `swap <builder> [tower]` compares its towers with the Gunner's, `swap whole <builder>` all six at once; about 15 s per tower
 npx vite-node scripts/wave-lists.ts -- 1-34      # how hard each wave list and special wave is; `act2`, `act3` for the later acts; about a minute, start several ranges at once
 # with `npm run dev` running (headless Chrome, software WebGL):
 npx vite-node scripts/playtest.ts                # real mouse and keyboard plays a whole run through the interface, then a wave with every builder and the boss of every race; `acts`, `builders`, `races` for one part, a minute or two each
@@ -80,6 +80,8 @@ Run `npm test` and `npm run build` before every push. Every push to `main` deplo
 - `run/record.ts` is the history of finished runs (`xeno:record`). `settle` counts a run once and leaves `Run.counted` on it; `openTo` says which difficulties a player may choose. A daily run is an ordinary run with the seed of its day (`Run.daily`, UTC); `begin` in `main.ts` drops the journal, because a second try has the same seed and mission ids.
 - `ui/screens.ts` draws everything outside a mission. After a mission it shows one thing at a time (`rewardSteps`); the steps are display only, the run knows just `reward` or `act`. `newsOf` in `run.ts` says where a new mutation comes from.
 - `ui/guide.ts` gives the hints of the first mission, one thought at a time, and names the button each is about.
+- `scripts/crew.ts` spreads the jobs of `scripts/jobs.ts` over all cores, so start one balance script at a time. Nothing can hang: `play` in `bot.ts` stops with an error after ten minutes of game time in one wave, and a job that takes over 60 s is ended and reported (`FAILED …`, exit code 1). Such a report is a mistake in the rules, usually something that holds aliens for ever.
+- Speed of the simulation: an absent field of an alien, tower, robot or drone is set to `undefined`, never deleted, and `spawn` lists them all (`BLANK`); objects that lose fields are read several times slower. Read a standing tower's values through `statsOf`, which remembers them.
 - Balance goal: a mixed defense wins far more runs than any single damage type, and neither drills first nor no drills is best. Of the runs that reach a later act the mixed one wins about half of that act. Every difficulty wins less than the one before, the highest still sometimes.
 
 ## Data layer

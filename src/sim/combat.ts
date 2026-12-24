@@ -34,6 +34,19 @@ export function towerStats({ map, mods = BASE_MODS, parts }: Partial<Pick<Missio
   };
 }
 
+type Known = Pick<Tower, "kind" | "level" | "x" | "y" | "links"> & Pick<Mission, "map" | "mods" | "parts"> & { stats: TowerLevel };
+const known = new WeakMap<Tower, Known>();
+/** The values of a tower that stands, worked out again only when something about it has changed. Not to be written to. */
+export function statsOf({ mission }: Game, tower: Tower): TowerLevel {
+  const { map, mods, parts } = mission;
+  const { kind, level, x, y, links } = tower;
+  const last = known.get(tower);
+  if (last && last.level === level && last.links === links && last.map === map && last.mods === mods && last.parts === parts && last.x === x && last.y === y && last.kind === kind) return last.stats;
+  const stats = towerStats(mission, tower);
+  known.set(tower, { kind, level, x, y, links, map, mods, parts, stats });
+  return stats;
+}
+
 /** What a new tower costs; it may start above the first level. */
 export function buildPrice({ mods = BASE_MODS, parts }: Pick<Mission, "mods" | "parts">, kind: TowerKind) {
   const { level, price } = mods.start ?? { level: 1, price: 1 };
@@ -61,7 +74,7 @@ export function damage(game: Game, alien: Alien, { amount, type, source, overTim
     if (overTime) return;
     alien.crust--;
     game.emit({ type: "crust", alien: alien.id, at: pointAt(map, alien.distance), left: alien.crust });
-    if (!alien.crust) delete alien.crust;
+    if (!alien.crust) alien.crust = undefined;
     return;
   }
   const before = phaseOf(alien);
@@ -97,7 +110,7 @@ export function damage(game: Game, alien: Alien, { amount, type, source, overTim
     alien.risen = true;
     alien.hp = alien.maxHp * def.rises.share;
     alien.ice = def.rises.time;
-    for (const mark of ["slow", "acid", "crack", "spores", "stun", "drag"] as const) delete alien[mark];
+    for (const mark of ["slow", "acid", "crack", "spores", "stun", "drag"] as const) alien[mark] = undefined;
     game.emit({ type: "freeze", alien: alien.id, at });
     return;
   }
@@ -130,12 +143,12 @@ export function damage(game: Game, alien: Alien, { amount, type, source, overTim
 }
 
 export function tickAcid(game: Game, dt: number) {
-  for (const alien of [...game.state.aliens]) {
+  for (const alien of game.state.aliens.filter((a) => a.acid)) {
     const acid = alien.acid;
     if (!acid || alien.ice) continue;
     damage(game, alien, { amount: acid.dps * Math.min(dt, acid.left), type: "acid", source: acid.source, overTime: true });
     acid.left -= dt;
-    if (acid.left <= 0) delete alien.acid;
+    if (acid.left <= 0) alien.acid = undefined;
   }
 }
 
@@ -147,7 +160,7 @@ export function strike(game: Game, tower: Tower, alien: Alien, amount: number) {
 }
 
 export const around = (game: Game, tower: Tower, center: Point, radius: number, at: (a: Alien) => Point) =>
-  game.state.aliens.filter((a) => canHit(TOWERS[tower.kind].targets, a) && dist(center, at(a)) <= radius);
+  game.state.aliens.filter((a) => dist(center, at(a)) <= radius && canHit(TOWERS[tower.kind].targets, a));
 
 /** Full damage in the inner half of a blast, half of it at the rim. */
 export function blast(game: Game, { at, radius, amount, type, source }: { at: Point; radius: number; amount: number; type: DamageType; source: number }, tower?: Tower) {

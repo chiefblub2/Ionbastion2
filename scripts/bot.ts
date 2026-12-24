@@ -2,7 +2,7 @@ import { ALIENS } from "../src/content/aliens";
 import { towersOf } from "../src/content/builders";
 import { TOWERS } from "../src/content/towers";
 import { RAISED_RANGE } from "../src/content/economy";
-import { Game, topLevel } from "../src/sim/game";
+import { Game, STEP, topLevel } from "../src/sim/game";
 import { damageFactor, pierceOf } from "../src/sim/mutation";
 import { drillPrice } from "../src/sim/mining";
 import { towerStats } from "../src/sim/combat";
@@ -62,6 +62,9 @@ function demand(mission: Mission, wave: number): Record<TowerKind, number> {
   }
   return Object.fromEntries(towersOf(mission).map((k) => [k, want[roleOf(k)] * factor(k)])) as Record<TowerKind, number>;
 }
+
+/** Ten minutes of game time. The longest waves take less than three, so a wave that is still running then never ends: a mistake in the rules. */
+const MOST_TICKS = 600 / STEP;
 
 /** Plays a mission between waves only: drills first up to the plan, then the best free cell or the cheapest upgrade. */
 export function play(mission: Mission, plan: Plan) {
@@ -147,7 +150,15 @@ export function play(mission: Mission, plan: Plan) {
       }
     }
     game.command({ type: "wave" });
-    while ((game.state.status as Status) === "wave") game.tick();
+    const { tick: start, wave } = game.state;
+    while ((game.state.status as Status) === "wave") {
+      game.tick();
+      if (game.state.tick - start < MOST_TICKS) continue;
+      const left = [...new Set(game.state.aliens.map((a) => a.kind))].map((k) => `${game.state.aliens.filter((a) => a.kind === k).length} ${k}`);
+      throw new Error(`Wave ${wave} of ${mission.id} does not end (${mission.builder ?? "gunner"}): ${left.join(", ")} still there after ${MOST_TICKS * STEP} s`);
+    }
+    // Nobody looks at them here, and thousands of them cost time.
+    game.drain();
     lives.push(game.state.core);
   }
   return { game, lives };

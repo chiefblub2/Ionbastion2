@@ -1,6 +1,6 @@
 import { TOWERS } from "../content/towers";
 import { canHit } from "./aliens";
-import { around, strike, towerStats } from "./combat";
+import { around, statsOf, strike } from "./combat";
 import { fitOf } from "./fit";
 import type { Game } from "./game";
 import { dist } from "./path";
@@ -83,7 +83,7 @@ export function feed(game: Game, tower: Tower, alien: Alien) {
   let best: { dps: number; duration: number; source: number } | undefined;
   for (const pump of linked(game, tower)) {
     if (pump.stunned || TOWERS[pump.kind].levels[0].attack.kind !== "pump") continue;
-    const { attack } = towerStats(game.mission, pump);
+    const { attack } = statsOf(game, pump);
     if (attack.kind === "pump" && attack.dps * attack.share > (best?.dps ?? 0)) best = { dps: attack.dps * attack.share, duration: attack.duration, source: pump.id };
   }
   if (best && (!alien.acid || alien.acid.dps <= best.dps)) alien.acid = { dps: best.dps, left: best.duration, source: best.source };
