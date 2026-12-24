@@ -7,7 +7,7 @@ import { launch } from "./browser";
 
 /**
  * The proposals for the drill beside the one of today, into `shots/drills/` (`npm run dev` running):
- * `-- mole wheel` picks some, `film` adds the frames of a loop at level 3, `board` a mission with drills of every level.
+ * `-- crane crown` picks some, `film` adds the frames of a loop at level 3, `board` a mission with drills of every level.
  */
 type Hook = { __xeno: { go: (run: Run) => void; exhibit: () => Showcase; game: any; view: any; command: (c: object) => { ok: boolean; id?: number } } };
 const args = process.argv.slice(2).filter((a) => a !== "--");
@@ -42,8 +42,8 @@ async function exhibit(names: string[]) {
     deposit.setLeft(0.8);
     shop.table.add(deposit.group);
   }, homeRun(5, { builder: "gunner" }));
-  const take = (name: string, level: number, t: number, yaw: number) =>
-    page.evaluate(({ name, level, t, yaw }) => {
+  const take = (name: string, level: number, t: number, yaw: number, busy = true) =>
+    page.evaluate(({ name, level, t, yaw, busy }) => {
       const shop = (window as never as Hook).__xeno.exhibit() as any;
       if (shop.shown !== name + level) {
         history.replaceState(null, "", `?drill=${name}`);
@@ -54,17 +54,19 @@ async function exhibit(names: string[]) {
         shop.shown = name + level;
       }
       const { gears, barrel } = shop.model;
-      if (gears) for (const g of gears) g.move(g.piece, t, true);
+      // Often enough for what comes to its place little by little.
+      if (gears) for (let i = 0; i < 90; i++) for (const g of gears) g.move(g.piece, t, busy);
       else { barrel.rotation.y = -9 * t; barrel.position.y = Math.sin(t * 2.2) * 0.05; }
       for (let i = 0; i < 2; i++) { shop.yaw = yaw; shop.rest = 9; shop.frame.call(shop, 0.001); }
       return [...document.querySelectorAll("canvas")].find((c) => c.width > 100)!.toDataURL("image/jpeg", 0.93);
-    }, { name, level, t, yaw });
+    }, { name, level, t, yaw, busy });
   for (const name of names) {
   const triangles: number[] = [];
   if (!film) for (const level of [1, 2, 3, 4]) {
     save(`${name}-${level}`, await take(name, level, 1.35, 2.62));
     triangles.push(await page.evaluate(() => { let n = 0; ((window as never as Hook).__xeno.exhibit() as any).model.root.traverse((m: any) => (n += m.geometry ? m.geometry.index.count / 3 : 0)); return n; }));
   }
+  if (!film) save(`${name}-idle`, await take(name, 3, 1.35, 2.62, false));
   if (film) for (const level of [3]) for (let i = 0; i < FRAMES; i++) save(`film-${name}-${level}-${String(i).padStart(2, "0")}`, await take(name, level, i / 15, 2.62));
   console.log(name, "triangles by level", triangles.join(" "));
   }

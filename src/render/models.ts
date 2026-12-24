@@ -428,15 +428,16 @@ export function createModel(kind: TowerKind | "drill", level: number, genes: Gen
   barrel.add(mesh(d.barrel));
   head.add(mesh(d.head), barrel);
   root.add(mesh(d.base), head);
-  const gears = d.gears?.map(({ at, axis, move }, i) => {
+  const gears: Model["gears"] = d.gears && [];
+  d.gears?.forEach(({ at, axis, on, move }, i) => {
     const seat = new Group();
     const piece = new Group();
     seat.position.set(...at);
     if (axis) seat.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), new Vector3(...axis));
     piece.add(mesh(d.turning![i]));
-    root.add(seat.add(piece));
+    (on === undefined ? root : gears![on].piece).add(seat.add(piece));
     move(piece, 0, false);
-    return { piece, move };
+    gears!.push({ piece, move });
   });
   return { gears, root, head, barrel, muzzle: d.muzzle, pitch: d.pitch, recoil: d.recoil, docks: d.docks };
 }

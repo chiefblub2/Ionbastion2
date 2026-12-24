@@ -1,8 +1,8 @@
-import { BufferAttribute, BufferGeometry, type Object3D, Quaternion, Vector3 } from "three";
+import { BoxGeometry, BufferAttribute, BufferGeometry, CylinderGeometry, type Object3D, Quaternion, Vector3 } from "three";
 import type { Design } from "./models";
 import { DARK, ION, LAMP, RUBBER, STEEL } from "./palette";
 import { type Finish, Parts, ball, box, cyl, gem, limb, plate, ring, slab, turned } from "./surface";
-import { CERAMIC, GILT, HAZARD, PI, SIDES } from "./towers/kit";
+import { CERAMIC, GILT, PI, SIDES } from "./towers/kit";
 
 /** Five proposals for the drill, tried with `?drill=<name>`; pictures of all with `scripts/drills.ts`. */
 type P3 = [number, number, number];
@@ -12,6 +12,8 @@ export interface Gear {
   parts: Parts;
   at: P3;
   axis?: P3;
+  /** Rides on the gear with this number, an earlier one. */
+  on?: number;
   /** Its place after `t` seconds of work; `busy` while it works. */
   move: (piece: Object3D, t: number, busy: boolean) => void;
 }
@@ -55,12 +57,6 @@ function thread(length: number, turns: number, thick: number, wide: (k: number) 
   return g;
 }
 
-/** Slowly there, quickly back. */
-const stroke = (t: number, slow = 0.78) => {
-  const p = t - Math.floor(t);
-  const k = p < slow ? p / slow : 1 - (p - slow) / (1 - slow);
-  return k * k * (3 - 2 * k);
-};
 const machine = (base: Parts, gears: Gear[]): Design => ({ base, head: new Parts(), barrel: new Parts(), headY: 0, barrelAt: [0, 0, 0], muzzle: 0, pitch: 0, recoil: 0, bores: [], bulk: 0, gears });
 
 /** A bin full of ore, open at the top. */
@@ -72,167 +68,7 @@ function bin(p: Parts, coat: Finish, at: P3, [w, h, d]: P3, turn = 0) {
   for (let i = 0; i < n; i++) p.add(gem(Math.min(w, d) * 0.3), ORE, { at: place(((i % 2) - 0.5) * w * 0.25, h + 0.012, ((i + 0.5) / n - 0.5) * d * 0.86), rot: [i, i * 2, 0] });
 }
 
-/** 1: an open mast of four beams; the drive climbs up and rides down with a real auger under it. */
-function derrick(level: number, coat: Finish): Design {
-  const base = new Parts();
-  const tall = 0.97 + level * 0.03;
-  const thick = 0.05 + level * 0.005;
-  const at = (k: number, t: number): P3 => {
-    const a = PI / 4 + (k * PI) / 2;
-    const r = 0.52 - 0.4 * t;
-    return [Math.cos(a) * r, t * tall, Math.sin(a) * r];
-  };
-  for (let k = 0; k < 4; k++) {
-    base.add(beam(at(k, 0), at(k, 1), thick), coat);
-    for (const t of level > 2 ? [0.42, 0.66, 0.85] : [0.42, 0.72]) base.add(beam(at(k, t), at(k + 1, t), 0.032), DARK);
-    base.add(beam(at(k, 0.42), at(k + 1, level > 2 ? 0.66 : 0.72), 0.022), STEEL).add(beam(at(k + 1, 0.42), at(k, level > 2 ? 0.66 : 0.72), 0.022), STEEL);
-  }
-  base.around(4, plate(0.1 + level * 0.006, 0.05, 6, 0.012), DARK, { radius: 0.51, start: PI / 4 });
-  // The crown with the wheel the cable runs over.
-  base.add(box(0.25, 0.07, 0.25, 0.02), level > 3 ? GILT : DARK, { at: [0, tall, 0] });
-  base.add(ring(0.075, 0.02, 20), STEEL, { at: [0, tall + 0.08, 0], rot: [PI / 2, 0, 0] });
-  base.add(cyl(0.03, 0.03, 0.1, 10), LAMP, { at: [0, tall + 0.08, 0], rot: [PI / 2, 0, 0] });
-  // The engine beside it, then bins, armour and tanks.
-  base.add(box(0.2, 0.16, 0.3, 0.03), coat, { at: [-0.47, 0.1, 0] });
-  base.add(box(0.21, 0.03, 0.2, 0.008), LAMP, { at: [-0.47, 0.12, 0] });
-  base.add(cyl(0.025, 0.025, 0.2, 10), STEEL, { at: [-0.49, 0.26, 0.09] });
-  if (level > 1) bin(base, coat, [0.47, 0, 0], [0.2, 0.19, 0.36]);
-  if (level > 2) {
-    base.around(4, slab([[0.38, 0], [0.62, 0], [0.6, 0.12], [0.42, 0.42], [0.36, 0.42]], 0.11, 0.018), coat, { radius: 0, start: PI / 4 });
-    for (const x of SIDES) base.add(cyl(0.085, 0.085, 0.3, 16), CERAMIC, { at: [x * 0.1, 0.17, -0.5] }).add(cyl(0.09, 0.09, 0.03, 16), ION, { at: [x * 0.1, 0.24, -0.5] });
-  }
-  if (level > 3) {
-    bin(base, coat, [0, 0, 0.47], [0.2, 0.19, 0.36], PI / 2);
-    base.around(4, slab([[0.1, 0], [0.2, 0.02], [0.2, 0.12], [0.1, 0.24]], 0.04, 0.01), GILT, { radius: 0, at: [0, tall - 0.02, 0], start: PI / 4 });
-  }
-
-  const drive = new Parts();
-  drive.add(box(0.27, 0.17, 0.27, 0.035), coat);
-  drive.add(box(0.28, 0.035, 0.18, 0.008), LAMP, { at: [0, 0.01, 0] }).add(box(0.18, 0.035, 0.28, 0.008), LAMP, { at: [0, 0.01, 0] });
-  drive.add(cyl(0.07, 0.09, 0.07, 14), DARK, { at: [0, -0.11, 0] });
-  drive.add(cyl(0.012, 0.012, 0.3, 6), DARK, { at: [0, 0.2, 0] });
-  const bit = new Parts();
-  const wide = 0.15 + level * 0.02;
-  bit.add(cyl(0.04, 0.04, 0.32, 12), STEEL, { at: [0, -0.1, 0] });
-  bit.add(cyl(0.045, 0.012, 0.4, 12), DARK, { at: [0, -0.44, 0] });
-  for (const start of level > 2 ? [0, PI] : [0]) bit.add(thread(0.44, 2.6, 0.05, (k) => wide * (1 - k * k * 0.75), () => 0.03, start), level > 3 ? GOLD : BLADE, { at: [0, -0.18, 0] });
-  const high = (t: number) => (0.5 - stroke(t * 0.4 + 0.5)) * 0.15;
-  return machine(base, [
-    { parts: drive, at: [0, 0.74, 0], move: (g, t) => void (g.position.y = high(t)) },
-    { parts: bit, at: [0, 0.74, 0], move: (g, t) => { g.position.y = high(t); g.rotation.y = t * 9; } },
-  ]);
-}
-
-/** 2: the drill everyone knows, huge and leaning into the crystals. */
-function mole(level: number, coat: Finish): Design {
-  const base = new Parts();
-  const lean = 0.9;
-  const [sin, cos] = [Math.sin(lean), Math.cos(lean)];
-  const wide = 0.21 + level * 0.018;
-  const pivot: P3 = [-0.28, 0.6, 0];
-  const cheek = wide + 0.09;
-  // Skids left and right of the deposit, tied together behind it, and the cheeks that hold the drill.
-  for (const z of SIDES) {
-    base.add(slab([[-0.6, 0.02], [0.4, 0.02], [0.52, 0.11], [0.46, 0.13], [-0.56, 0.13]], 0.13, 0.02), DARK, { at: [0, 0, z * cheek] });
-    base.add(slab([[-0.54, 0.1], [-0.04, 0.1], [-0.1, 0.34], [-0.19, 0.66], [-0.28, 0.71], [-0.37, 0.66], [-0.44, 0.4]], 0.07, 0.018), coat, { at: [0, 0, z * cheek] });
-    base.add(cyl(0.095, 0.095, 0.06, 18), DARK, { at: [pivot[0], pivot[1], z * (cheek + 0.02)], rot: [PI / 2, 0, 0] });
-    base.add(cyl(0.05, 0.05, 0.075, 14), level > 3 ? ION : LAMP, { at: [pivot[0], pivot[1], z * (cheek + 0.02)], rot: [PI / 2, 0, 0] });
-    base.add(beam([0.2, 0.12, z * cheek], [-0.12, 0.44, z * cheek], 0.045), STEEL);
-    // Claws that hold it down.
-    if (level > 1) base.add(slab([[0.3, 0.12], [0.44, 0.24], [0.62, 0.1], [0.62, 0], [0.54, 0.02], [0.42, 0.1]], 0.09, 0.016), level > 3 ? GILT : STEEL, { at: [0, 0, z * cheek] });
-  }
-  base.add(box(0.2, 0.24, cheek * 2 + 0.1, 0.03), DARK, { at: [-0.5, 0.17, 0] });
-  for (const z of [-1, 0, 1]) base.add(box(0.03, 0.12, 0.1, 0.01), z ? HAZARD : LAMP, { at: [-0.605, 0.18, z * 0.14] });
-  if (level > 1) bin(base, coat, [-0.5, 0.28, 0], [0.18, 0.1, cheek * 1.8]);
-
-  const away: P3 = [-sin, cos, 0];
-  // The motor slides in its cradle, the cone turns in front of it.
-  const motor = new Parts();
-  const back = 0.2 + level * 0.022;
-  motor.add(turned([[wide * 0.98, -0.06], [wide * 1.08, -0.03], [wide * 1.08, 0.06], [wide * 0.92, 0.09], [wide * 0.92, back], [wide * 0.6, back + 0.08], [0, back + 0.08]], 26), coat);
-  motor.add(ring(wide * 1.09, 0.018, 32), LAMP, { at: [0, 0.015, 0] });
-  motor.around(6, box(0.035, back - 0.14, 0.05, 0.01), DARK, { radius: wide * 0.94, at: [0, 0.03 + back / 2, 0] });
-  motor.add(cyl(wide * 0.45, wide * 0.5, 0.06, 18), DARK, { at: [0, back + 0.09, 0] });
-  if (level > 1) for (const z of SIDES) motor.add(limb([[-0.02, back, z * wide * 0.7], [-0.02, back + 0.13, z * wide * 0.8], [0.08, back + 0.22, z * wide * 0.85]], 0.035, 0.04, 8, 8), STEEL);
-  if (level > 2) motor.add(ring(wide * 1.0, 0.02, 32), ION, { at: [0, back - 0.03, 0] });
-  if (level > 3) motor.around(5, slab([[0, 0], [0.09, 0.05], [0.08, 0.2], [0, 0.26]], 0.035, 0.01), GILT, { radius: wide * 0.9, at: [0, 0.07, 0], start: 0.3 });
-
-  const cone = new Parts();
-  const long = 0.6 + level * 0.015;
-  cone.add(cyl(wide * 0.96, wide * 0.96, 0.05, 26), DARK, { at: [0, -0.05, 0] });
-  cone.add(turned([[0, -long - 0.03], [0.02, -long], [wide * 0.42, -long * 0.55], [wide * 0.8, -0.07], [0, -0.07]], 24), CUTTER);
-  const flank = (k: number) => wide * (1.13 - k * 1.03);
-  for (const start of level > 2 ? [0, PI] : [0]) cone.add(thread(long - 0.07, 3.2, 0.075, flank, (k) => flank(k) * 0.72, start), level > 3 ? GOLD : BLADE, { at: [0, -0.07, 0] });
-  const push = (t: number) => Math.sin(t * 2.4) * 0.035;
-  const gears: Gear[] = [
-    { parts: motor, at: pivot, axis: away, move: (g, t, busy) => void (g.position.y = push(t) + (busy ? Math.sin(t * 61) * 0.004 : 0)) },
-    { parts: cone, at: pivot, axis: away, move: (g, t) => { g.position.y = push(t); g.rotation.y = t * 7; } },
-  ];
-  // Two small ones beside it.
-  if (level > 2) for (const z of SIDES) {
-    base.add(cyl(0.075, 0.075, 0.24, 16), coat, { at: [0.2, 0.36, z * (cheek + 0.02)] }).add(ring(0.077, 0.012, 20), ION, { at: [0.2, 0.42, z * (cheek + 0.02)] });
-    base.add(beam([-0.14, 0.46, z * cheek], [0.2, 0.38, z * cheek], 0.05), DARK);
-    const small = new Parts().add(cyl(0.05, 0.008, 0.24, 12), CUTTER, { at: [0, -0.12, 0] }).add(thread(0.22, 3, 0.03, (k) => 0.08 * (1.05 - k), (k) => 0.045 * (1 - k)), level > 3 ? GOLD : BLADE);
-    gears.push({ parts: small, at: [0.2, 0.25, z * (cheek + 0.02)], move: (g, t) => void (g.rotation.y = -z * t * 11) });
-  }
-  return machine(base, gears);
-}
-
-/** 3: a harvester on tracks with a bucket wheel; a belt carries the ore to the back. */
-function wheel(level: number, coat: Finish): Design {
-  const base = new Parts();
-  const radius = 0.27 + level * 0.014;
-  const hub: P3 = [0.1, 0.44 + level * 0.01, 0];
-  const twin = level > 2;
-  const half = twin ? 0.17 : 0.09 + level * 0.01;
-  const side = Math.max(0.27, half + 0.1);
-  for (const z of SIDES) {
-    const track = z * (side + 0.11);
-    base.add(slab([[-0.5, 0], [0.38, 0], [0.48, 0.09], [0.4, 0.18], [-0.52, 0.18], [-0.6, 0.09]], 0.15, 0.02), RUBBER, { at: [0, 0, track] });
-    for (let i = 0; i < 8; i++) base.add(box(0.05, 0.02, 0.165, 0.006), STEEL, { at: [-0.49 + i * 0.12, 0.185, track] });
-    for (let i = 0; i < 4; i++) base.add(cyl(0.055, 0.055, 0.02, 14), STEEL, { at: [-0.42 + i * 0.24, 0.09, track + z * 0.078], rot: [PI / 2, 0, 0] });
-    if (level > 1) base.add(slab([[-0.56, 0.19], [0.34, 0.19], [0.44, 0.13], [0.36, 0.24], [-0.54, 0.26]], 0.18, 0.012), coat, { at: [0, 0, track] });
-    // Arms from the engine to the hub.
-    base.add(slab([[-0.52, 0.2], [-0.3, 0.2], [hub[0] + 0.06, hub[1] - 0.07], [hub[0] + 0.09, hub[1]], [hub[0] + 0.04, hub[1] + 0.08], [-0.32, 0.56], [-0.52, 0.5]], 0.06, 0.016), coat, { at: [0, 0, z * side] });
-    base.add(cyl(0.085, 0.085, 0.05, 18), DARK, { at: [hub[0], hub[1], z * (side + 0.035)], rot: [PI / 2, 0, 0] });
-    base.add(cyl(0.045, 0.045, 0.065, 14), level > 3 ? ION : LAMP, { at: [hub[0], hub[1], z * (side + 0.04)], rot: [PI / 2, 0, 0] });
-    if (level > 3) base.add(slab([[-0.5, 0.52], [-0.3, 0.58], [-0.12, 0.54], [-0.4, 0.76], [-0.56, 0.74]], 0.035, 0.01), GILT, { at: [0, 0, z * (side + 0.03)] });
-  }
-  base.add(box(0.26, 0.28, side * 2, 0.035), DARK, { at: [-0.44, 0.33, 0] });
-  base.add(box(0.03, 0.05, side * 1.5, 0.01), LAMP, { at: [-0.575, 0.38, 0] });
-  for (const z of level > 1 ? SIDES : [1]) base.add(cyl(0.028, 0.028, 0.22, 10), STEEL, { at: [-0.5, 0.56, z * (side - 0.05)] });
-  // The belt runs from behind the wheel up into the bin at the back.
-  const [low, top]: P3[] = [[-0.2, 0.52, 0], [-0.52, 0.76, 0]];
-  base.add(beam(low, top, half * 1.5, 0.04), RUBBER);
-  for (const z of SIDES) base.add(beam([low[0], low[1] + 0.02, z * half * 0.8], [top[0], top[1] + 0.02, z * half * 0.8], 0.03, 0.07), STEEL);
-  bin(base, coat, [-0.6, 0.5, 0], [0.17, 0.15 + level * 0.015, half * 2 + 0.14]);
-
-  const digger = new Parts();
-  const teeth = 7 + level;
-  for (const z of twin ? [-half * 0.55, half * 0.55] : [0]) {
-    const w = twin ? half * 0.85 : half * 1.6;
-    for (const e of SIDES) digger.add(ring(radius * 0.9, 0.03, 36), coat, { at: [0, 0, z + (e * w) / 2.4], rot: [PI / 2, 0, 0] });
-    digger.add(cyl(radius * 0.84, radius * 0.84, w * 0.5, 30), CUTTER, { at: [0, 0, z], rot: [PI / 2, 0, 0] });
-    for (const e of SIDES) for (let i = 0; i < 5; i++) digger.add(box(radius * 0.62, 0.06, 0.02, 0.006), coat, { at: [Math.cos(i * 1.2566) * radius * 0.45, Math.sin(i * 1.2566) * radius * 0.45, z + e * w * 0.27], rot: [0, 0, i * 1.2566] });
-    for (let i = 0; i < teeth; i++) {
-      const a = ((i + (z > 0 ? 0.5 : 0)) / teeth) * PI * 2;
-      // Its open side goes ahead.
-      digger.add(slab([[-0.02, 0.05], [0.1, 0.055], [0.125, -0.05], [0.07, -0.01], [-0.02, 0]], w, 0.012), level > 3 ? GOLD : BLADE, { at: [Math.cos(a) * radius * 0.93, Math.sin(a) * radius * 0.93, z], rot: [0, 0, a] });
-      if (i % 2) digger.add(gem(0.042), ORE, { at: [Math.cos(a - 0.07) * radius * 1.12, Math.sin(a - 0.07) * radius * 1.12, z] });
-    }
-  }
-  digger.add(cyl(0.07, 0.07, side * 2, 16), STEEL, { rot: [PI / 2, 0, 0] });
-
-  const load = new Parts();
-  for (let i = 0; i < 4; i++) load.add(gem(0.045), ORE, { at: [((i % 2) - 0.5) * 0.02, i * 0.09, ((i * 7) % 3 - 1) * half * 0.35], rot: [i, i, 0] });
-  const way = new Vector3(...top).sub(new Vector3(...low)).normalize();
-  return machine(base, [
-    { parts: digger, at: hub, move: (g, t) => { g.rotation.z = -t * 2.6; g.position.y = Math.sin(t * 1.7) * 0.02; } },
-    { parts: load, at: [low[0] + 0.02, low[1] + 0.05, 0], axis: way.toArray(), move: (g, t) => void (g.position.y = (t * 0.22) % 0.09) },
-  ]);
-}
-
-/** 4: rams in a ring around the crystals, struck one after the other; one more with every level. */
+/** 1: rams in a ring around the crystals, struck one after the other; one more with every level. */
 function breaker(level: number, coat: Finish): Design {
   const base = new Parts();
   const count = level + 2;
@@ -268,7 +104,7 @@ function breaker(level: number, coat: Finish): Design {
   }));
 }
 
-/** 5: no drill at all: beams on a turning ring cut the crystals, the splinters float up into the collector. */
+/** 2: no drill at all: beams on a turning ring cut the crystals, the splinters float up into the collector. */
 function cutter(level: number, coat: Finish): Design {
   const base = new Parts();
   const high = 0.79 + level * 0.025;
@@ -311,7 +147,158 @@ function cutter(level: number, coat: Finish): Design {
   return machine(base, gears);
 }
 
-export const DRILLS = { derrick, mole, wheel, breaker, cutter };
+/** 3: cranes around the crystals, one after the other: down, close, up, over to the bin, open. */
+function crane(level: number, coat: Finish): Design {
+  const base = new Parts();
+  const count = Math.min(level, 3);
+  const r = 0.46;
+  const reach = r;
+  const start = PI * 0.96;
+  const angle = (i: number) => start + (i / count) * PI * 2;
+  const spot = (a: number, y: number, far = r): P3 => [Math.cos(a) * far, y, Math.sin(a) * far];
+  base.add(ring(0.33, 0.028, 40), DARK, { at: [0, 0.03, 0] });
+  const gears: Gear[] = [];
+  const big = level > 3 ? 1.12 : 1;
+  for (let i = 0; i < count; i++) {
+    const a = angle(i);
+    base.add(plate(0.15, 0.06, 8, 0.014), DARK, { at: spot(a, 0) });
+    base.add(turned([[0.12, 0.05], [0.1, 0.1], [0.075, 0.14], [0.075, 0.3], [0.1, 0.32], [0, 0.32]], 18), coat, { at: spot(a, 0) });
+    base.add(ring(0.08, 0.013, 24), level > 2 ? ION : LAMP, { at: spot(a, 0.25) });
+    // A sixth of a turn further on, as far from the crane as the crystals are.
+    bin(base, coat, spot(a - PI / 3, 0, r + 0.02), [0.19, 0.17, 0.24], PI / 3 - a);
+
+    // It looks along x: the cab, two cheeks up to the tip, a weight behind.
+    const arm = new Parts();
+    arm.add(cyl(0.1, 0.1, 0.04, 20), DARK, { at: [0, 0.02, 0] });
+    arm.add(box(0.22, 0.15, 0.2, 0.035), coat, { at: [-0.02, 0.11, 0] }).add(box(0.03, 0.06, 0.14, 0.01), LAMP, { at: [0.09, 0.13, 0] });
+    arm.add(box(0.1, 0.17, 0.24, 0.025), DARK, { at: [-0.15, 0.13, 0] });
+    for (const z of SIDES) arm.add(slab([[-0.08, 0.14], [0.06, 0.14], [0.24, 0.5], [reach + 0.05, 0.56], [reach + 0.05, 0.63], [0.2, 0.62]], 0.035, 0.01), coat, { at: [0, 0, z * 0.075] });
+    arm.add(beam([0.03, 0.2, 0], [0.24, 0.5, 0], 0.05), { ...STEEL, rough: 0.2 });
+    arm.add(box(0.13, 0.12, 0.16, 0.025), DARK, { at: [reach, 0.6, 0] }).add(cyl(0.035, 0.035, 0.175, 12), level > 2 ? ION : LAMP, { at: [reach, 0.6, 0], rot: [PI / 2, 0, 0] });
+    if (level > 1) arm.add(cyl(0.022, 0.022, 0.16, 8), STEEL, { at: [-0.1, 0.27, 0.07] });
+    if (level > 3) for (const z of SIDES) arm.add(slab([[0.22, 0.59], [reach + 0.07, 0.61], [reach + 0.07, 0.65], [0.18, 0.66], [-0.03, 0.4], [0.02, 0.37]], 0.05, 0.01), GILT, { at: [0, 0, z * 0.085] });
+
+    const claw = new Parts();
+    claw.add(cyl(0.028, 0.028, 0.42, 10), { ...STEEL, rough: 0.2 }, { at: [0, 0.25, 0] });
+    claw.add(turned([[0, -0.03], [0.07, -0.02], [0.09, 0.02], [0.07, 0.07], [0, 0.08]], 16), DARK).add(ring(0.088, 0.012, 22), LAMP, { at: [0, 0.025, 0] });
+    const fingers = new Parts();
+    fingers.around(level > 1 ? 4 : 3, slab([[0.03, 0.03], [0.14, 0.04], [0.21, -0.09], [0.17, -0.22], [0.07, -0.3], [0.13, -0.2], [0.15, -0.1], [0.1, -0.02], [0.03, -0.03]], 0.075, 0.012), level > 3 ? GOLD : BLADE, { radius: 0 });
+    const load = new Parts().add(gem(0.095, 0), ORE, { at: [0, -0.14, 0] }).add(gem(0.06), ORE, { at: [0.05, -0.08, 0.05] });
+
+    // One round takes three seconds; with several cranes only one reaches in at a time.
+    const at = (t: number) => { const p = t / 3 + 1 - i / count; return p - Math.floor(p); };
+    const ramp = (p: number, from: number, to: number) => { const k = Math.min(1, Math.max(0, (p - from) / (to - from))); return k * k * (3 - 2 * k); };
+    const shut = (p: number) => ramp(p, 0.2, 0.28) - ramp(p, 0.66, 0.72);
+    const first = gears.length;
+    gears.push(
+      { parts: arm, at: spot(a, 0.32), move: (g, t) => { const p = at(t); g.rotation.y = PI - a - (ramp(p, 0.42, 0.62) - ramp(p, 0.76, 0.98)) * (PI / 3); } },
+      { parts: claw, at: [reach, 0.34, 0], on: first, move: (g, t) => { const p = at(t); g.position.y = -0.17 * (ramp(p, 0, 0.18) - ramp(p, 0.3, 0.44)); g.scale.setScalar(big); } },
+      { parts: fingers, at: [0, 0, 0], on: first + 1, move: (g, t) => { const s = 1.12 - shut(at(t)) * 0.45; g.scale.set(s, 1, s); } },
+      { parts: load, at: [0, 0, 0], on: first + 1, move: (g, t, busy) => { const p = at(t); g.visible = busy && p > 0.26 && p < 0.7; } },
+    );
+  }
+  return machine(base, gears);
+}
+
+/** 4: a hollow bit, wide enough to turn around the crystals; motors at its rim drive it. The next tiers turn the other way. */
+function crown(level: number, coat: Finish): Design {
+  const base = new Parts();
+  const motors = [2, 3, 3, 4][level - 1];
+  const start = PI / 2 + PI / motors;
+  const r = 0.33;
+  const hoop = (out: number, low: number, high: number, wall = 0.035) =>
+    turned([[out - wall, low], [out - 0.008, low], [out, low + 0.008], [out, high - 0.008], [out - 0.008, high], [out - wall, high], [out - wall - 0.004, (low + high) / 2], [out - wall, low]], 44);
+  base.around(motors, plate(0.14, 0.05, 6, 0.014), DARK, { radius: 0.5, start });
+  base.around(motors, turned([[0.095, 0.04], [0.105, 0.07], [0.105, 0.22], [0.08, 0.26], [0, 0.26]], 18), coat, { radius: 0.5, start });
+  base.around(motors, ring(0.107, 0.013, 24), LAMP, { radius: 0.5, at: [0, 0.15, 0], start });
+  // Rollers on brackets keep it upright.
+  base.around(motors, slab([[0.36, 0.4], [0.6, 0.34], [0.62, 0], [0.55, 0], [0.54, 0.29], [0.36, 0.33]], 0.12, 0.014), coat, { radius: 0, start: start + PI / motors });
+  if (level > 1) base.around(motors, slab([[0.57, 0], [0.65, 0], [0.64, 0.1], [0.6, 0.26], [0.56, 0.26]], 0.15, 0.014), STEEL, { radius: 0, start });
+  if (level > 2) base.around(motors, cyl(0.03, 0.03, 0.12, 12), ION, { radius: 0.585, at: [0, 0.2, 0], start: start + PI / motors });
+
+  const gold = level > 3;
+  const bit = new Parts();
+  bit.add(hoop(r, 0.13, 0.33), coat);
+  bit.add(ring(r + 0.004, 0.012, 48), LAMP, { at: [0, 0.255, 0] });
+  // Cutting teeth below, a cogged rim above.
+  bit.around(11, slab([[-0.075, 0.1], [0.06, 0.1], [0.045, 0.02], [0.07, -0.11], [-0.03, -0.02]], 0.055, 0.012), gold ? GOLD : BLADE, { radius: r - 0.015, at: [0, 0.1, 0], rot: [0, PI / 2, 0] });
+  bit.add(hoop(r + 0.012, 0.32, 0.375, 0.06), CUTTER).around(26, new BoxGeometry(0.045, 0.05, 0.04), gold ? GOLD : BLADE, { radius: r + 0.026, at: [0, 0.348, 0] });
+  const sink = (t: number) => Math.sin(t * 2.1) * 0.03;
+  const gears: Gear[] = [{ parts: bit, at: [0, 0, 0], move: (g, t) => { g.rotation.y = -t * 1.9; g.position.y = sink(t); } }];
+  // Each tier stands on the one below, narrower and turning against it.
+  for (let i = 1; i < Math.min(level, 3); i++) {
+    const [out, y] = [r - i * 0.055, 0.38 + (i - 1) * 0.12];
+    const tier = new Parts().add(hoop(out, y, y + 0.1), i % 2 ? STEEL : coat);
+    tier.around(12 - i * 2, slab([[0, 0], [0.07, 0.03], [0.05, 0.09], [0, 0.1]], 0.05, 0.01), gold ? GOLD : BLADE, { radius: out - 0.01, at: [0, y, 0], rot: [0, 0.5, 0] });
+    tier.add(ring(out - 0.012, 0.012, 40), i % 2 ? ION : LAMP, { at: [0, y + 0.104, 0] });
+    gears.push({ parts: tier, at: [0, 0, 0], move: (g, t) => { g.rotation.y = (i % 2 ? 1 : -1) * t * (1.9 + i * 0.7); g.position.y = sink(t); } });
+  }
+  // What it has cut loose fills the third tier, and splinters fly out.
+  if (level > 2) base.add(cyl(0.18, 0.18, 0.02, 20), DARK, { at: [0, 0.5, 0] }).around(6, gem(0.075), ORE, { radius: 0.11, at: [0, 0.54, 0], rot: [0.5, 0, 0.3] }).add(gem(0.1), ORE, { at: [0, 0.58, 0] });
+  const chips = new Parts();
+  for (let k = 0; k < 5; k++) chips.add(gem(0.024 + (k % 3) * 0.008), ORE, { at: [Math.cos(k * 2.5) * 0.13, (k % 3) * 0.05, Math.sin(k * 2.5) * 0.13], rot: [k, k, 0] });
+  gears.push({ parts: chips, at: [0, level > 2 ? 0.6 : 0.42, 0], move: (g, t, busy) => { const p = (t * 0.8) % 1; const wide = 0.7 + p * 0.9; g.position.y = p * (1.1 - p) * 1.1; g.scale.set(wide, 1, wide); g.rotation.y = Math.floor(t * 0.8) * 2.4; g.visible = busy; } });
+  if (gold) base.around(motors, slab([[0.46, 0.36], [0.62, 0.32], [0.62, 0.4], [0.55, 0.52]], 0.09, 0.014), GILT, { radius: 0, start: start + PI / motors });
+  // The pinions mesh with the rim and turn faster.
+  const pinion = new Parts().add(cyl(0.028, 0.028, 0.2, 10), STEEL, { at: [0, 0.29, 0] }).add(cyl(0.085, 0.085, 0.06, 18), CUTTER, { at: [0, 0.345, 0] });
+  pinion.around(8, new BoxGeometry(0.045, 0.055, 0.04), gold ? GOLD : BLADE, { radius: 0.095, at: [0, 0.345, 0] }).add(cyl(0.045, 0.05, 0.05, 14), coat, { at: [0, 0.395, 0] }).add(cyl(0.028, 0.028, 0.02, 10), LAMP, { at: [0, 0.42, 0] });
+  for (let i = 0; i < motors; i++) {
+    const a = start + (i / motors) * PI * 2;
+    gears.push({ parts: pinion, at: [Math.cos(a) * 0.485, 0, Math.sin(a) * 0.485], move: (g, t) => void (g.rotation.y = t * 1.9 * 3.25) });
+  }
+  return machine(base, gears);
+}
+
+/** 5: a craft on four rotors with a drill hanging from it: it flies while it mines and lands in its cradle otherwise. */
+function hover(level: number, coat: Finish): Design {
+  const base = new Parts();
+  const start = PI / 4;
+  const [out, fan] = [0.38, 0.15 + level * 0.005];
+  // Four pads it lands on.
+  base.around(4, plate(0.13, 0.05, 8, 0.014), DARK, { radius: 0.46, start });
+  base.around(4, slab([[0.4, 0.04], [0.54, 0.04], [0.5, 0.24], [0.52, 0.42], [0.46, 0.42], [0.43, 0.24]], 0.07, 0.014), coat, { radius: 0, start });
+  base.around(4, ring(0.09, 0.012, 22), level > 2 ? ION : LAMP, { radius: 0.46, at: [0, 0.052, 0], start });
+  if (level > 1) for (const k of level > 2 ? [0, 1, 2, 3] : [0, 2]) bin(base, coat, [Math.cos((k * PI) / 2) * 0.48, 0, Math.sin((k * PI) / 2) * 0.48], [0.17, 0.16, 0.26], (-k * PI) / 2);
+
+  const craft = new Parts();
+  craft.around(4, turned([[fan, -0.055], [fan + 0.035, -0.055], [fan + 0.035, 0.055], [fan, 0.055], [fan, -0.055]], 28), coat, { radius: out, start });
+  // Its own face, so the paint is lit from the side and not from the rims.
+  craft.around(4, new CylinderGeometry(fan + 0.04, fan + 0.04, 0.1, 30, 1, true), coat, { radius: out, start });
+  craft.around(4, ring(fan + 0.018, 0.013, 30), level > 2 ? ION : LAMP, { radius: out, at: [0, -0.06, 0], start });
+  craft.around(4, box(0.2, 0.045, 0.06, 0.012), DARK, { radius: 0.17, start }).around(4, box(fan * 2, 0.018, 0.025, 0.005), DARK, { radius: out, at: [0, -0.035, 0], start });
+  craft.add(ball(0.14, 18), coat, { scale: [1, 0.75, 1] }).add(ring(0.14, 0.012, 28), LAMP);
+  craft.add(ball(0.05, 12), level > 2 ? ION : LAMP, { at: [0, 0.1, 0] });
+  if (level > 1) craft.around(4, slab([[0.1, 0.02], [0.3, 0.02], [0.4, 0.1], [0.12, 0.08]], 0.05, 0.01), STEEL, { radius: 0, start: 0 });
+  if (level > 3) craft.around(4, slab([[out + fan, -0.03], [out + fan + 0.055, 0.02], [out + fan + 0.045, 0.16], [out + fan - 0.01, 0.06]], 0.1, 0.012), GILT, { radius: 0, start });
+
+  const rotor = new Parts().add(turned([[0.03, -0.03], [0.035, 0.02], [0.015, 0.045], [0, 0.045]], 12), DARK);
+  rotor.around(level > 2 ? 5 : 3, box(fan - 0.03, 0.01, 0.05, 0.004), level > 3 ? GOLD : BLADE, { radius: fan / 2 + 0.005, rot: [0.45, 0, 0] });
+  const drill = new Parts();
+  const wide = 0.085 + level * 0.012;
+  drill.add(cyl(0.035, 0.035, 0.12, 12), STEEL, { at: [0, -0.12, 0] }).add(cyl(wide, wide * 0.9, 0.05, 18), DARK, { at: [0, -0.17, 0] });
+  drill.add(cyl(wide * 0.62, 0.008, 0.36, 14), CUTTER, { at: [0, -0.37, 0] });
+  for (const from of level > 2 ? [0, PI] : [0]) drill.add(thread(0.33, 2.6, 0.05, (k) => wide * (1.12 - k * 0.95), (k) => wide * 0.6 * (1 - k), from), level > 3 ? GOLD : BLADE, { at: [0, -0.2, 0] });
+  const gears: Gear[] = [
+    {
+      parts: craft,
+      at: [0, 0.49, 0],
+      move: (g, t, busy) => {
+        // How far it is between its cradle and the air.
+        const up = (g.userData.up = (g.userData.up ?? 0) + ((busy ? 1 : 0) - (g.userData.up ?? 0)) * 0.07);
+        g.position.y = up * (0.35 + Math.sin(t * 2.3) * 0.045);
+        g.rotation.set(Math.sin(t * 1.7) * 0.07 * up, 0, Math.cos(t * 1.3) * 0.07 * up);
+      },
+    },
+    { parts: drill, at: [0, 0, 0], on: 0, move: (g, t) => void (g.rotation.y = t * 10) },
+  ];
+  for (let i = 0; i < 4; i++) {
+    const a = start + (i * PI) / 2;
+    gears.push({ parts: rotor, at: [Math.cos(a) * out, 0, Math.sin(a) * out], on: 0, move: (g, t) => void (g.rotation.y = (i % 2 ? 1 : -1) * t * 17) });
+  }
+  return machine(base, gears);
+}
+
+export const DRILLS = { breaker, cutter, crane, crown, hover };
 /** The one asked for in the address; the old drill without it. */
 export const drillName = () => new URLSearchParams(globalThis.location?.search ?? "").get("drill") ?? "old";
 export const chosenDrill = () => DRILLS[drillName() as keyof typeof DRILLS];

@@ -18,7 +18,7 @@ npx vite-node scripts/phone.ts -- mission 874     # touch input and layout on ph
 npx vite-node scripts/golden.ts                  # fingerprint of the first act: save it before a change of the rules, diff it after
 npx vite-node scripts/screens.ts -- map camp     # run screens, hybrids and mutants into shots/, checks overflow
 npx vite-node scripts/parts.ts -- mortar flak 1 3  # towers with each of their parts into shots/; `all` for full sets, a genome name for the mutation; about 20 s per tower
-npx vite-node scripts/drills.ts -- mole wheel      # the proposals for the drill (`render/drills.ts`, tried in the game with `?drill=mole`) into shots/drills/; `film` for loops, `board` for the mission; half a minute for three
+npx vite-node scripts/drills.ts -- crane crown     # the proposals for the drill (`render/drills.ts`, tried in the game with `?drill=crane`) into shots/drills/; `film` for loops, `board` for the mission; half a minute for three
 npx vite-node scripts/shots.ts -- high board     # screenshots into shots/, names in SHOTS; about 20 s each
 npx vite-node scripts/film.ts -- commander 3      # a builder's six towers in a fight, four pictures in a row
 npx vite-node scripts/land.ts -- dune             # the landscape of a race
