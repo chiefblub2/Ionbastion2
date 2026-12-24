@@ -5,17 +5,21 @@ import type { BoardView } from "../src/render/view";
 import type { Run } from "../src/run/run";
 import { wayInto } from "../src/run/sample";
 import type { Game } from "../src/sim/game";
-import type { Mission } from "../src/sim/types";
+import type { BuilderId, Mission, TowerKind } from "../src/sim/types";
+import { BUILDERS } from "../src/content/builders";
 import { launch } from "./browser";
 
 type Hook = { __xeno: { game: Game; view: BoardView; load: (g: Game) => void; go: (run: Run) => void; exhibit: () => Showcase | undefined } };
 const RUN: Run = { ...wayInto(2, 5), phase: "map", column: 1, genomes: { chitin: 9, spore: 9, synapse: 9 } };
-const LEVELS = 3;
-/** One map of each landscape, the second with everything a run can add. */
-const PLACES: Mission[] = [
-  { ...stagesOf(2)[3], swarm: { carapace: 1, overbrood: 1 } },
-  { ...stagesOf(1)[3], swarm: { plating: 2, frenzy: 1 }, hybrids: { railgun: "chitin", mortar: "spore", arc: "synapse" } },
+/** One map of each landscape, each with another builder; how many quality levels it is seen in. Together a multiple of three, so every round is the same. */
+const PLACES: (Mission & { levels: number })[] = [
+  { ...stagesOf(2)[3], levels: 3, swarm: { carapace: 1, overbrood: 1 } },
+  { ...stagesOf(1)[3], levels: 3, swarm: { plating: 2, frenzy: 1 }, hybrids: { railgun: "chitin", mortar: "spore", arc: "synapse" } },
+  { ...stagesOf(1, "frost")[1], levels: 1, builder: "trapper", hybrids: { saw: "chitin" } },
+  { ...stagesOf(1, "dune")[1], levels: 1, builder: "commander", hybrids: { trooper: "spore" } },
+  { ...stagesOf(3)[1], levels: 1, builder: "pilot", hybrids: { fighter: "synapse" } },
 ];
+const SWITCHES = PLACES.reduce((n, p) => n + p.levels, 0);
 
 /** Every view must leave the GPU as it found it: after one warm-up round over all levels and maps nothing may grow. */
 export async function checkLeaks(rounds = 2) {
@@ -42,16 +46,16 @@ export async function checkLeaks(rounds = 2) {
         const { game, load } = (window as never as Hook).__xeno;
         load(new (game.constructor as new (m: Mission) => Game)(mission));
       }, mission);
-      for (let q = 0; q < LEVELS; q++) {
+      const kinds = [...BUILDERS[mission.builder ?? ("gunner" as BuilderId)].towers];
+      for (let q = 0; q < mission.levels; q++) {
         // A busy moment, drawn once; the frame loop then idles because software WebGL is slow.
-        await page.evaluate(() => {
+        await page.evaluate((kinds: TowerKind[]) => {
           (window as never as Hook).__xeno.view.stage.render = () => {};
           document.querySelector<HTMLElement>('[data-a="quality"]')!.click();
           const { game, view } = (window as never as Hook).__xeno;
           const s = game.state;
           if (!s.towers.length) {
             s.ore = 1e5;
-            const kinds = ["railgun", "mortar", "arc", "acid", "flak", "cryo"] as const;
             for (let y = 0; y < game.mission.map.height; y++) for (let x = 0; x < game.mission.map.width && s.towers.length < 12; x++) game.command({ type: "build", tower: kinds[(x + y) % 6], x, y });
             game.command({ type: "wave" });
             s.spawns = [];
@@ -61,12 +65,12 @@ export async function checkLeaks(rounds = 2) {
             game.tick();
             view.consume(game.drain());
           }
-          view.preview("mortar", { x: 5, y: 5 }, true);
+          view.preview(kinds[1], { x: 5, y: 5 }, true);
           view.render(0.5, 1 / 60, 1 / 60);
           view.stage.render(1 / 60);
           view.preview(undefined);
           view.stage.render = () => {};
-        });
+        }, kinds);
       }
     }
     // The workshop comes and goes with a stage of its own.
@@ -93,7 +97,7 @@ export async function checkLeaks(rounds = 2) {
       return { geometries: info.memory.geometries, programs: info.programs!.length };
     });
     samples.push({ ...info, contexts: await alive("WebGL2RenderingContext"), buffers: await alive("WebGLBuffer"), glTextures: await alive("WebGLTexture"), glPrograms: await alive("WebGLProgram") });
-    console.log("after", (r + 1) * PLACES.length * LEVELS, "switches", samples[r]);
+    console.log("after", (r + 1) * SWITCHES, "switches", samples[r]);
   }
   await browser.close();
   assert.deepEqual(errors, []);
