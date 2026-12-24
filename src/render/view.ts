@@ -6,6 +6,7 @@ import { kindsIn } from "../content/race";
 import { dist, pointAt } from "../sim/path";
 import { towerStats } from "../sim/combat";
 import { STEP, type Game } from "../sim/game";
+import { linking, linksOf } from "../sim/links";
 import { ROLL_SPEED as BLADE_SPEED, THROW } from "../sim/traps";
 import { drillMaxHp } from "../sim/mining";
 import { genesOf } from "../sim/mutation";
@@ -26,6 +27,8 @@ import { Stage } from "./stage";
 import { TIME, WORLD } from "./surface";
 import { type Terrain, createTerrain } from "./terrain";
 import { DroneView, isPilot } from "./drones";
+import { LINK_EDGE, LINK_HEIGHT } from "./towers/engineer";
+import { LinkView } from "./links";
 import { IceView } from "./ice";
 import { TrapView } from "./traps";
 
@@ -74,6 +77,7 @@ export class BoardView {
   private vents: Point[];
   private ice = new IceView();
   private drones = new DroneView();
+  private links = new LinkView();
   /** Who stands frozen, to show how it breaks out. */
   private frozen = new Set<number>();
   private time = 0;
@@ -103,6 +107,7 @@ export class BoardView {
       this.fx.group,
       this.traps.group,
       this.drones.group,
+      this.links.group,
       this.ice.mesh,
       this.bars.mesh,
       this.range.group,
@@ -123,6 +128,7 @@ export class BoardView {
     this.fx.dispose();
     this.traps.dispose();
     this.drones.dispose();
+    this.links.dispose();
     this.ice.dispose();
     this.stage.dispose();
   }
@@ -169,6 +175,7 @@ export class BoardView {
   preview(kind: TowerKind | "drill" | undefined, at?: Point, ok = true) {
     this.terrain.setBuild(!!kind);
     this.spots.show(kind === "drill" ? this.game.state.deposits.filter((d) => !this.game.drillBlocked(d.x, d.y)) : []);
+    this.plan = kind && kind !== "drill" && at && ok ? { kind, at } : undefined;
     if (!kind || !at) {
       if (this.ghost) this.stage.scene.remove(this.ghost.model.root);
       this.ghost = undefined;
@@ -230,6 +237,17 @@ export class BoardView {
     return u.model.barrel.localToWorld(new Vector3(u.model.muzzle, 0, 0));
   }
 
+  /** Turns the head of a tower at once to what it hits, and lets it follow. */
+  private turnTower(id: number, to: Point, alien: number) {
+    const u = this.units.get(id);
+    const tower = this.game.state.towers.find((t) => t.id === id);
+    if (!u || !tower) return;
+    u.yaw = this.aim(u, tower, to);
+    u.model.head.rotation.y = u.yaw;
+    u.follow = alien;
+    return u;
+  }
+
   private aim(u: Unit, at: Point, to: Point) {
     return turnTo(u.yaw, -Math.atan2(to.y - at.y, to.x - at.x));
   }
@@ -273,16 +291,43 @@ export class BoardView {
         }
         case "spray":
         case "burst": {
-          const u = this.units.get(e.tower);
-          const tower = towers.find((t) => t.id === e.tower);
-          if (!u || !tower) break;
-          u.yaw = this.aim(u, tower, e.to);
-          u.model.head.rotation.y = u.yaw;
-          u.follow = e.alien;
+          const u = this.turnTower(e.tower, e.to, e.alien);
+          if (!u) break;
           u.kick = 1;
           const to = this.body(e.alien) ?? this.toWorld(e.to);
           if (e.type === "spray") this.fx.spray(this.muzzle(e.tower)!, to.setY(low + 0.05), e.radius, FX.acid);
           else this.fx.flak(this.muzzle(e.tower)!, to, e.radius, FX.burst);
+          break;
+        }
+        case "pulse": {
+          const u = this.turnTower(e.tower, e.to, e.alien);
+          const from = this.muzzle(e.tower);
+          if (!u || !from) break;
+          u.kick = 1;
+          this.fx.pulse(from, this.body(e.alien) ?? this.toWorld(e.to, low + 0.25), FX.kinetic);
+          break;
+        }
+        case "beam": {
+          this.turnTower(e.tower, e.to, e.alien);
+          const from = this.muzzle(e.tower);
+          if (!from) break;
+          this.fx.burnTo(from, this.body(e.alien) ?? this.toWorld(e.to, low + 0.2), FX.thermal);
+          for (const id of e.pylons) {
+            const end = this.muzzle(id);
+            // Each of the two draws its half.
+            if (end) this.fx.beam(from, from.clone().lerp(end, 0.5), 0xff7a2a, 0.3, 0.55, 1);
+          }
+          break;
+        }
+        case "relay": {
+          for (const [a, b] of e.legs) {
+            const [from, to] = [this.muzzle(a), this.muzzle(b)];
+            if (from && to) this.fx.arc([from, to], FX.shock);
+          }
+          for (const [id, alien] of e.hits) {
+            const [from, to] = [this.muzzle(id), this.body(alien)];
+            if (from && to) this.fx.arc([from, to], FX.shock);
+          }
           break;
         }
         case "drone": {
@@ -561,6 +606,27 @@ export class BoardView {
     this.traps.end();
   }
 
+  /** What a new tower would be linked to. */
+  private plan?: { kind: TowerKind; at: Point };
+  private drawLinks() {
+    const { towers } = this.game.state;
+    const plan = this.plan && linking(this.plan.kind) ? { id: -1, kind: this.plan.kind, ...this.plan.at } : undefined;
+    this.links.begin();
+    if (!plan && !towers.some((t) => t.links?.length)) return this.links.end();
+    const all = plan ? [...towers, plan] : towers;
+    const links = plan ? linksOf(this.game.mission, all) : new Map(towers.map((t) => [t.id, t.links ?? []]));
+    const mast = (t: { x: number; y: number }, height: number) => this.toWorld(t, cellHeight(this.map, t.x, t.y) + height);
+    for (const a of all) for (const id of links.get(a.id) ?? []) {
+      const b = all.find((t) => t.id === id)!;
+      if (a.id > b.id) continue;
+      const fresh = a.id < 0;
+      this.links.put(mast(a, LINK_HEIGHT), mast(b, LINK_HEIGHT), fresh ? 0xffffff : 0x38e8bc, fresh ? 0.032 : 0.024, LINK_EDGE);
+      // Between two pylons burns a beam, all the time.
+      if (a.kind === "pylon" && b.kind === "pylon") this.links.put(mast(a, 0.72), mast(b, 0.72), 0xff6a1c, 0.035, 0.1);
+    }
+    this.links.end();
+  }
+
   private droneKey(id: number) {
     const d = this.game.state.drones.find((o) => o.id === id);
     return d ? `${d.tower}-${d.slot}` : "";
@@ -714,6 +780,7 @@ export class BoardView {
       }
     }
     this.drawTraps(alpha, dt);
+    this.drawLinks();
     this.drawDrones(dt || (s.status === "wave" ? 0 : real), dt > 0);
     const beat = Math.floor(this.wall * 60);
     const over = (height: number, a: number, b: number) => new Vector3((hash01(beat, a) - 0.5) * (this.map.width + 6), height, (hash01(beat, b) - 0.5) * (this.map.height + 4));

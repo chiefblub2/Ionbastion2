@@ -39,8 +39,10 @@ await page.evaluate(
     for (let i = 0; i < 300; i++) game.tick();
     state.aliens = Array.from({ length: 22 }, (_, i) => ({ id: 900 + i, kind: aliens[i % aliens.length], hp: 4e3, maxHp: 9e3, distance: 5 + i * 0.35, pace: 1, act: 1 }));
   },
-  { kinds: towersOf({ builder: builder as BuilderId }).filter((k) => k in TOWERS), aliens: aliens.split(","), level: +level },
+  { kinds: towersOf({ builder: builder as BuilderId }).flatMap((k) => (k === "pylon" ? [k, k] : [k])).filter((k) => k in TOWERS), aliens: aliens.split(","), level: +level },
 );
+// The towers were put there by hand, so the grid has to be told.
+await page.evaluate(`import("/src/sim/links.ts").then((m) => m.relink(window.__xeno.game))`);
 const shots: string[] = [];
 await page.waitForTimeout(1500);
 for (let i = 0; i < 6; i++) { shots.push((await page.screenshot({ type: "jpeg", quality: 88 })).toString("base64")); await page.waitForTimeout(+every); }

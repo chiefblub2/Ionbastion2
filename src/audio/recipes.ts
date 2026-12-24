@@ -164,6 +164,28 @@ export const RECIPES = {
     make: (r) =>
       mix(1.2, [grains(0.8, (t) => 150 * Math.exp(-t / 0.2), 900, 3600, 0.012, r), 0.8], [ring(1.2, 620 * (0.95 + r() * 0.1), BODY.crystal, 0.16, r), 0.2], [shape(filter(noise(1, r), "band", glide(480, 1300, 0.4), 1.8), swell(0.12, 0.25, 0.2)), 0.7], [thump(95, 48, 0.09), 0.7]),
   },
+  // The Grid Engineer: current and heat.
+  pulse: {
+    versions: 4, level: -15, bus: "shot", gap: 0.05, top: 5600,
+    make: (r) => {
+      const v = 0.93 + r() * 0.14;
+      return mix(0.45, [crack(r, 0.003, 1700), 0.5], [drive(shape(fm(0.4, glide(420 * v, 120, 0.04), 2.01, glide(4, 0.4, 0.06)), hit(0.06)), 2.6), 0.8], [thump(190 * v, 50, 0.05, 2.6), 0.95], [ring(0.4, 310 * v, BODY.tube, 0.06, r), 0.25]);
+    },
+  },
+  beam: {
+    versions: 4, level: -20, bus: "shot", gap: 0.16, top: 3600,
+    make: (r) => {
+      const v = 0.95 + r() * 0.1;
+      return mix(0.6, [drive(shape(mix(0.55, [saw(0.55, 74 * v), 0.6], [saw(0.55, 111.5 * v), 0.4]), swell(0.06, 0.2, 0.16)), 2.4), 0.8], [shape(filter(noise(0.55, r), "band", glide(1500, 700, 0.2), 1.2), swell(0.05, 0.2, 0.15)), 0.5], [grains(0.5, () => 60, 900, 3000, 0.003, r), 0.25]);
+    },
+  },
+  relay: {
+    versions: 4, level: -13, bus: "shot", gap: 0.09, top: 5400,
+    make: (r) => {
+      const v = 0.94 + r() * 0.12;
+      return mix(0.75, [crack(r, 0.006, 1300), 0.7], [drive(shape(fm(0.5, glide(210 * v, 70, 0.09), 1.41, glide(7, 1.2, 0.12)), hit(0.12)), 3.4), 0.85], [thump(150, 40, 0.09, 2.6), 1], [grains(0.6, (t) => 420 * Math.exp(-t / 0.13), 1200, 3600, 0.004, r), 0.45, 0.04]);
+    },
+  },
   // The Drone Pilot: rotors and small weapons, heavy enough to belong to the rest.
   takeoff: {
     versions: 3, level: -19, bus: "body", gap: 0.12, top: 4200,

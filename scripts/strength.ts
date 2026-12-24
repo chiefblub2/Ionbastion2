@@ -64,13 +64,13 @@ for (const tower of words.includes("swap") ? [] : TOWER_KINDS.filter((t) => word
   const slots = ["barrel", "power"].map((slot) => PART_IDS.filter((id) => PARTS[id].tower === tower && PARTS[id].slot === slot));
   for (const a of slots[0]) for (const b of slots[1]) console.log(`${tower.padEnd(8)} ${`${PARTS[a].name}, ${PARTS[b].name}, Tall Mount`.padEnd(48)} ${percent(gain([a, b, "mount"]))}`);
 }
-/* `-- swap trapper`: the Gunner with one tower of another builder instead of its own, and that builder whole. 0% is as strong as the Gunner. */
+/* `-- swap trapper`: the Gunner with one tower of another builder instead of its own, and that builder whole (`swap whole trapper`: only that). 0% is as strong as the Gunner. */
 const other = BUILDER_IDS.find((b) => words.includes(b));
 if (other && words.includes("swap")) {
   const some = BUILDERS[other].towers.filter((t) => words.includes(t));
   const mixed = "mixed" as BuilderId;
   const gained = scale(middle, "smart");
-  for (const tower of some.length ? some : BUILDERS[other].towers) {
+  for (const tower of words.includes("whole") ? [] : some.length ? some : BUILDERS[other].towers) {
     BUILDERS[mixed] = { ...BUILDERS.gunner, towers: BUILDERS.gunner.towers.map((t) => (roleOf(t) === roleOf(tower) ? tower : t)) };
     console.log(`${tower.padEnd(12)} instead of ${towerFor("gunner", roleOf(tower)).padEnd(8)} ${percent(gained((m) => ({ ...m, builder: mixed })))}`);
   }

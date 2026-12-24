@@ -5,6 +5,7 @@ import { callersOf, canHit, hardshipOf, layerOf } from "./aliens";
 import { around, strike, towerStats } from "./combat";
 import { command, hasDrones } from "./drones";
 import type { Game } from "./game";
+import { burn, relay } from "./links";
 import { hold, infect, swarmChill } from "./mutation";
 import { dist, pointAt } from "./path";
 import { lay, leaveCloud, placeFor, throwBlade } from "./traps";
@@ -83,6 +84,28 @@ function load(tower: Tower, { interval, attack }: TowerLevel, dt: number) {
 
 type Fire = { [K in Attack["kind"]]: (game: Game, tower: Tower, stats: TowerLevel, spec: Extract<Attack, { kind: K }>, target: Alien, at: (a: Alien) => Point) => void };
 
+function spray(game: Game, tower: Tower, stats: TowerLevel, spec: { radius: number; dps: number; duration: number }, target: Alien, at: (a: Alien) => Point) {
+  const to = at(target);
+  game.emit({ type: "spray", tower: tower.id, to, radius: spec.radius, alien: target.id });
+  for (const alien of around(game, tower, to, spec.radius, at)) {
+    strike(game, tower, alien, stats.damage);
+    // The stronger acid stays; an equal one starts over.
+    if (!alien.acid || alien.acid.dps <= spec.dps) alien.acid = { dps: spec.dps, left: spec.duration, source: tower.id };
+  }
+}
+function burst(game: Game, tower: Tower, stats: TowerLevel, spec: { radius: number }, target: Alien, at: (a: Alien) => Point) {
+  const to = at(target);
+  game.emit({ type: "burst", tower: tower.id, to, radius: spec.radius, alien: target.id });
+  for (const alien of around(game, tower, to, spec.radius, at)) strike(game, tower, alien, stats.damage);
+}
+function chill(game: Game, tower: Tower, stats: TowerLevel, spec: { factor: number; duration: number; expose: number }, _target: Alien, at: (a: Alien) => Point) {
+  game.emit({ type: "frost", tower: tower.id, radius: stats.range });
+  for (const alien of around(game, tower, tower, stats.range, at)) {
+    hold(game.mission, alien, spec);
+    infect(game.mission, tower, alien);
+  }
+}
+
 const FIRE: Fire = {
   rail(game, tower, stats, spec, target, at) {
     const from = { x: tower.x, y: tower.y };
@@ -121,27 +144,9 @@ const FIRE: Fire = {
       amount *= spec.falloff;
     }
   },
-  spray(game, tower, stats, spec, target, at) {
-    const to = at(target);
-    game.emit({ type: "spray", tower: tower.id, to, radius: spec.radius, alien: target.id });
-    for (const alien of around(game, tower, to, spec.radius, at)) {
-      strike(game, tower, alien, stats.damage);
-      // The stronger acid stays; an equal one starts over.
-      if (!alien.acid || alien.acid.dps <= spec.dps) alien.acid = { dps: spec.dps, left: spec.duration, source: tower.id };
-    }
-  },
-  burst(game, tower, stats, spec, target, at) {
-    const to = at(target);
-    game.emit({ type: "burst", tower: tower.id, to, radius: spec.radius, alien: target.id });
-    for (const alien of around(game, tower, to, spec.radius, at)) strike(game, tower, alien, stats.damage);
-  },
-  frost(game, tower, stats, spec, _target, at) {
-    game.emit({ type: "frost", tower: tower.id, radius: stats.range });
-    for (const alien of around(game, tower, tower, stats.range, at)) {
-      hold(game.mission, alien, spec);
-      infect(game.mission, tower, alien);
-    }
-  },
+  spray,
+  burst,
+  frost: chill,
   saw: throwBlade,
   gate(game, tower, stats, spec, target) {
     tower.charge ??= { left: spec.count, next: stats.interval };
@@ -172,6 +177,26 @@ const FIRE: Fire = {
       alien.drag = { left: spec.pull * swarmChill(game.mission.swarm) * (ALIENS[alien.kind].phases ? 0.2 : 1), until: alien.distance + PULL_AGAIN };
     }
   },
+  pulse(game, tower, stats, _spec, target, at) {
+    game.emit({ type: "pulse", tower: tower.id, to: at(target), alien: target.id });
+    strike(game, tower, target, stats.damage);
+  },
+  beam: burn,
+  relay,
+  pump: spray,
+  volley(game, tower, stats, spec, target, at) {
+    const marks = [target];
+    // Those its other bursts do not reach first, then anyone.
+    for (const far of [true, false]) {
+      while (marks.length <= (tower.links?.length ?? 0)) {
+        const next = pick(game, tower, TOWERS[tower.kind].targets, stats.range, at, (a) => !marks.includes(a) && (!far || marks.every((m) => dist(at(m), at(a)) > spec.radius)));
+        if (!next) break;
+        marks.push(next);
+      }
+    }
+    for (const mark of marks) burst(game, tower, stats, spec, mark, at);
+  },
+  stasis: chill,
   // Handled before a target is looked for.
   mines() {},
   strafe() {},

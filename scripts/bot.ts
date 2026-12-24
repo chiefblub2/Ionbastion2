@@ -6,7 +6,8 @@ import { Game, topLevel } from "../src/sim/game";
 import { damageFactor, pierceOf } from "../src/sim/mutation";
 import { drillPrice } from "../src/sim/mining";
 import { towerStats } from "../src/sim/combat";
-import { coverage, pathDistance, pathLength } from "../src/sim/path";
+import { linking, linksOf } from "../src/sim/links";
+import { coverage, dist, pathDistance, pathLength } from "../src/sim/path";
 import type { BuilderId, Genome, Mission, Status, TowerKind } from "../src/sim/types";
 import { GENOME_KINDS } from "../src/content/genomes";
 import { SLOTS, partsFor } from "../src/content/parts";
@@ -97,6 +98,17 @@ export function play(mission: Mission, plan: Plan) {
     const value = (c: { x: number; y: number }) => coverage(map, c, TOWERS[slow].levels[0].range + 0.3).reduce((sum, [a, b]) => sum + worth.slice(Math.ceil(a * 2), Math.floor(b * 2) + 1).reduce((x, y) => x + y, 0), 0);
     return best[slow].filter((c) => !game.blocked(c.x, c.y)).map((c) => ({ c, v: value(c) })).sort((a, b) => b.v - a.v)[0]?.c;
   };
+  /** For towers that link: a cell that covers much and brings links, for pylons one across the path from another. */
+  const inGrid = (kind: TowerKind) => {
+    const slows = kind === slow ? beside() : undefined;
+    const options = best[kind].filter((c) => c.v > 0 && !game.blocked(c.x, c.y));
+    const value = (c: { x: number; y: number; v: number }) => {
+      const links = linksOf(mission, [...game.state.towers, { id: 1e9, kind, x: c.x, y: c.y }]).get(1e9)!.map((id) => game.state.towers.find((t) => t.id === id)!);
+      const beams = links.filter((t) => t.kind === kind && kind === "pylon" && map.path.some((p) => dist(p, { x: (t.x + c.x) / 2, y: (t.y + c.y) / 2 }) < 0.8)).length;
+      return (c.v + (slows && dist(c, slows) < 1.5 ? 1 : 0)) * (1 + 0.12 * links.length + 0.3 * beams);
+    };
+    return options.map((c) => ({ c, v: value(c) })).sort((a, b) => b.v - a.v)[0]?.c;
+  };
   const lives: number[] = [];
   while (game.state.status === "ready") {
     const s = game.state;
@@ -130,7 +142,7 @@ export function play(mission: Mission, plan: Plan) {
         .sort((a, b) => TOWERS[a.kind].levels[a.level].cost - TOWERS[b.kind].levels[b.level].cost)[0];
       if (upgrade && s.towers.length >= 3 + s.wave && game.command({ type: "upgrade", id: upgrade.id }).ok) done = false;
       else {
-        const cell = kind === slow ? beside() : best[kind].find((c) => !game.blocked(c.x, c.y));
+        const cell = linking(kind) ? inGrid(kind) : kind === slow ? beside() : best[kind].find((c) => !game.blocked(c.x, c.y));
         if (cell && game.command({ type: "build", tower: kind, x: cell.x, y: cell.y }).ok) done = false;
       }
     }

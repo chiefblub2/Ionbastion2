@@ -3,6 +3,7 @@ import { type Design, LOOKS } from "./models";
 import { ACID, COPPER, DARK, EMBER, FROST, ION, ORANGE, STEEL, VOLT } from "./palette";
 import { type Finish, ball, box, cyl, limb, ring, slab, turned } from "./surface";
 import { AHEAD, ALLOY, BRASS, type Fitting, PI, SIDES, TUNGSTEN } from "./towers/kit";
+import { ENGINEER_LOOKS } from "./towers/engineer";
 import { PILOT_LOOKS } from "./towers/pilot";
 import { TRAPPER_LOOKS } from "./towers/trapper";
 
@@ -295,6 +296,7 @@ const FITTINGS: Record<PartId, Fitting> = {
 
   ...TRAPPER_LOOKS.fittings,
   ...PILOT_LOOKS.fittings,
+  ...ENGINEER_LOOKS.fittings,
 
   mount: (d, _level, _coat, kind) => {
     // Over the walls of a mortar only a taller one can be seen.

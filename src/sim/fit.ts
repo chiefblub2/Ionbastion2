@@ -2,7 +2,7 @@ import { PARTS, PLAIN } from "../content/parts";
 import type { Attack, Fit, Mission, PartId, TowerKind } from "./types";
 
 /** Values that add up; all others are factors. */
-const ADDED: ReadonlySet<keyof Fit> = new Set(["range", "pierce", "armor", "jumps", "keep", "expose", "count"]);
+const ADDED: ReadonlySet<keyof Fit> = new Set(["range", "pierce", "armor", "jumps", "keep", "expose", "count", "port"]);
 
 /** Everything these parts change together. */
 export function sumOf(parts: PartId[]): Fit {
@@ -59,5 +59,17 @@ export function fitted(a: Attack, fit: Fit, power: number): Attack {
       return { ...a, speed: a.speed * fit.speed, radius: a.radius * fit.radius, dps: a.dps * power * fit.dps, duration: a.duration * fit.duration };
     case "tow":
       return { ...a, speed: a.speed * fit.speed, radius: a.radius * fit.radius, factor: fit.chill === 1 ? a.factor : 1 - (1 - a.factor) * fit.chill, duration: a.duration * fit.duration, expose: a.expose + fit.expose };
+    case "pulse":
+      return { ...a, haste: a.haste * fit.bond };
+    case "beam":
+      return { ...a, width: a.width * fit.radius };
+    case "relay":
+      return { ...a, jumps: a.jumps + fit.jumps, reach: a.reach * fit.radius };
+    case "pump":
+      return { ...a, radius: a.radius * fit.radius, dps: a.dps * power * fit.dps, duration: a.duration * fit.duration, share: a.share * fit.bond };
+    case "volley":
+      return { ...a, radius: a.radius * fit.radius };
+    case "stasis":
+      return { ...a, factor: fit.chill === 1 ? a.factor : 1 - (1 - a.factor) * fit.chill, duration: a.duration * fit.duration, expose: a.expose + fit.expose, grow: a.grow * fit.bond };
   }
 }

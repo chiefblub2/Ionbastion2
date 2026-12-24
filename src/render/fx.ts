@@ -491,6 +491,24 @@ export class Effects {
     this.burst(4, to, 0xffe0a0, 2.6, { size: 0.03, life: 0.3, gravity: 7 });
   }
 
+  /** A ball of plasma that leaves a short trail. */
+  pulse(from: Vector3, to: Vector3, color: number) {
+    this.beam(from, to, color, 0.13, 0.13);
+    this.beam(from.clone().lerp(to, 0.55), to, 0xffffff, 0.07, 0.09);
+    this.flash(from, color, 1.2, 0.9, 0.1);
+    this.flash(to, color, 1.3, 1, 0.14);
+    this.puff(this.light, { at: to, velocity: new Vector3(), color: new Color(color).multiplyScalar(1.2), life: 0.12, size: 0.3, grow: 1.6 });
+    this.burst(6, to, color, 3, { size: 0.035, life: 0.32, gravity: 5 });
+  }
+
+  /** Heat on one spot for as long as the tower burns it. */
+  burnTo(from: Vector3, to: Vector3, color: number) {
+    this.beam(from, to, color, 0.2, 0.5, 1);
+    this.flash(to, color, 1.1, 0.9, 0.4);
+    this.burst(3, to, 0xff7a26, 0.7, { size: 0.16, grow: 1.6, life: 0.4, up: 0.8, kind: FIRE });
+    this.burst(3, to, 0xffc070, 2.2, { size: 0.03, life: 0.5, gravity: 5 });
+  }
+
   /** The air of the rotors blows dust away. */
   wash(at: Vector3) {
     this.dust(6, at.clone().setY(at.y + 0.08), 0.35, 0x8f8a86, 0.16);

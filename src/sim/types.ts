@@ -4,7 +4,8 @@ export type Priority = "first" | "last" | "strong" | "close";
 export type GunnerTower = "railgun" | "mortar" | "arc" | "acid" | "flak" | "cryo";
 export type TrapperTower = "saw" | "minelayer" | "gate" | "vent" | "harpoon" | "gravity";
 export type PilotTower = "fighter" | "bomber" | "shocker" | "sprayer" | "hunter" | "tractor";
-export type TowerKind = GunnerTower | TrapperTower | PilotTower;
+export type EngineerTower = "pulse" | "pylon" | "relay" | "pump" | "array" | "stasis";
+export type TowerKind = GunnerTower | TrapperTower | PilotTower | EngineerTower;
 export type AlienKind = "skitter" | "mite" | "gnawer" | "bulwark" | "drifter" | "broodsac" | "mender" | "burrower" | "matriarch"
   | "cinderling" | "slagback" | "emberwing" | "ashweaver" | "tyrant"
   | "ravager" | "shade" | "carrier" | "binder" | "hivemind"
@@ -23,7 +24,7 @@ export type RaceId = "colony" | "ember" | "hive" | "frost" | "dune";
 /** The landscape is that of the race living there; it changes the picture only. */
 export type Biome = RaceId;
 /** Who builds the towers; each builder has its own set. */
-export type BuilderId = "gunner" | "trapper" | "pilot";
+export type BuilderId = "gunner" | "trapper" | "pilot" | "engineer";
 
 export interface GameMap {
   id: string;
@@ -73,7 +74,20 @@ export type Attack =
   /** Covers aliens in acid, one group after the other. */
   | { kind: "douse"; drones: number; speed: number; radius: number; dps: number; duration: number }
   /** Slows its target and everything around it. */
-  | { kind: "tow"; drones: number; speed: number; radius: number; factor: number; duration: number; expose: number };
+  | { kind: "tow"; drones: number; speed: number; radius: number; factor: number; duration: number; expose: number }
+  /* The grid: towers close to each other are linked, see `links.ts`. */
+  /** One target; every link makes it fire faster by the share `haste`. */
+  | { kind: "pulse"; haste: number }
+  /** Burns its target and whatever stands within `width` of the line to a linked pylon. */
+  | { kind: "beam"; width: number }
+  /** Runs through up to `jumps` linked towers and strikes an alien within `reach` of each. */
+  | { kind: "relay"; jumps: number; reach: number }
+  /** Sprays acid; hits of linked towers leave `share` of it. */
+  | { kind: "pump"; radius: number; dps: number; duration: number; share: number }
+  /** Bursts among flyers, at one more target per link. */
+  | { kind: "volley"; radius: number }
+  /** Slows everything in range, which grows by `grow` cells per link. */
+  | { kind: "stasis"; factor: number; duration: number; expose: number; grow: number };
 
 export interface TowerLevel {
   /** Price of this level (level 1: the build price). */
@@ -83,6 +97,8 @@ export interface TowerLevel {
   /** Seconds between shots. */
   interval: number;
   attack: Attack;
+  /** Links it can have, for towers of the grid; filled in by `towerStats`. */
+  ports?: number;
 }
 
 export interface TowerDef {
@@ -248,7 +264,14 @@ export type PilotPart =
   | "tanks" | "jets" | "strong-mix" | "wide-spray"
   | "afterburner" | "radar" | "warheads" | "seekers"
   | "wide-beam" | "long-beam" | "strong-beam" | "marker";
-export type PartId = GunnerPart | TrapperPart | PilotPart | "mount" | "frame" | "shield";
+export type EngineerPart =
+  | "pulse-port" | "long-node" | "dense-pulse" | "sync"
+  | "wide-lens" | "far-lens" | "hot-core" | "fast-burn"
+  | "booster" | "long-arcs" | "capacitors" | "switch"
+  | "thick-lines" | "splash-head" | "pure-acid" | "slow-acid"
+  | "sky-radar" | "fast-pods" | "heavy-pods" | "wide-pods"
+  | "stasis-port" | "long-stasis" | "deep-stasis" | "weak-spot";
+export type PartId = GunnerPart | TrapperPart | PilotPart | EngineerPart | "mount" | "frame" | "shield";
 
 /** What parts change. Factors are 1 and additions 0 without them. */
 export interface Fit {
@@ -280,6 +303,10 @@ export interface Fit {
   speed: number;
   /** Factor on the damage a drone gains with every hit in a row. */
   ramp: number;
+  /** Factor on what a tower gets from each link. */
+  bond: number;
+  /** Added to the links a tower can have. */
+  port: number;
   /** Factor on how long stuns of the tower last. */
   stun: number;
 }
@@ -359,6 +386,8 @@ export interface Tower {
   charged?: boolean;
   /** Shock Gates: charges left and seconds until the next one; absent while it is full. */
   charge?: { left: number; next: number };
+  /** Towers it is linked to; absent for those that never link. */
+  links?: number[];
 }
 
 export interface Drill {
@@ -511,6 +540,10 @@ export type GameEvent =
   | { type: "cloud"; tower: number; to: Point; radius: number; time: number }
   | { type: "harpoon"; tower: number; to: Point; alien: number; radius: number }
   | { type: "pull"; tower: number; radius: number; aliens: number[] }
+  | { type: "pulse"; tower: number; to: Point; alien: number }
+  | { type: "beam"; tower: number; to: Point; alien: number; /** Linked pylons its beams reach. */ pylons: number[] }
+  /** Lightning through the grid: from tower to tower, and from a tower to an alien. */
+  | { type: "relay"; tower: number; legs: [from: number, to: number][]; hits: [tower: number, alien: number][] }
   | { type: "takeoff"; tower: number }
   /** What a drone does once per interval, from its place to its target. */
   | { type: "drone"; tower: number; drone: number; at: Point; to: Point; alien?: number; radius: number }

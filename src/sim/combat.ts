@@ -5,6 +5,7 @@ import { BASE_MODS } from "../content/relics";
 import { armorOf, canHit, linkedTo, phaseOf, shieldOn, silence, spawn, storm, veilOn } from "./aliens";
 import { fitOf, fitted } from "./fit";
 import type { Game } from "./game";
+import { feed, linking, mostLinks } from "./links";
 import { damageFactor, infect, pierceOf } from "./mutation";
 import { dist, pointAt } from "./path";
 import type { Alien, DamageType, Mission, Point, Tower, TowerKind, TowerLevel } from "./types";
@@ -13,20 +14,23 @@ import type { Alien, DamageType, Mission, Point, Tower, TowerKind, TowerLevel } 
 const ARMOR_FLOOR = 0.25;
 
 /** A tower's values at its level, with its parts, relics and cell; without a cell those every tower of its type has. */
-export function towerStats({ map, mods = BASE_MODS, parts }: Partial<Pick<Mission, "map">> & Pick<Mission, "mods" | "parts">, tower: Pick<Tower, "kind" | "level"> & Partial<Point>): TowerLevel {
+export function towerStats({ map, mods = BASE_MODS, parts }: Partial<Pick<Mission, "map">> & Pick<Mission, "mods" | "parts">, tower: Pick<Tower, "kind" | "level" | "links"> & Partial<Point>): TowerLevel {
   const { type, levels } = TOWERS[tower.kind];
   const base = levels[tower.level - 1];
   const ground = mods.ground ?? 1;
   const cell = map && tower.x !== undefined && tower.y !== undefined ? map.cells[tower.y * map.width + tower.x] : undefined;
   const fit = fitOf({ parts }, tower.kind);
   const power = type ? mods.damage[type] : 1;
+  const attack = fitted(base.attack, fit, power);
+  const links = tower.links?.length ?? 0;
   return {
     ...base,
     cost: Math.round(base.cost * mods.price * fit.price),
     damage: base.damage * power * fit.damage,
-    range: base.range + (cell === "raised" ? RAISED_RANGE * ground : 0) + mods.range + fit.range,
-    interval: base.interval * (cell === "vent" ? 1 - (1 - VENT_PACE) * ground : 1) / fit.rate,
-    attack: fitted(base.attack, fit, power),
+    range: base.range + (cell === "raised" ? RAISED_RANGE * ground : 0) + mods.range + fit.range + (attack.kind === "stasis" ? attack.grow * links : 0),
+    interval: base.interval * (cell === "vent" ? 1 - (1 - VENT_PACE) * ground : 1) / fit.rate / (attack.kind === "pulse" ? 1 + attack.haste * links : 1),
+    attack,
+    ...(linking(tower.kind) && { ports: mostLinks({ parts }, tower.kind) }),
   };
 }
 
@@ -138,6 +142,7 @@ export function tickAcid(game: Game, dt: number) {
 /** A direct hit. The genome works before the damage, so spores also count for the killing shot. */
 export function strike(game: Game, tower: Tower, alien: Alien, amount: number) {
   infect(game.mission, tower, alien);
+  if (tower.links?.length) feed(game, tower, alien);
   damage(game, alien, { amount, type: TOWERS[tower.kind].type!, source: tower.id });
 }
 

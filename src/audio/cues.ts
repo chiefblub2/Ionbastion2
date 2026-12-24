@@ -23,6 +23,7 @@ const SHOT: Record<TowerKind, SoundId> = {
   railgun: "rail", mortar: "launch", arc: "arc", acid: "spray", flak: "burst", cryo: "frost",
   saw: "saw", minelayer: "lay", gate: "gate", vent: "vent", harpoon: "harpoon", gravity: "pull",
   fighter: "strafe", bomber: "drop", shocker: "clamp", sprayer: "douse", hunter: "missile", tractor: "tow",
+  pulse: "pulse", pylon: "beam", relay: "relay", pump: "spray", array: "burst", stasis: "frost",
 };
 
 /** A shot: deeper with every level, and with a trace of tissue when the tower is a hybrid. */
@@ -48,6 +49,9 @@ const CUES: { [T in GameEvent["type"]]: (e: Of<T>, game: Game) => Cue[] } = {
   cloud: (e, g) => shot(g, e.tower),
   harpoon: (e, g) => shot(g, e.tower),
   pull: (e, g) => shot(g, e.tower),
+  pulse: (e, g) => shot(g, e.tower),
+  beam: (e, g) => shot(g, e.tower),
+  relay: (e, g) => shot(g, e.tower),
   // What drones do sounds where they are, not where their tower stands.
   drone: (e, g) => shot(g, e.tower).map((c) => ({ ...c, at: e.at })),
   takeoff: (e, g) => [{ id: "takeoff", at: g.state.towers.find((t) => t.id === e.tower) }],

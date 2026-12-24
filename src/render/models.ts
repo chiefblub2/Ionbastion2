@@ -6,6 +6,7 @@ import { fit } from "./fittings";
 import { ACID, COPPER, DARK, EMBER, FROST, ION, LAMP, ORANGE, STEEL, VOLT } from "./palette";
 import { shared } from "./shared";
 import { AHEAD, CERAMIC, GILT, HAZARD, type Look, PI, SIDES, rank } from "./towers/kit";
+import { ENGINEER_LOOKS } from "./towers/engineer";
 import { PILOT_LOOKS } from "./towers/pilot";
 import { TRAPPER_LOOKS } from "./towers/trapper";
 import { type Finish, Parts, SOLID, TISSUE, ball, box, cyl, limb, plate, ring, slab, turned } from "./surface";
@@ -343,7 +344,7 @@ function drill(level: number, coat: Finish): Design {
 }
 
 /** How slowed aliens look, by builder. */
-export const SLOW: Record<BuilderId, [number, number, number]> = { gunner: [0.55, 0.8, 0.95], trapper: TRAPPER_LOOKS.slow, pilot: PILOT_LOOKS.slow };
+export const SLOW: Record<BuilderId, [number, number, number]> = { gunner: [0.55, 0.8, 0.95], trapper: TRAPPER_LOOKS.slow, pilot: PILOT_LOOKS.slow, engineer: ENGINEER_LOOKS.slow };
 export const LOOKS: Record<TowerKind | "drill", Look> = {
   railgun: { coat: { color: 0xc6d2da, metal: 0.15, rough: 0.45 }, gleam: 0x3fd8ff, foot: 0.5, design: railgun },
   mortar: { coat: { color: 0xa14f26, metal: 0.15, rough: 0.6 }, gleam: 0xff7a26, foot: 0.56, design: mortar },
@@ -354,6 +355,7 @@ export const LOOKS: Record<TowerKind | "drill", Look> = {
   drill: { coat: ORANGE, gleam: 0, foot: 0.5, design: drill },
   ...TRAPPER_LOOKS.towers,
   ...PILOT_LOOKS.towers,
+  ...ENGINEER_LOOKS.towers,
 };
 const cache = new Map<string, Omit<Design, "base" | "head" | "barrel"> & Record<"base" | "head" | "barrel", ReturnType<Parts["build"]>>>();
 

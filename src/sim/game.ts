@@ -5,6 +5,7 @@ import { BASE_MODS } from "../content/relics";
 import { moveAliens, spawn } from "./aliens";
 import { buildPrice, moveShells, tickAcid, towerStats } from "./combat";
 import { attack } from "./fire";
+import { relink } from "./links";
 import { moveTraps } from "./traps";
 import { fnv, stable } from "./hash";
 import { waveOf } from "./mutation";
@@ -128,6 +129,7 @@ export class Game {
         if (!this.pay(cost)) return no("no-ore");
         const id = s.nextId++;
         s.towers.push({ id, kind: c.tower, x: c.x, y: c.y, level: this.mission.mods?.start?.level ?? 1, cooldown: 0, spent: cost, priority: TOWERS[c.tower].priority ?? "first", damageDealt: 0, kills: 0 });
+        relink(this);
         this.emit({ type: "build", at: { x: c.x, y: c.y } });
         return { ok: true, id };
       }
@@ -166,6 +168,7 @@ export class Game {
         s.drills = s.drills.filter((d) => d !== unit);
         s.traps = s.traps.filter((t) => t.tower !== unit.id);
         s.drones = s.drones.filter((d) => d.tower !== unit.id);
+        relink(this);
         this.emit({ type: "sell", at: { x: unit.x, y: unit.y } });
         return { ok: true };
       }

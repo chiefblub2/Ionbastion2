@@ -405,13 +405,13 @@ export class Hud {
       cost = up?.cost;
       const verdict = verdictOf(mission, unit.kind, unit);
       if (verdict) verdictNote = `<p class="verdict ${verdict.factor < 1 ? "bad" : "good"}">${verdict.text}</p>`;
-      const later = new Map(up ? towerRows(up, verdict?.factor) : []);
-      const current = towerRows(now, verdict?.factor);
+      const later = new Map(up ? towerRows(up, verdict?.factor, unit.links?.length) : []);
+      const current = towerRows(now, verdict?.factor, unit.links?.length);
       rows =
         current.map(([label, value]) => row(label, value, later.get(label))).join("") +
         [...later].filter(([label]) => !current.some(([l]) => l === label)).map(([label, value]) => row(label, "0", value)).join("") +
         row("Kills", String(unit.kills));
-      if (!["frost", "mines", "pull"].includes(now.attack.kind)) extra += `<div class="seg" role="group" aria-label="Target priority">${PRIORITIES.map((p) => `<button data-priority="${p}" data-id="${unit.id}" class="${unit.priority === p ? "on" : ""}">${PRIORITY_NAMES[p]}</button>`).join("")}</div>`;
+      if (!["frost", "mines", "pull", "stasis"].includes(now.attack.kind)) extra += `<div class="seg" role="group" aria-label="Target priority">${PRIORITIES.map((p) => `<button data-priority="${p}" data-id="${unit.id}" class="${unit.priority === p ? "on" : ""}">${PRIORITY_NAMES[p]}</button>`).join("")}</div>`;
     } else {
       const deposit = depositAt(state, unit.x, unit.y)!;
       const up = unit.level < top ? DRILL[unit.level] : undefined;
