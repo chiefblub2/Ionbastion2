@@ -5,7 +5,7 @@ description: Add a whole builder (six towers with mutations, weapon parts, model
 
 # A new builder
 
-Work in this order: `tsc` and the tests then name every place that is still missing. The example to copy from is the Trapper: `content/builders/trapper.ts`, `render/towers/trapper.ts`, `sim/traps.ts`.
+Work in this order: `tsc` and the tests then name every place that is still missing. The example to copy from is the Trapper: `content/builders/trapper.ts`, `render/towers/trapper.ts`, `sim/traps.ts`. For things that move see `sim/drones.ts` and `sim/troops.ts`, for towers that affect each other `sim/links.ts`.
 
 ## 1. Fill in the sheet first
 
@@ -25,7 +25,7 @@ For every tower write down: how it differs from the Gunner's tower of the same t
 ## 2. Rules (`src/sim/`)
 
 1. `types.ts`: tower ids, part ids, `BuilderId`, a member of `Attack` per new way to attack, events for what must be seen or heard, optional fields for the state.
-2. `fire.ts`: an entry in `FIRE`. `count` handles stuns and double shots, so call it for everything that counts as one shot. Things that live on (traps, drones) get their own file with a `move…` function called in `game.ts`, a list in `State`, and rules for wave end and sale.
+2. `fire.ts`: an entry in `FIRE`. `count` handles stuns and double shots, so call it for everything that counts as one shot. Things that live on (traps, drones, robots) get their own file with a `move…` function called in `game.ts`, a list in `State`, and rules for wave end and sale.
 3. Hurt aliens only through `strike` (one hit of a tower), `blast` (an area) or `damage`. `strike` also applies the genome; what deals no damage calls `infect`.
 4. `fit.ts`: what every part value does to the new attack.
 5. Everything must be the same after a reload: no `Math.random`, no transcendental functions, ids from `nextId`, positions derived from the distance on the path.
@@ -46,6 +46,8 @@ A `Kit`: towers with four levels, three genomes each (`crack`, `spores`, `stun` 
 - One `Look` per tower: coat, gleam, foot, `design(level, coat)`. Outline and coat must tell it apart from the other five at normal zoom; every level changes the outline; gilt only at level 4.
 - One piece per part, in `ALLOY` and `ORANGE`, large enough to be seen at levels 1 and 4.
 - `turned` needs a closed profile: bottom from the inside out, up, back in on top. The other way round it is invisible.
+- Drones and robots that wait in the tower: give the design `docks`, the view then draws the machine there instead of the barrel.
+- A part must not hide behind the tower: put pieces on both sides.
 - Dark smooth things need `grain: 0` and no metal, or they show scratches. Broad glowing areas turn white: use thin rings.
 - `slow` is the tint of slowed aliens.
 - `view.ts`: `consume` for each event (turn the head, kick, effect in `fx.ts`), a drawing for whatever lives in the state (one instanced mesh per kind, as in `traps.ts`).
@@ -59,7 +61,8 @@ A `Kit`: towers with four levels, three genomes each (`crack`, `spores`, `stun` 
 
 1. `scripts/run-balance.ts -- 1-10 smart <builder>`, four ranges at once, 40 to 60 runs: as many wins as the Gunner within five of sixty.
 2. `scripts/strength.ts -- swap <builder> <tower>` says how much stronger one tower is than the Gunner's in its role. Values near 0% do not mean that the six work together: play whole runs.
-3. Look at what gets through before changing values. The Trapper lost to groups of flyers, bosses and to a bot that spent too much on flyers, not to weak damage.
+3. Look at what gets through before changing values. The Trapper lost to groups of flyers, bosses and to a bot that spent too much on flyers, not to weak damage. The Commander lost every boss fight because robots stood still in front of bosses; falling back while firing fixed what more damage did not.
+   Attacks that need closeness reach their targets for a much shorter time than a gun does, so they need more damage per ore. Compare how long they fight, not the numbers in the data.
 4. Plans with one damage type (`"only kinetic"`, `"only shock"`, `"acid air"`, `"thermal air"`) win clearly less than `smart`.
 5. `scripts/strength.ts -- <tower>`: one part at most about +12%, a full set +30%.
 

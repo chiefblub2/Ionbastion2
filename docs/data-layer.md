@@ -32,7 +32,7 @@ It is the [Adobe Client Data Layer](https://github.com/adobe/adobe-client-data-l
 | Key | Holds |
 | --- | --- |
 | `app` | `version`, `screen`, `quality` |
-| `run` | `seed`, `act`, `column`, `phase`, `difficulty`, `daily`, `core`, `maxCore`, `relics`, `genomes`, `mutations` (by tower, such as `chitin-2` or `chitin-1+spore`), `parts` |
+| `run` | `seed`, `builder`, `races` (one per act so far), `act`, `column`, `phase`, `difficulty`, `daily`, `core`, `maxCore`, `relics`, `genomes`, `mutations` (by tower, such as `chitin-2` or `chitin-1+spore`), `parts` |
 | `mission` | `map`, `act`, `column`, `elite`, `boss`, `aliens` (their mutations and levels), `kinds` |
 
 There is no ID for player or device, no name, no address and no name of the graphics card. Events of one run belong together through `run.seed`. Every loading of the page begins with `session.start` and an empty state.
@@ -69,7 +69,7 @@ There is no ID for player or device, no name, no address and no name of the grap
 
 | Event | Details |
 | --- | --- |
-| `tower.build` | *moment*, `tower`, `x`, `y`, `price`, `cell` (`build`, `raised`, `vent`, `nerve`) |
+| `tower.build` | *moment*, `tower`, `x`, `y`, `price`, `cell` (`build`, `raised`, `vent`, `nerve`, `ice`, `ruin`) |
 | `tower.upgrade` | *moment*, `tower`, `x`, `y`, `level` reached, `price` |
 | `tower.sell` | *moment*, `tower`, `x`, `y`, `level`, `refund`, `damage` and `kills` it brought |
 | `tower.priority` | *moment*, `tower`, `x`, `y`, `from`, `to` |

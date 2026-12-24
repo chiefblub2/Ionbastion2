@@ -88,7 +88,7 @@ export const COLONY: Race = {
   text: "Swarms and armored aliens. Some heal others, some burrow.",
   news: [],
   specials: { flying: ["drifter"], armored: ["bulwark"], fast: ["skitter", "mite"], burrowers: ["burrower"] },
-  match: [undefined, [1.04, 0.63, 0.69, 1.38], [1.21, 0.8, 0.64, 1.04]],
+  match: [undefined, [1.01, 0.61, 0.67, 1.34], [1.21, 0.8, 0.64, 1.04]],
   stages: [
     {
       map: LANDFALL,

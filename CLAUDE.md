@@ -8,9 +8,9 @@ Notes for agents working on ION BASTION 2: XENO. Design and progress: `docs/desi
 npm run dev      # game on :4180
 npm test         # unit tests
 npm run build    # tsc --noEmit && vite build
-npx vite-node scripts/run-balance.ts -- 40       # bot plays whole runs with different plans, about a minute; `-- 1-40 smart` plays those seeds with that plan only (start several at once); `act2` and `act3` start at the way into that act, `level3` sets the difficulty
+npx vite-node scripts/run-balance.ts -- 40       # bot plays whole runs with different plans, a few minutes; `-- 1-40 smart` plays those seeds with that plan only (start several at once); `act2` and `act3` start at the way into that act, `level3` sets the difficulty, `trapper` the builder, `frost dune` the races act by act, `once` stops after one act
 npx vite-node scripts/balance.ts                 # the same for single missions without mutations
-npx vite-node scripts/strength.ts -- mortar flak   # how much tougher aliens may be with one part, a full set or one relic (`relics`, `strong`, a relic's id); a minute or two each, start several at once
+npx vite-node scripts/strength.ts -- mortar flak   # how much tougher aliens may be with one part, a full set or one relic (`relics`, `strong`, a relic's id); `swap <builder> [tower]` compares its towers with the Gunner's, `swap whole <builder>` all six at once; a minute or two each, start several at once
 npx vite-node scripts/wave-lists.ts -- 1-34      # how hard each wave list and special wave is; `act2`, `act3` for the later acts; about a minute, start several ranges at once
 # with `npm run dev` running (headless Chrome, software WebGL):
 npx vite-node scripts/playtest.ts                # real mouse and keyboard plays a whole run through the interface, all acts at once, a good minute
@@ -19,13 +19,15 @@ npx vite-node scripts/golden.ts                  # fingerprint of the first act:
 npx vite-node scripts/screens.ts -- map camp     # run screens, hybrids and mutants into shots/, checks overflow
 npx vite-node scripts/parts.ts -- mortar flak 1 3  # towers with each of their parts into shots/; `all` for full sets, a genome name for the mutation; about 20 s per tower
 npx vite-node scripts/shots.ts -- high board     # screenshots into shots/, names in SHOTS; about 20 s each
+npx vite-node scripts/film.ts -- commander 3      # a builder's six towers in a fight, four pictures in a row
+npx vite-node scripts/land.ts -- dune             # the landscape of a race
 npx vite-node scripts/bench.ts -- high           # script time, draw calls and triangles at 200 aliens and 40 towers
 npx vite-node scripts/bench.ts -- leak           # twelve switches of quality and mission; fails if GPU objects pile up; about 95 s. Run after renderer changes
 npx vite-node scripts/sound-check.ts             # a battle through the real mixer at 44.1, 48 and 96 kHz, then the output of the running game with mouse and touch; `GAME=<url>` for a built page
 # /sounds.html plays every sound and that battle (development only)
 ```
 
-URL switches: `?mission=<id>` (one mission outside a run), `?act=2`, `?act=3` (a prepared run at the way into that act, `&seed=<n>`; it replaces the stored run with the first choice), `?quality=low|medium|high`, `?fps` or the `F` key (frame meter), `?telemetry` (shows and records the data layer). The page exposes `window.__xeno` (`game`, `view`) for scripts.
+URL switches: `?mission=<id>` (one mission outside a run; `&builder=<id>`, `&act=2` as it is in that act), `?act=2`, `?act=3` (a prepared run at the way into that act, `&seed=<n>`, `&builder=<id>`; it replaces the stored run with the first choice), `?quality=low|medium|high`, `?fps` or the `F` key (frame meter), `?telemetry` (shows and records the data layer). The page exposes `window.__xeno` (`game`, `view`) for scripts.
 
 Run `npm test` and `npm run build` before every push. Every push to `main` deploys to GitHub Pages (`.github/workflows/pages.yml`, base path from `VITE_BASE`). `three` stays below 0.188 until `postprocessing` supports it.
 
@@ -41,6 +43,8 @@ Run `npm test` and `npm run build` before every push. Every push to `main` deplo
 - What the swarm makes of a damage type is `damageFactor` / `towerFactor` in `sim/mutation.ts`. The interface shows it only through `ui/swarm.ts` (`verdictOf`, `towersHtml`, `damageBar`), so no place can say something else.
 - `wave` may come early (`canCallEarly`): it settles the bonus of the wave under way and lets both walk at once. `State.wave` is always the last one started. Auto-start (`main.ts`) sends the same command, so journals know nothing about it.
 - What a tower cuts through depends on its genome and its cell (`pierceOf`: nerve cells, the Nerve Bypass on raised cells), so ask `towerFactor` with the tower's position when it stands.
+- Attacks live in `sim/fire.ts` (`FIRE`), choosing targets in `aim.ts`. Whatever outlives a shot has its own file and a list in `State`: `traps.ts` (mines, blades, clouds), `drones.ts`, `troops.ts` (robots); `links.ts` derives who is linked with whom (`relink` after every build and sale). Each has a maximum per tower, a rule for the end of a wave and one for the sale.
+- Nothing may hold an alien for ever: `PATIENCE` for robots, `RECOVERY` for stuns, a pause after being dragged back. Bosses are hardly moved and walk through robots.
 - `veilOn` (Shade), `linkedTo` (Binder: shares are passed on with `shared` and never spread again) and `Alien.guard` (Hive Mind) all act inside `damage`.
 - What can be hit goes through `canHit` (layer, underground); armor through `armorOf`.
 - Everything is English: code, comments, docs and player-facing text.
@@ -57,8 +61,9 @@ Run `npm test` and `npm run build` before every push. Every push to `main` deplo
 ## Run
 
 - `src/run/run.ts` is pure: every step takes a `Run` and returns the next one. The stops of an act (`actOf(seed, act)`) follow from the seed and are never stored. `content/act.ts` holds the tuning and the acts.
-- A run stores its builder (`Run.builder`, `content/builders.ts`) and the race of every act (`Run.races`). Runs of another format (`v`) are dropped, results are kept. Which towers exist here is `towersOf(run or mission)`, never `TOWER_KINDS`.
-- `content/races/<race>.ts` holds what a race brings: maps, wave lists, special waves, boss. `ACTS` in `content/act.ts` holds what the act decides: ore, growth, toughness, max level. `stageOf(act, race, stage)` puts both together and evens out how much health the lists carry.
+- A run stores its builder (`Run.builder`, `content/builders.ts`) and the race of every act (`Run.races`). Before each act the phase is `race`: `racesFor` offers two, `meet` takes one; the first run on a device skips the first choice. Runs of another format (`v`) are dropped, results are kept. Which towers exist here is `towersOf(run or mission)`, never `TOWER_KINDS`.
+- `content/races/<race>.ts` holds what a race brings: maps, wave lists, special waves, boss. `ACTS` in `content/act.ts` holds what the act decides: ore, growth, toughness, max level. `stageOf(act, race, stage)` puts both together and evens out how much health the lists carry; `match` in a race is what is left to correct per act and stage, measured with `scripts/match.ts`. The race an act was tuned with (`HOMES`) needs none. `homeRun` in `run/sample.ts` is a run against those.
+- New builders and towers follow the skill `.claude/skills/new-builder`, new races and aliens `.claude/skills/new-race`.
 - `scripts/golden.ts` shows any drift of the first act.
 - `run/sample.ts` plays runs on paper for `?act=…` and the scripts.
 - `run/waves.ts` picks the wave list of a stop and puts the special wave in (`SPECIALS`). The lists of a mission (`others` in `content/races/`) keep the same health wave by wave (`waves.test.ts`). `Run.first` marks the first run on a device: usual waves and hints in its first mission.
@@ -96,7 +101,7 @@ Run `npm test` and `npm run build` before every push. Every push to `main` deplo
 - `render/xeno.ts`: `grow` lets a genome take over a tower (roots, organs, something that holds the barrel; the coat turns to hide), `mutate` dyes an alien's hide in bands and grows marks on its back. Both show more with every level.
 
 - `render/surface.ts` is the kit: `Parts` merges shapes with a `Finish` (colour, metal, roughness, glow) into one geometry per model, drawn with the shared materials `SOLID`, `PLANT` (wind) or `CHITIN` (aliens). Colours come from `palette.ts`: human technology is steel with cyan and orange, everything xeno violet with magenta light. Every weapon has its own coat (`COAT` in `models.ts`) and outline: both must tell it apart at the normal zoom, and every level must change the outline.
-- A new tower is a `Design` in `render/models.ts` (base, turning head, pitching barrel, muzzle); a new alien a body in `render/aliens.ts` looking along +x, whose legs and jaws move through `limb` vertex weights. One instanced mesh per kind.
+- A new tower is a `Look` with a `Design` in `render/towers/<builder>.ts` (base, turning head, pitching barrel, muzzle; the Gunner's are in `render/models.ts`); a new alien a body in `render/bodies/<race>.ts` (older ones in `render/aliens.ts`) looking along +x, whose legs and jaws move through `limb` vertex weights. One instanced mesh per kind.
 - `render/fittings.ts` puts the pieces of weapon parts on a `Design` before `grow` lets the genome take over; `FITTINGS` is total, so a new part needs its piece. It places them by `bores` and `bulk` of the design, so they follow every level. `render/showcase.ts` is the workshop's own scene with the same renderer, freed on leaving. A picture of a tower is asked for with its own genes only: parts belong to one tower.
 - There is one `WebGLRenderer` for the session (`render/stage.ts`); a view is rebuilt per mission and quality change. `Stage.dispose` frees everything in the scene except what is marked with `shared` (`render/shared.ts`): materials and cached models that outlive a view. Textures in custom uniforms are freed by their material's `dispose` event.
 - `render/biome.ts` holds what makes a landscape (light, ground, air, lava) per `GameMap.biome`; `colony` when absent. `scenery.ts` picks its models by it. Cells `v` in a map sketch are heat vents: a tower there fires faster (`VENT_PACE`). `?mission=cinder-gate` shows the Ember Rifts.
@@ -107,6 +112,8 @@ Run `npm test` and `npm run build` before every push. Every push to `main` deplo
 - Pictures of towers (`render/icons.ts`) are framed by what is visible in a small trial picture (`framing.ts`), so all look equally large.
 - What stands far outside the board gets a simple model (`far` in `scenery.ts`), and the ground mesh is fine only on and around the board (`lines` in `terrain.ts`).
 - The hive (`hive` in `BiomeLook`): the ground shader lays plates of bone on flesh and turns the way into a gullet; its pieces and the ribs around the board are in `render/hive.ts`. `PIECES` in `scenery.ts` lists the models of every landscape. `?mission=gullet` shows it.
+- Frost and Dune have their pieces in `render/frost.ts`, `render/dune.ts`, both use `rock.ts`; `ice.ts` draws frozen towers and ground.
+- `render/traps.ts`, `drones.ts`, `links.ts` and `robots.ts` draw what the towers of the other builders put on the board, one instanced mesh per kind. Drones and robots waiting in their tower stand at its `docks`.
 - Ore is drawn with `GLASS` (`surface.ts`), glass with light inside; `matrix` in `scenery.ts` is what it grows from in each landscape. It must stay easy to find at the normal zoom.
 - There are no point lights. `render/fx.ts` paints every short light (shots, blasts, deaths) and the lamps of towers, nest and core into a small picture seen from above (`Glare`, `WORLD.uFlash`), and every material reads it. A new light is `flash` or `lamp`.
 - Effects are pools of instances, one draw call each: `light` (sparks, streaks, fire), `smoke` (also splinters), stains, shock rings, beams. Blood, haze and the glow in which bodies dissolve come from `ichor` in `biome.ts`.

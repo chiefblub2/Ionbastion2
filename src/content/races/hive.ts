@@ -126,6 +126,6 @@ export const HIVE: Race = {
   text: "Aliens get faster when hurt and share damage.",
   news: ["Towers on <b>nerve cells</b> ignore all alien resistances."],
   specials: { flying: ["carrier"], armored: ["boneguard"], fast: ["ravager", "larva"] },
-  match: [[0.62, 1.1, 1.5, 0.85], [0.71, 0.8, 1.16, 1.14], undefined],
+  match: [[0.58, 1.02, 1.4, 0.79], [0.71, 0.8, 1.16, 1.14], undefined],
   stages: [GULLET, MARROW, OSSUARY, CORTEX].map((map, i) => ({ map, waves: CASTS[i][0], others: CASTS[i].slice(1) })),
 };

@@ -12,9 +12,9 @@ export const PILOT: Kit<PilotTower, PilotPart> = {
       targets: ["ground", "air"],
       levels: [
         { cost: 70, damage: 6.5, range: 3.4, interval: 0.8, attack: { kind: "strafe", drones: 2, speed: 3.6, radius: 0 } },
-        { cost: 65, damage: 11, range: 3.7, interval: 0.75, attack: { kind: "strafe", drones: 2, speed: 3.8, radius: 0 } },
-        { cost: 120, damage: 14, range: 4.1, interval: 0.7, attack: { kind: "strafe", drones: 3, speed: 4.1, radius: 0 } },
-        { cost: 230, damage: 29, range: 4.5, interval: 0.62, attack: { kind: "strafe", drones: 3, speed: 4.5, radius: 0 } },
+        { cost: 65, damage: 10.5, range: 3.7, interval: 0.75, attack: { kind: "strafe", drones: 2, speed: 3.8, radius: 0 } },
+        { cost: 120, damage: 13.5, range: 4.1, interval: 0.7, attack: { kind: "strafe", drones: 3, speed: 4.1, radius: 0 } },
+        { cost: 230, damage: 28, range: 4.5, interval: 0.62, attack: { kind: "strafe", drones: 3, speed: 4.5, radius: 0 } },
       ],
     },
     bomber: {
@@ -23,10 +23,10 @@ export const PILOT: Kit<PilotTower, PilotPart> = {
       type: "thermal",
       targets: ["ground"],
       levels: [
-        { cost: 110, damage: 27, range: 4, interval: 4.8, attack: { kind: "bombs", drones: 1, speed: 3.2, count: 3, radius: 0.85 } },
-        { cost: 95, damage: 44, range: 4.3, interval: 4.5, attack: { kind: "bombs", drones: 1, speed: 3.4, count: 3, radius: 0.95 } },
-        { cost: 170, damage: 64, range: 4.6, interval: 4.1, attack: { kind: "bombs", drones: 2, speed: 3.6, count: 4, radius: 1.05 } },
-        { cost: 310, damage: 103, range: 5, interval: 3.7, attack: { kind: "bombs", drones: 2, speed: 3.9, count: 5, radius: 1.2 } },
+        { cost: 110, damage: 26, range: 4, interval: 4.8, attack: { kind: "bombs", drones: 1, speed: 3.2, count: 3, radius: 0.85 } },
+        { cost: 95, damage: 42, range: 4.3, interval: 4.5, attack: { kind: "bombs", drones: 1, speed: 3.4, count: 3, radius: 0.95 } },
+        { cost: 170, damage: 61, range: 4.6, interval: 4.1, attack: { kind: "bombs", drones: 2, speed: 3.6, count: 4, radius: 1.05 } },
+        { cost: 310, damage: 99, range: 5, interval: 3.7, attack: { kind: "bombs", drones: 2, speed: 3.9, count: 5, radius: 1.2 } },
       ],
     },
     shocker: {
@@ -48,10 +48,10 @@ export const PILOT: Kit<PilotTower, PilotPart> = {
       type: "acid",
       targets: ["ground"],
       levels: [
-        { cost: 90, damage: 4, range: 3.2, interval: 0.9, attack: { kind: "douse", drones: 1, speed: 3.2, radius: 0.7, dps: 9, duration: 3 } },
-        { cost: 85, damage: 6, range: 3.5, interval: 0.85, attack: { kind: "douse", drones: 1, speed: 3.4, radius: 0.8, dps: 16.5, duration: 3.5 } },
-        { cost: 150, damage: 10, range: 3.8, interval: 0.8, attack: { kind: "douse", drones: 2, speed: 3.7, radius: 0.9, dps: 25, duration: 4 } },
-        { cost: 270, damage: 18, range: 4.2, interval: 0.75, attack: { kind: "douse", drones: 2, speed: 4, radius: 1.05, dps: 44, duration: 4.5 } },
+        { cost: 90, damage: 4, range: 3.2, interval: 0.9, attack: { kind: "douse", drones: 1, speed: 3.2, radius: 0.7, dps: 8.5, duration: 3 } },
+        { cost: 85, damage: 6, range: 3.5, interval: 0.85, attack: { kind: "douse", drones: 1, speed: 3.4, radius: 0.8, dps: 16, duration: 3.5 } },
+        { cost: 150, damage: 10, range: 3.8, interval: 0.8, attack: { kind: "douse", drones: 2, speed: 3.7, radius: 0.9, dps: 24, duration: 4 } },
+        { cost: 270, damage: 18, range: 4.2, interval: 0.75, attack: { kind: "douse", drones: 2, speed: 4, radius: 1.05, dps: 42, duration: 4.5 } },
       ],
     },
     hunter: {
@@ -60,10 +60,10 @@ export const PILOT: Kit<PilotTower, PilotPart> = {
       type: "kinetic",
       targets: ["air"],
       levels: [
-        { cost: 75, damage: 18.5, range: 4, interval: 0.65, attack: { kind: "strafe", drones: 1, speed: 4.6, radius: 0.95 } },
-        { cost: 65, damage: 32, range: 4.3, interval: 0.6, attack: { kind: "strafe", drones: 1, speed: 4.8, radius: 1.1 } },
-        { cost: 115, damage: 36, range: 4.7, interval: 0.55, attack: { kind: "strafe", drones: 2, speed: 5.1, radius: 1.35 } },
-        { cost: 210, damage: 68, range: 5.2, interval: 0.48, attack: { kind: "strafe", drones: 2, speed: 5.5, radius: 1.65 } },
+        { cost: 75, damage: 17.5, range: 4, interval: 0.65, attack: { kind: "strafe", drones: 1, speed: 4.6, radius: 0.95 } },
+        { cost: 65, damage: 30, range: 4.3, interval: 0.6, attack: { kind: "strafe", drones: 1, speed: 4.8, radius: 1.1 } },
+        { cost: 115, damage: 34, range: 4.7, interval: 0.55, attack: { kind: "strafe", drones: 2, speed: 5.1, radius: 1.35 } },
+        { cost: 210, damage: 65, range: 5.2, interval: 0.48, attack: { kind: "strafe", drones: 2, speed: 5.5, radius: 1.65 } },
       ],
     },
     tractor: {

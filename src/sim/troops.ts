@@ -90,9 +90,11 @@ export function lead(game: Game, tower: Tower, stats: TowerLevel, spec: Squad, d
     if (!held.length) {
       // Towards the next alien that comes, never further than the tower's range; otherwise back to its post.
       const next = s.aliens.filter((a) => layerOf(a) === targets[0] && canHit(targets, a) && a.distance > robot.from - 1.5 && a.distance < robot.distance + 0.2 && !ALIENS[a.kind].phases).sort((a, b) => b.distance - a.distance || a.id - b.id)[0];
-      const goal = next ? Math.max(robot.from, Math.min(robot.to, next.distance + reachOf(next))) : robot.post;
+      // It falls back in front of a boss and keeps firing for as long as the tower's range allows.
+      const boss = s.aliens.find((a) => ALIENS[a.kind].phases && layerOf(a) === targets[0] && canHit(targets, a) && a.distance < robot.distance && robot.distance - a.distance < Math.max(spec.reach, 1.2) + ALIENS[a.kind].size);
+      const goal = boss ? Math.min(robot.to, Math.max(robot.distance, boss.distance + ALIENS[boss.kind].size + spec.reach * 0.7)) : next ? Math.max(robot.from, Math.min(robot.to, next.distance + reachOf(next))) : robot.post;
       const way = goal - robot.distance;
-      if (!target || !next) robot.distance += Math.max(-WALK * pass, Math.min(WALK * pass, way));
+      if (boss || !target || !next) robot.distance += Math.max(-WALK * pass, Math.min(WALK * pass, way));
     }
     if (!target || robot.wait > 0) continue;
     robot.wait = stats.interval;

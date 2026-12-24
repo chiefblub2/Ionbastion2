@@ -21,15 +21,37 @@
 - **Mutation:** the interface shows what the swarm is learning while the player deals the damage, and the next mutation before the route choice. Resistances are capped, and every mutation has a weakness.
 - **Run:** core damage carries over between missions; a loss ends the run.
 
-## Three acts
+## Builders
 
-1. **The Colony:** overgrown colony, four missions, the Hive Matriarch.
-2. **Ember Rifts:** burning ground with heat vents (a tower on one fires faster), four missions, the Pyre Tyrant.
-3. **The Hive:** a trench of flesh between plates of bone, with nerve cells (a tower on one ignores alien resistances), four missions, the Hive Mind.
+A run is played with one builder. Each has six towers for the same six roles (one per damage type, one against flyers, one that slows), so genomes, relics and resistances mean the same for all of them. What differs is one idea:
+
+| Builder | Idea | Limits |
+| --- | --- | --- |
+| Gunner | Towers shoot at aliens in range | |
+| Trapper | Blades, mines, gates and clouds on the path | A maximum of mines per tower; whoever was dragged back cannot be dragged again for a while |
+| Drone Pilot | Drones follow their targets, also beyond the tower's range | Drones return to reload |
+| Grid Engineer | Towers near each other link and get stronger with every link | Two links per tower at first, more with its level |
+| Commander | Robots block the path and fight | A robot holds few aliens and only for some seconds; bosses walk through and destroy it, so robots fall back in front of them |
+
+All builders are open from the start: players should find the one they like, not earn it.
+
+## Races
+
+Before every act the player takes one of two races; none comes twice in a run. The first run on a device always starts with the Colony, because the hints belong to it. The act decides how much ore there is, how tough the aliens are and the highest tower level. The race decides maps, waves, boss and special cells. `match` in each race evens out how hard it is in each act.
+
+## Three acts, five races
+
+Every act has four missions against the chosen race, the last one with its boss.
+
+- **Colony:** overgrown colony, the Hive Matriarch.
+- **Ember:** burning ground with heat vents (a tower on one fires faster), the Pyre Tyrant.
+- **Hive:** a trench of flesh between plates of bone, with nerve cells (a tower on one ignores alien resistances), the Hive Mind.
+- **Frost:** ice and snow, with ice cells (hits of a tower on one slow aliens), the Frost Warden.
+- **Dune:** desert with ruins (kills of a tower on one give more ore), the Sandworm.
 
 Between them the core gets back part of what it lost, the player takes one of three strong relics, and with the second act towers and drills open level four. Strong relics change a rule instead of a value.
 
-New in the rifts:
+Ember:
 
 | | |
 | --- | --- |
@@ -37,11 +59,13 @@ New in the rifts:
 | Slagback | tank; its crust swallows a number of hits, so fast towers break it |
 | Emberwing | flyer that cold does not slow |
 | Ashweaver | shields the others around it until it dies |
+| Sparkmite | swarm |
+| Magmaw | eats drills |
 | Pyre Tyrant | crust that grows again, then dives into the lava, then heat waves against towers and drills |
 | Carapace | mutation: armor for every alien |
 | Overbrood | mutation: more, but weaker aliens |
 
-New in the hive:
+Hive:
 
 | | |
 | --- | --- |
@@ -49,9 +73,35 @@ New in the hive:
 | Shade | takes much less damage unless slowed or stunned |
 | Hive Carrier | flyer that drops Mites when it dies |
 | Binder | aliens near it share the damage they take until it dies |
+| Larva | swarm |
+| Boneguard | armored |
 | Hive Mind | armor and brood, then resistance to whatever damage type hurt it most, then speed and stunned towers |
 | Cold Blood | mutation: slows and stuns are weaker |
 | Bloodlust | mutation: aliens below half their HP are faster |
+
+Frost:
+
+| | |
+| --- | --- |
+| Frostling | runner |
+| Ice Stalker | leaps forward once when half its HP is gone |
+| Revenant | comes back once with half its HP |
+| Rimecaller | towers near it fire slower |
+| Frostwing | flyer; the cold it leaves behind slows towers |
+| Glacierback | tank whose armor breaks at half its HP |
+| Frost Warden | armor, then blizzards that slow towers, then leaps |
+
+Dune:
+
+| | |
+| --- | --- |
+| Sandling | runner |
+| Stone Scarab | takes only a limited amount of damage per hit |
+| Locust | switches between ground and air |
+| Dustcaller | towers near it have less range |
+| Skimmer | flyer that speeds up |
+| Delver | armored, travels underground |
+| Sandworm | burrows, then sandstorms that shorten range, then a limit on damage per hit |
 
 ## Difficulty
 
@@ -65,21 +115,22 @@ Every win opens the next level. A level keeps the rules of those before it.
 | 4 | Two special waves per mission, with more HP |
 | 5 | Bosses have more HP |
 
-The daily run takes its seed from the date (UTC) and is always at normal difficulty. The first finished run of a day counts. There is no server: the result can only be copied as text.
+The daily run takes its seed from the date (UTC) and is always at normal difficulty. The player chooses the builder, and the result names it. The first finished run of a day counts. There is no server: the result can only be copied as text.
 
 ## Content
 
 | Area | Scope |
 | --- | --- |
+| Builders | 5, with 6 towers, 18 mutations and 24 weapon parts each |
+| Races | 5, with a landscape, 4 maps and a boss each; any race can come in any act |
 | Each act | 4 missions (two normal, one normal or elite, a boss) with two camps in between |
-| Towers | Railgun, Mortar, Arc Coil, Acid Sprayer, Flak, Cryo Field; three levels each, a fourth in the second act |
+| Towers | 30; three levels each, a fourth in the second act |
 | Mining | one drill with as many levels; ore deposits, the richest beside the path |
-| Aliens | runner, swarm, tank, flyer, splitter, healer, burrower, gnawer; four more in each later act |
-| Bosses | Hive Matriarch, Pyre Tyrant and Hive Mind: three phases each, lay brood, carry the run's mutations |
+| Aliens | the Colony has eight kinds, every other race six |
+| Bosses | one per race: three phases each, lay brood, carry the run's mutations |
 | Mutations | 6: one per damage type, plus speed and regeneration; two more in each later act |
-| Genomes | Chitin, Spore, Synapse: 6 × 3 = 18 hybrids |
+| Genomes | Chitin, Spore, Synapse: 18 hybrids for every builder |
 | Relics | 12, and 9 strong ones; 4 more after the second boss |
-| Terrain | three biomes, four maps each |
 
 Not included: multiplayer, editor, campaign, permanent progression, music.
 
@@ -99,6 +150,8 @@ Not included: multiplayer, editor, campaign, permanent progression, music.
 - [x] 12 Third act
 - [x] 13 Reasons for the next run: difficulty 1 to 5, daily run, history
 - [x] 14 Workshop: weapon parts for every tower, shown on the model
+- [x] 15 Data layer for later improvements
+- [x] 16 Five builders and five races
 
 Measured on the author's computer: 120 FPS on every quality level. The laptop ran hot at that rate, so the game draws at most 60 frames per second, and 30 while it rests (menu, pause, quiet build phase, window in the background).
 

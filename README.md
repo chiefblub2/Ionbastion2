@@ -1,6 +1,6 @@
 # ION BASTION 2: XENO
 
-A single-player roguelite tower defense in 3D, in the browser. The aliens become resistant to the damage type you use most, and the genomes they drop let you mutate your own towers.
+A single-player roguelite tower defense in 3D, in the browser. Choose one of five builders with towers of their own and fight three of five alien races. The aliens become resistant to the damage type you use most, and the genomes they drop let you mutate your own towers.
 
 **[Play it](https://chiefblub2.github.io/Ionbastion2/)** on a computer or phone. It needs WebGL 2, saves on your device and also starts offline after the first visit.
 
@@ -12,13 +12,37 @@ A single-player roguelite tower defense in 3D, in the browser. The aliens become
 | **Choose your next mission** | **Upgrade towers in the Workshop** |
 | ![The act map with two missions to choose from](docs/images/act-map.webp) | ![The Workshop with a mutated tower and its weapon parts](docs/images/workshop.webp) |
 
+## Builders
+
+Each has six towers, 18 mutations and 24 weapon parts of its own. All are available from the start.
+
+| Builder | Towers |
+| --- | --- |
+| **Gunner** | Shoot at aliens in range |
+| **Trapper** | Put saw blades, mines, shock gates and acid clouds on the path |
+| **Drone Pilot** | Send drones that follow their targets |
+| **Grid Engineer** | Link to each other and get stronger with every link |
+| **Commander** | Build robots that block the path and fight |
+
+## Alien races
+
+Before each act you choose one of two.
+
+| Race | Landscape | Aliens |
+| --- | --- | --- |
+| **Colony** | Jungle | Swarms and armor, some heal others, some burrow |
+| **Ember** | Lava with heat vents | Stun towers, block hits, shield each other |
+| **Hive** | Flesh and bone with nerve cells | Get faster when hurt, share damage |
+| **Frost** | Ice and snow | Slow towers, leap forward, come back once |
+| **Dune** | Desert with ruins | Limit damage per hit, reduce range, switch between ground and air |
+
 ## How to play
 
 - **Defend the Ion Core** through three acts of four missions each. Core damage stays for the whole run.
 - **Build** towers beside the path and drills on ore deposits. Start each wave yourself, or call the next one early for extra ore.
 - **Mix damage types.** After each mission the aliens become more resistant to the one you used most.
 - **Upgrade towers** in the Workshop before every mission: genomes pay for weapon parts and mutations.
-- **Play again:** five difficulty levels, a daily run that is the same for everyone, and waves that change from run to run.
+- **Play again:** five builders, five races, five difficulty levels, a daily run with the same maps and waves for everyone, and waves that change from run to run.
 
 ## Controls
 

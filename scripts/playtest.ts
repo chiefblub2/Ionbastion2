@@ -5,13 +5,17 @@ import type { BoardView } from "../src/render/view";
 import type { Run } from "../src/run/run";
 import type { EventName, Events } from "../src/telemetry/events";
 import { wayInto } from "../src/run/sample";
+import { BUILDERS, BUILDER_IDS } from "../src/content/builders";
+import { RACES, RACE_IDS } from "../src/content/races";
+import { choose, meet, newRun } from "../src/run/run";
 import { launch } from "./browser";
 
 /** Plays a whole run through the interface with real mouse and keyboard input (`npm run dev` running). Fails on any page error. Prints how long every step took. */
-type Hook = { __xeno: { game: Game; view: BoardView } };
+type Hook = { __xeno: { game: Game; view: BoardView; go(run: Run): void } };
 const browser = await launch();
 // All acts at once, each in a window of its own. The later ones start as runs that have just beaten the boss before.
 await Promise.all([colony(await open()), rifts(await open(wayInto(2, 5))), hive(await open(wayInto(3, 5)))]);
+await Promise.all([builders(await open()), races(await open())]);
 await browser.close();
 
 /** A window with the game and everything a player does in it. */
@@ -112,6 +116,9 @@ async function open(run?: Run) {
 
 async function colony({ recorded, page, errors, reload, settle, state, click, find, step, visible, hint, toRelics, end }: Awaited<ReturnType<typeof open>>) {
   await page.click('[data-a="new"]');
+  assert.equal(await page.locator(".builder").count(), BUILDER_IDS.length);
+  assert.equal(await page.locator('[data-builder="gunner"]').getAttribute("aria-checked"), "true");
+  await page.click('[data-a="start"]');
   await settle(400);
   await hint(/Railgun/);
   step("a run starts with a hint");
@@ -302,8 +309,13 @@ async function colony({ recorded, page, errors, reload, settle, state, click, fi
   assert.ok(await visible(".strong .relic >> nth=0"));
   step("camp, elite and boss: the way into the second act is open");
   await page.click(".relic >> nth=0");
+  assert.equal(await page.locator(".race").count(), 2);
+  assert.equal(await page.locator('[data-race="colony"]').count(), 0);
+  await page.click(".race >> nth=1");
   assert.match(await page.locator(".act-name").innerText(), /Act II/i);
   const of = await recorded();
+  assert.deepEqual(of("race.choose").map((e) => [e.act, e.offered.length, e.offered.indexOf(e.race)]), [[2, 2, 1]]);
+  assert.deepEqual(of("run.start").map((e) => e.builder), ["gunner"]);
   assert.deepEqual(of("tower.build").map((e) => [e.tower, e.x, e.y, e.input]), [["railgun", spot.x, spot.y, "mouse"]]);
   assert.deepEqual(of("build.refused").map((e) => [e.what, e.reason]), [["mortar", "blocked"]]);
   assert.deepEqual(["drill.build", "tower.upgrade", "tower.priority", "tower.sell", "run.start", "run.resume", "part.buy", "mutation.buy"].map((e) => of(e as EventName).length), Array(8).fill(1));
@@ -380,6 +392,7 @@ async function rifts({ recorded, page, errors, reload, settle, state, click, fin
   assert.match(await page.locator("main h1").innerText(), /tyrant defeated/i);
   await toRelics();
   await page.click(".strong .relic >> nth=0");
+  await page.click(".race >> nth=0");
   assert.match(await page.locator(".act-name").innerText(), /Act III/i);
   step("the second boss opens the third act");
   const of = await recorded();
@@ -461,6 +474,8 @@ async function hive({ recorded, page, errors, reload, state, click, find, step, 
   await page.click('[data-level="1"]');
   assert.equal(await page.locator('[data-level="1"]').getAttribute("aria-checked"), "true");
   await page.click('[data-a="start"]');
+  // Only the first run on a device starts without the choice.
+  await page.click(".race >> nth=0");
   assert.ok(!(await visible(".guide:not(.news)")));
   await page.keyboard.press("i");
   assert.match(await page.locator(".mods").innerText(), /Difficulty 1[^]*\d+% more HP/);
@@ -473,7 +488,9 @@ async function hive({ recorded, page, errors, reload, state, click, find, step, 
   step("a loss ends the run for good");
   assert.match(await page.locator(".best").innerText(), /Best result: Victory with/);
   await page.click('[data-a="daily"]');
+  await page.click('[data-builder="trapper"]');
   await page.click('[data-a="daily-start"]');
+  await page.click(".race >> nth=0");
   await page.keyboard.press("1");
   const spot = await find("free");
   await click(spot);
@@ -481,22 +498,95 @@ async function hive({ recorded, page, errors, reload, state, click, find, step, 
   await end("lost");
   await page.click('[data-a="copy"]');
   await page.waitForFunction(() => document.querySelector('[data-a="copy"]')!.textContent === "Copied");
-  assert.match(await page.evaluate(() => navigator.clipboard.readText()), /daily run \d{4}-\d\d-\d\d\nDefeat after 0 of 12 missions\nhttp/);
+  assert.match(await page.evaluate(() => navigator.clipboard.readText()), /daily run \d{4}-\d\d-\d\d\nDefeat after 0 of 12 missions\nTrapper against \w+\nhttp/);
   await page.click('[data-a="title"]');
   await page.click('[data-a="daily"]');
   assert.match(await page.locator(".note").innerText(), /Your result[^]*Defeat after 0/);
   // The same seed again, but nothing of the first try is left.
   await page.click('[data-a="daily-start"]');
+  await page.click(".race >> nth=0");
   assert.equal((await state()).towers.length, 0);
   await page.click('.hud [data-a="menu"]');
   await page.click('[data-a="history"]');
   assert.equal(await page.locator(".runs td:first-child").count(), 3);
   step("the daily run counts once and can be shared");
   const of = await recorded();
-  assert.deepEqual(of("run.end").map((e) => [e.won, e.missions, e.difficulty, e.daily]), [[true, 12, 0, false], [false, 0, 1, false], [false, 0, 0, true]]);
+  assert.deepEqual(of("run.end").map((e) => [e.won, e.missions, e.difficulty, e.daily, e.builder, e.races.length]), [[true, 12, 0, false, "gunner", 3], [false, 0, 1, false, "gunner", 1], [false, 0, 0, true, "trapper", 1]]);
   assert.deepEqual(of("run.start").map((e) => [e.difficulty, e.daily]), [[1, false], [0, true], [0, true]]);
   assert.deepEqual(of("mutation.buy").map((e) => [e.genome, e.step]), [["spore", "add"]]);
   assert.equal(of("run.abandon").length, 0);
   step("the data layer knows how every run ended");
+  assert.deepEqual(errors, []);
+}
+
+/** Every builder but the first starts a run on the page, builds all its towers and fights; a reload brings the same fight back. */
+async function builders({ page, errors, reload, settle, state, step, recorded }: Awaited<ReturnType<typeof open>>) {
+  const others = BUILDER_IDS.filter((b) => b !== "gunner");
+  for (const id of others) {
+    await page.click('[data-a="new"]');
+    await page.click(`[data-builder="${id}"]`);
+    assert.match(await page.locator(".kit").innerText(), new RegExp(BUILDERS[id].towers.length + "|" + BUILDERS[id].text.split(" ")[0]));
+    await page.click('[data-a="start"]');
+    if (await page.locator(".race").count()) await page.click(".race >> nth=0");
+    await settle(300);
+    await page.evaluate(() => void ((window as never as Hook).__xeno.game.state.ore = 3000));
+    for (const [i, kind] of BUILDERS[id].towers.entries()) {
+      assert.equal(await page.locator(`[data-tool="${kind}"]`).count(), 1);
+      const cell = await page.evaluate(() => {
+        const { game } = (window as never as Hook).__xeno;
+        const { map } = game.mission;
+        const by = (p: { x: number; y: number }) => Math.min(...map.path.map((q) => Math.hypot(p.x - q.x, p.y - q.y)));
+        const free = map.cells.map((_, k) => ({ x: k % map.width, y: Math.floor(k / map.width) })).filter((p) => !game.blocked(p.x, p.y) && p.x > 4 && p.x < 13 && p.y > 2 && p.y < 9);
+        return free.sort((a, b) => by(a) - by(b) || a.x - b.x || a.y - b.y)[0];
+      });
+      await page.keyboard.press(String(i + 1));
+      await settle(0);
+      const at = await page.evaluate((p) => (window as never as Hook).__xeno.view.project(p), cell);
+      await page.mouse.click(at.x, at.y);
+      await settle(100);
+      assert.equal((await state()).towers.at(-1)?.kind, kind);
+      await page.keyboard.press("Escape");
+    }
+    await page.keyboard.press("n");
+    await page.waitForFunction(() => (window as never as Hook).__xeno.game.state.tick > 450, null, { timeout: 60000 });
+    await page.keyboard.press("Space");
+    await settle(200);
+    // The script gave ore away, which no journal knows: only what the game does with it is compared.
+    assert.ok((await state()).towers.some((t) => t.damageDealt > 0), `${id} hurts nothing`);
+    await reload();
+    await page.click('[data-a="resume"]');
+    await settle(200);
+    assert.equal(await page.evaluate(() => (window as never as Hook).__xeno.game.mission.builder), id);
+    await page.click('.hud [data-a="menu"]');
+    step(`${BUILDERS[id].name}: all six towers built by keyboard and mouse, a wave fought`);
+  }
+  const of = await recorded();
+  assert.deepEqual(of("run.start").map((e) => e.builder), others);
+  assert.deepEqual([...new Set(of("builder.view").map((e) => e.builder))], others);
+  assert.deepEqual([...new Set(of("tower.build").map((e) => e.tower))].sort(), others.flatMap((b) => [...BUILDERS[b].towers]).sort());
+  assert.deepEqual(errors, []);
+}
+
+/** Every race brings its waves, its boss and its landscape without an error. */
+async function races({ page, errors, settle, state, step, end }: Awaited<ReturnType<typeof open>>) {
+  for (const race of RACE_IDS) {
+    const run = choose(meet(newRun(77, { races: [] }), race), 0);
+    await page.evaluate((run) => (window as never as Hook).__xeno.go(run), run);
+    await settle(500);
+    const { boss } = RACES[race];
+    await page.keyboard.press("n");
+    await page.evaluate((boss) => {
+      const s = (window as never as Hook).__xeno.game.state;
+      s.core = 20;
+      s.spawns = [];
+      s.aliens = [{ id: 9999, kind: boss, hp: 4e5, maxHp: 1e6, distance: 6, pace: 1, act: 1 }] as never;
+    }, boss);
+    const { tick } = await state();
+    await page.waitForFunction((t) => (window as never as Hook).__xeno.game.state.tick > t + 150, tick, { timeout: 60000 });
+    assert.ok(await page.locator(".boss").isVisible(), `${race}: no bar for the boss`);
+    assert.equal((await state()).aliens.some((a) => a.kind === boss), true);
+    await end("won");
+    step(`${RACES[race].name} and its boss`);
+  }
   assert.deepEqual(errors, []);
 }

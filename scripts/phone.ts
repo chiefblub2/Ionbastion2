@@ -111,6 +111,7 @@ async function mission(width: number, height: number, notch: number, angle: numb
   const page = await open(width, height, notch, angle);
   const shot = (name: string) => picture(page, `${size}-${name}`);
   await page.tap('[data-a="new"]');
+  await page.tap('[data-a="start"]');
   // Always the same board.
   await page.evaluate((run) => (window as never as Hook).__xeno.go(run), choose(homeRun(5), 0));
   await page.waitForTimeout(700);
