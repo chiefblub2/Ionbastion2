@@ -6,7 +6,7 @@ import { moveAliens, spawn } from "./aliens";
 import { buildPrice, moveShells, tickAcid, towerStats } from "./combat";
 import { attack } from "./fire";
 import { relink } from "./links";
-import { rally } from "./troops";
+import { patrol, rally } from "./troops";
 import { moveTraps } from "./traps";
 import { fnv, stable } from "./hash";
 import { waveOf } from "./mutation";
@@ -158,6 +158,7 @@ export class Game {
         if (drill) drill.hp += drillMaxHp(this.mission, { ...drill, level: drill.level + 1 }) - drillMaxHp(this.mission, drill);
         unit.level++;
         if (drill) deepen(this.mission, depositAt(s, drill.x, drill.y)!, drill.level);
+        if (tower) for (const r of s.robots) if (r.tower === tower.id) patrol(this, r, tower);
         unit.spent += cost;
         this.emit({ type: "upgrade", at: { x: unit.x, y: unit.y } });
         return { ok: true };

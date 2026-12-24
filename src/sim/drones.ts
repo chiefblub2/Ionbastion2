@@ -68,7 +68,8 @@ export function command(game: Game, tower: Tower, stats: TowerLevel, spec: Fligh
 
   const gone = new Set<Drone>();
   for (const drone of mine) {
-    drone.wait = Math.max(0, drone.wait - pass);
+    // Cold does not slow a flight, so it must not spread the bombs either.
+    drone.wait = Math.max(0, drone.wait - (drone.run?.at === undefined ? pass : dt));
     const step = spec.speed * dt;
     if (drone.run && drone.run.at !== undefined) {
       bombRun(game, tower, stats, spec as Spec<"bombs">, drone, step);
@@ -111,7 +112,7 @@ function bombRun(game: Game, tower: Tower, stats: TowerLevel, spec: Spec<"bombs"
     drone.wait = BOMBS_APART / spec.speed;
     count(game, tower, () => {
       const to = pointAt(map, run.at!);
-      game.state.shells.push({ id: game.state.nextId++, tower: tower.id, from: { x: drone.x, y: drone.y }, to, time: 0, flight: FALL, damage: stats.damage, type: TOWERS[tower.kind].type!, radius: spec.radius, bomb: true });
+      game.state.shells.push({ id: game.state.nextId++, tower: tower.id, from: { x: drone.x, y: drone.y }, to, time: 0, flight: FALL, damage: stats.damage, type: TOWERS[tower.kind].type!, radius: spec.radius, charged: tower.charged, bomb: true });
       game.emit({ type: "drone", tower: tower.id, drone: drone.id, at: { x: drone.x, y: drone.y }, to, radius: spec.radius });
     });
   }

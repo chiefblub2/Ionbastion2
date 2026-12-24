@@ -9,10 +9,10 @@ import type { Job, Result } from "./jobs";
 const LIMIT = Number(process.env.LIMIT ?? 60);
 
 /**
- * Does the jobs of `jobs.ts` on all cores and returns their results in order, `undefined` for those that failed.
+ * Does the jobs of `jobs.ts` on all cores and returns their results in order, `undefined` for those that failed. `done` hears of every job that is over.
  * They run as one plain file, which is faster than file by file through `vite-node`. The workers belong to this process: they end with it, whatever they are doing.
  */
-export async function crew<J extends Job>(jobs: J[], nameOf: (job: J) => string): Promise<(Result<J> | undefined)[]> {
+export async function crew<J extends Job>(jobs: J[], nameOf: (job: J) => string, done?: (i: number, results: (Result<J> | undefined)[]) => void): Promise<(Result<J> | undefined)[]> {
   const outDir = resolve(`node_modules/.cache/crew-${process.pid}`);
   mkdirSync(outDir, { recursive: true });
   const clean = () => rmSync(outDir, { recursive: true, force: true });
@@ -32,12 +32,12 @@ export async function crew<J extends Job>(jobs: J[], nameOf: (job: J) => string)
       let sound = true;
       while (sound && next < jobs.length) {
         const i = next++;
-        sound = await new Promise<boolean>((done) => {
+        sound = await new Promise<boolean>((settle) => {
           const end = (ok: boolean) => {
             clearTimeout(clock);
             worker.off("message", heard);
             worker.off("error", broke);
-            done(ok);
+            settle(ok);
           };
           const heard = (m: { result?: Result<J>; error?: string }) => {
             if (m.error) fail(i, m.error);
@@ -50,6 +50,7 @@ export async function crew<J extends Job>(jobs: J[], nameOf: (job: J) => string)
           worker.on("error", broke);
           worker.postMessage(jobs[i]);
         });
+        done?.(i, results);
       }
       await worker.terminate();
       return shift();

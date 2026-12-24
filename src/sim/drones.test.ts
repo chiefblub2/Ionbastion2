@@ -1,10 +1,11 @@
 import { expect, test } from "vitest";
 import { PLACES } from "../content/races";
+import { HYBRIDS } from "../content/genomes";
 import { TOWERS } from "../content/towers";
 import { spawn } from "./aliens";
 import { Game, STEP } from "./game";
 import { dist } from "./path";
-import type { AlienKind, Mission, TowerKind } from "./types";
+import type { AlienKind, Graft, Mission, TowerKind } from "./types";
 
 const { map } = PLACES["hollow-reach"];
 const mission: Mission = { id: "t", name: "t", map, ore: 1e5, core: 20, hpGrowth: 0, waves: [[{ alien: "bulwark", count: 1, interval: 0, delay: 1e4 }], []], builder: "pilot" };
@@ -102,4 +103,39 @@ test("the same commands give the same flights", () => {
     return f.game.hash();
   });
   expect(a).toBe(b);
+});
+
+test("only every so many bombs stun, however many are in the air", () => {
+  const { game, run } = field("bomber", [["bulwark", 0], ["bulwark", -1]], { hybrids: { bomber: "synapse" } });
+  game.command({ type: "upgrade", id: game.state.towers[0].id });
+  game.command({ type: "upgrade", id: game.state.towers[0].id });
+  for (const a of game.state.aliens) a.hp = a.maxHp = 1e7;
+  const seen = new Map<number, boolean>();
+  for (let i = 0; i < 40 / STEP; i++) {
+    run(STEP);
+    for (const s of game.state.shells) {
+      // What a bomb does is settled when it is dropped.
+      if (seen.has(s.id)) expect(!!s.charged).toBe(seen.get(s.id));
+      seen.set(s.id, !!s.charged);
+    }
+  }
+  const { every } = HYBRIDS.bomber.synapse as Extract<Graft, { kind: "stun" }>;
+  expect(seen.size).toBeGreaterThan(every * 3);
+  expect([...seen.values()].filter(Boolean).length).toBe(Math.floor(seen.size / every));
+});
+
+test("cold makes bombers start less often but does not spread their bombs", () => {
+  const gap = (cold: boolean) => {
+    const { game, tower, run } = field("bomber", [["bulwark", 0]]);
+    if (cold) tower.cold = { share: 0.4, left: 99 };
+    game.state.aliens[0].hp = game.state.aliens[0].maxHp = 1e7;
+    const at: number[] = [];
+    game.drain();
+    for (let i = 0; i < 12 / STEP && at.length < 2; i++) {
+      run(STEP);
+      at.push(...game.drain().flatMap((e) => (e.type === "drone" ? [e.to.x + e.to.y] : [])));
+    }
+    return Math.abs(at[1] - at[0]);
+  };
+  expect(gap(true)).toBeCloseTo(gap(false));
 });

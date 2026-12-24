@@ -30,7 +30,8 @@ export function attack(game: Game, dt: number) {
     tower.cooldown = Math.max(0, tower.cooldown - pass);
     const { attack: sort } = TOWERS[tower.kind].levels[0];
     const flight = hasDrones(sort) || hasRobots(sort);
-    if (tower.cooldown > 0 && !flight) continue;
+    // A gate loads all the time, also in the pause after a shock.
+    if (tower.cooldown > 0 && !flight && !tower.charge) continue;
     const own = statsOf(game, tower);
     const stats = dust ? { ...own, range: own.range * (1 - dust) } : own;
     if (hasDrones(stats.attack)) {
@@ -57,7 +58,7 @@ export function attack(game: Game, dt: number) {
       });
       continue;
     }
-    if (stats.attack.kind === "gate" && !load(tower, stats, pass)) continue;
+    if (stats.attack.kind === "gate" && (!load(tower, stats, pass) || tower.cooldown > 0)) continue;
     const wants = WANTS[stats.attack.kind] as ((a: Alien, s: Attack) => boolean) | undefined;
     const target = pick(game, tower, TOWERS[tower.kind].targets, stats.range, at, wants && ((a) => wants(a, stats.attack)), min);
     if (!target) continue;
@@ -132,7 +133,7 @@ const FIRE: Fire = {
       to = pointAt(game.mission.map, target.distance + speed * flight);
     }
     tower.aim = to;
-    game.state.shells.push({ id: game.state.nextId++, tower: tower.id, from, to, time: 0, flight, damage: stats.damage, type: TOWERS[tower.kind].type!, radius: spec.radius });
+    game.state.shells.push({ id: game.state.nextId++, tower: tower.id, from, to, time: 0, flight, damage: stats.damage, type: TOWERS[tower.kind].type!, radius: spec.radius, charged: tower.charged });
     game.emit({ type: "launch", tower: tower.id, to });
   },
   chain(game, tower, stats, spec, target, at) {
@@ -166,7 +167,8 @@ const FIRE: Fire = {
     game.emit({ type: "harpoon", tower: tower.id, to, alien: target.id, radius: spec.radius });
     for (const alien of around(game, tower, to, spec.radius, at)) {
       if (layerOf(alien) !== "air" && !alien.down) continue;
-      alien.down = { left: spec.duration, time: spec.duration };
+      // A longer net is never cut short.
+      if ((alien.down?.left ?? 0) < spec.duration) alien.down = { left: spec.duration, time: spec.duration };
       strike(game, tower, alien, stats.damage);
     }
   },

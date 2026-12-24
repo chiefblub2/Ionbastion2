@@ -180,7 +180,9 @@ export function moveShells(game: Game, dt: number) {
     shell.time += dt;
     if (shell.time < shell.flight) continue;
     const { to: at, radius, damage: amount, type, tower: source } = shell;
-    blast(game, { at, radius, amount, type, source }, s.towers.find((t) => t.id === source));
+    const tower = s.towers.find((t) => t.id === source);
+    // The shot itself decides whether it stuns, not the tower's latest one.
+    blast(game, { at, radius, amount, type, source }, tower && { ...tower, charged: shell.charged });
   }
   s.shells = s.shells.filter((shell) => shell.time < shell.flight);
 }

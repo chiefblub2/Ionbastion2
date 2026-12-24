@@ -132,3 +132,28 @@ test("no weapon part makes robots weaker or slower to rebuild", () => {
     }
   }
 });
+
+test("after an upgrade the robots already out there may walk as far as new ones", () => {
+  const { game, state, towers: [tower] } = camp(["trooper"]);
+  const before = state.robots.map((r) => r.to - r.from);
+  expect(game.command({ type: "upgrade", id: tower.id }).ok).toBe(true);
+  expect(game.command({ type: "upgrade", id: tower.id }).ok).toBe(true);
+  state.robots.forEach((r, i) => expect(r.to - r.from).toBeGreaterThan(before[i]));
+});
+
+test("a crawler that explodes stuns nobody, whatever its last bite was", () => {
+  const { state, towers: [tower], run, add } = camp(["crawler"], { hybrids: { crawler: "synapse" } });
+  const alien = add("bulwark", 0.5);
+  alien.hp = alien.maxHp = 1e6;
+  run(20, () => !!alien.held);
+  tower.shots = 1;
+  tower.charged = true;
+  const robot = state.robots.find((r) => r.id === alien.held?.by)!;
+  robot.wait = 99;
+  for (const r of state.robots) r.wait = 99;
+  robot.hurt = 1e6;
+  run(STEP);
+  expect(state.robots).not.toContain(robot);
+  expect(alien.hp).toBeLessThan(alien.maxHp);
+  expect(alien.stun).toBeUndefined();
+});

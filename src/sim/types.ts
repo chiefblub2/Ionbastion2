@@ -545,6 +545,8 @@ export interface Shell {
   damage: number;
   type: DamageType;
   radius: number;
+  /** Whether it stuns, see `Tower.charged`. */
+  charged?: boolean;
   /** Falls from a drone instead of flying in an arc. */
   bomb?: true;
 }

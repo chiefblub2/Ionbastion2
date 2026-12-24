@@ -4,7 +4,7 @@ import { RACES, RACE_IDS } from "../src/content/races";
 import type { BuilderId, Genome, RaceId } from "../src/sim/types";
 import { type Plan, type Role, towerFor } from "./bot";
 import { crew } from "./crew";
-import type { RunJob } from "./jobs";
+import type { RunJob, RunResult } from "./jobs";
 
 /**
  * The bot plays whole runs, on all cores at once. `-- 40` sets the number of seeds (`-- 41-80` plays those), `-- 40 smart` picks the plan of that name or all that contain the word.
@@ -54,10 +54,11 @@ const sets = builders.flatMap((builder) =>
 );
 const jobs = sets.flatMap(({ builder, name, plan }) => Array.from({ length: seeds }, (_, i): RunJob & { name: string } => ({ do: "run", seed: first + i, builder, name, plan, from, difficulty, races, once })));
 const start = performance.now();
-const results = await crew(jobs, (j) => `${j.builder} "${j.name}" seed ${j.seed}`);
+const open = sets.map(() => seeds);
 
-sets.forEach(({ builder, name }, i) => {
-  const runs = results.slice(i * seeds, (i + 1) * seeds).filter((r) => !!r);
+function report(i: number, all: (RunResult | undefined)[]) {
+  const { builder, name } = sets[i];
+  const runs = all.slice(i * seeds, (i + 1) * seeds).filter((r) => !!r);
   const won = runs.filter((r) => r.won);
   const mean = (n: number[]) => (n.reduce((a, b) => a + b, 0) / (n.length || 1)).toFixed(1);
   const reached = Array.from({ length: (ACTS.length + 1 - from) * 4 }, (_, m) => runs.filter((r) => r.missions > m).length);
@@ -67,5 +68,10 @@ sets.forEach(({ builder, name }, i) => {
   }).join(" "));
   const used = (g: Genome) => won.filter((r) => r.hybrids.includes(g)).length;
   console.log(`${`${builder} ${name}`.padEnd(28)} won ${String(won.length).padStart(3)} of ${runs.length}, missions won ${reached.join(" ")}  races ${met.join(" | ")}  mutated towers ${mean(runs.map((r) => r.hybrids.length))}, in won runs at level II ${mean(won.map((r) => r.potent))}, with two genomes ${mean(won.map((r) => r.twins))}, genomes left ${mean(won.map((r) => r.spare))}, genomes ${(["chitin", "spore", "synapse"] as const).map((g) => `${g} ${used(g)}`).join(" ")}`);
+}
+// A set is printed as soon as its last run is over.
+await crew(jobs, (j) => `${j.builder} "${j.name}" seed ${j.seed}`, (job, all) => {
+  const i = Math.floor(job / seeds);
+  if (!--open[i]) report(i, all);
 });
 console.log(`${jobs.length} runs in ${((performance.now() - start) / 1000).toFixed(0)} s`);

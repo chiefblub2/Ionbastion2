@@ -52,6 +52,13 @@ function postFor(game: Game, tower: Tower, range: number) {
   }
 }
 
+/** How far a robot may walk from its post: as far as its tower reaches, also after an upgrade. */
+export function patrol(game: Game, robot: Robot, tower: Tower) {
+  const { map } = game.mission;
+  const span = coverage(map, tower, statsOf(game, tower).range).find(([a, b]) => robot.post > a - 1e-6 && robot.post < b + 1e-6);
+  if (span) [robot.from, robot.to] = [Math.max(span[0], 1), Math.min(span[1], pathLength(map) - APART)];
+}
+
 /** Everything a tower with robots does in a tick. `pass`: its own time, slower in the cold. */
 export function lead(game: Game, tower: Tower, stats: TowerLevel, spec: Squad, dt: number, pass: number) {
   const s = game.state;
@@ -65,6 +72,7 @@ export function lead(game: Game, tower: Tower, stats: TowerLevel, spec: Squad, d
       const { post, from, to } = place;
       const slot = [0, 1, 2, 3, 4, 5].find((n) => !mine.some((r) => r.slot === n))!;
       const robot: Robot = { id: s.nextId++, tower: tower.id, slot, post, from, to, distance: post, way: 1, hurt: 0, wait: 0, hits: undefined };
+      patrol(game, robot, tower);
       s.robots.push(robot);
       mine.push(robot);
       if (tower.lost && !--tower.lost) tower.lost = undefined;
@@ -160,7 +168,8 @@ function fall(game: Game, robot: Robot, tower: Tower, stats: TowerLevel, spec: S
   game.emit({ type: "wreck", tower: tower.id, robot: robot.id, at, radius: spec.kind === "crawl" ? spec.radius : 0 });
   if (spec.kind !== "crawl") return;
   for (const alien of around(game, tower, at, spec.radius, (a) => pointAt(game.mission.map, a.distance))) {
-    strike(game, tower, alien, stats.damage * spec.burst);
+    // Its last breath counts as no shot, so it never stuns.
+    strike(game, { ...tower, charged: false }, alien, stats.damage * spec.burst);
     corrode(alien, spec, tower);
   }
 }

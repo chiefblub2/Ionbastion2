@@ -126,3 +126,37 @@ test("a mission refuses the towers of another builder", () => {
   const at = game.mission.map.cells.findIndex((c) => c === "build");
   expect(game.command({ type: "build", tower: "railgun", x: at % map.width, y: Math.floor(at / map.width) })).toEqual({ ok: false, reason: "not-yours" });
 });
+
+test("a gate under fire makes a charge in every interval, whatever the pause between two shocks", () => {
+  const { game, run } = field("gate");
+  const { interval } = TOWERS.gate.levels[0];
+  const shocks = (seconds: number) => {
+    const before = game.state.towers[0].damageDealt;
+    for (let i = 0; i < seconds / STEP; i++) {
+      // Somebody new in the gate all the time.
+      game.state.aliens = [];
+      spawn(game, "bulwark", spot);
+      game.tick();
+      hits += Number(game.state.aliens.some((a) => a.hp < a.maxHp));
+    }
+    return game.state.towers[0].damageDealt - before;
+  };
+  let hits = 0;
+  const spot = map.path.findIndex((q, i) => i >= 6 && Math.abs(game.state.towers[0].x - q.x) + Math.abs(game.state.towers[0].y - q.y) === 1);
+  run(STEP);
+  shocks(20);
+  hits = 0;
+  shocks(interval * 20);
+  expect(Math.abs(hits - 20)).toBeLessThanOrEqual(1);
+});
+
+test("a short net never cuts a longer one short", () => {
+  // The harpoon aims at the one in the air and catches its neighbour, too.
+  const { all: [flyer, caught], run } = field("harpoon", [["drifter", 0], ["drifter", 0]]);
+  caught.down = { left: 60, time: 60 };
+  for (const a of [flyer, caught]) a.hp = a.maxHp = 1e6;
+  run(0.5);
+  expect(flyer.down).toBeDefined();
+  expect(caught.hp).toBeLessThan(caught.maxHp);
+  expect(caught.down!.left).toBeGreaterThan(50);
+});
