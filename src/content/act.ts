@@ -50,7 +50,7 @@ export const ACTS: Act[] = [
     core: RUN.core,
     hpGrowth: 0.32,
     maxLevel: 4,
-    news: ["Camps can upgrade mutated towers to <b>mutation II</b>.", "The max level of towers and drills is now <b>level IV</b>."],
+    news: ["The Workshop can upgrade mutated towers to <b>mutation II</b>.", "The max level of towers and drills is now <b>level IV</b>."],
     stages: [{ ore: 520, toughness: 2 }, { ore: 570, toughness: 2.4 }, { ore: 620, toughness: 3.1 }, { ore: 690, toughness: 2.65 }],
   },
   /** Towers grow no further here, their genomes do. */
@@ -58,7 +58,7 @@ export const ACTS: Act[] = [
     core: RUN.core,
     hpGrowth: 0.32,
     maxLevel: 4,
-    news: ["Camps can give mutated towers a <b>second genome</b>."],
+    news: ["The Workshop can give mutated towers a <b>second genome</b>."],
     stages: [{ ore: 820, toughness: 4.9 }, { ore: 880, toughness: 6.5 }, { ore: 960, toughness: 9 }, { ore: 1040, toughness: 7.6 }],
   },
 ];

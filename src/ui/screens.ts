@@ -111,7 +111,7 @@ function outfitText(run: Run, t: TowerKind) {
 const tags = (run: Run) =>
   [
     run.difficulty && `<span class="tag" title="${rulesTo(run.difficulty).join(". ")}">${difficultyName(run.difficulty)}</span>`,
-    run.daily && `<span class="tag" title="Same maps and waves for everyone on ${dateText(run.daily)}">Daily run</span>`,
+    run.daily && `<span class="tag" title="Same choice of races and missions for everyone on ${dateText(run.daily)}">Daily run</span>`,
   ].filter(Boolean).join("");
 
 const dateText = (day: string) => new Date(day).toLocaleDateString("en", { month: "short", day: "numeric", timeZone: "UTC" });
@@ -149,7 +149,7 @@ function stopCard(run: Run, stop: Stop, lane: number, icon: Icon) {
   const kinds = [...new Set(waves.flat().map((g) => g.alien))] as AlienKind[];
   return `<article class="panel stop${stop.elite ? " elite" : ""}">
     <header><div><h2>${stop.map.name}</h2><p>${stop.elite ? `Elite: aliens have +${Math.round((RUN.elite.toughness - 1) * 100)}% HP. Double genome reward.` : isBoss(run, stop) ? bossText(run) : `${waves.length} waves`}</p>${specials.map((s) => `<p class="special">${specialText(s)}</p>`).join("")}</div>${sketch(stop.map)}</header>
-    <div class="stop-body"><section><h3>Alien mutations</h3>${towersHtml({ swarm: forecast(run, stop), hybrids: run.hybrids, mods: modsOf(run.relics) }, own(run, icon))}${swarmList(forecast(run, stop), newsOf(run, stop))}</section>
+    <div class="stop-body"><section><h3>Alien mutations</h3>${towersHtml({ builder: run.builder, swarm: forecast(run, stop), hybrids: run.hybrids, mods: modsOf(run.relics) }, own(run, icon))}${swarmList(forecast(run, stop), newsOf(run, stop))}</section>
     <section><h3>Aliens</h3><p class="aliens">${kinds.map((k) => `<span class="alien ${k}" title="${alienTraits(ALIENS[k]).join(", ") || "no special abilities"}">${ALIENS[k].name}</span>`).join("")}</p></section></div>
     <button class="go" data-choose="${lane}">Start mission</button></article>`;
 }
@@ -200,7 +200,7 @@ const REWARD: Record<RewardStep, (run: Run, icon: Icon) => string> = {
     return `<h1>Aliens adapted</h1><p class="lead">Aliens gain resistance to the damage type you used most.</p>
     <section class="panel note adapts">${dealt ? `<h3>Damage dealt</h3>${damageBar(dealt)}<p class="legend">${DAMAGE_TYPES.filter((t) => shares![t]).map((t) => `<span class="dmg ${t}">${t} <b>${shares![t]}%</b></span>`).join("")}</p>` : ""}
       <p class="answer">You dealt mostly <span class="dmg ${type}">${type} damage</span>. ${level === had ? "This mutation is already at its max level" : had ? "Mutation upgraded" : "New mutation"}: <b>${mutationText(kind, level)}</b> <small>${mutationName(kind, level)}</small></p>
-      <h3>Your towers next mission</h3>${towersHtml({ swarm, hybrids: run.hybrids, mods: modsOf(run.relics) }, own(run, icon)) || "<p>No effect on your towers.</p>"}</section>`;
+      <h3>Your towers next mission</h3>${towersHtml({ builder: run.builder, swarm, hybrids: run.hybrids, mods: modsOf(run.relics) }, own(run, icon)) || "<p>No effect on your towers.</p>"}</section>`;
   },
   harvest: (run) => `<h1>Genomes collected</h1><p class="lead">Every mission gives ${RUN.spoils === 1 ? "one" : RUN.spoils}, mutated aliens drop more.</p>
     <section class="panel note"><p class="gains">${GENOME_KINDS.filter((g) => run.harvest[g]).map((g) => `<span>${chip(g, run.harvest[g]!)}<small>${GENOMES[g].role}</small></span>`).join("")}</p>
@@ -261,7 +261,7 @@ function newHtml({ record, difficulty, builder }: Keep, open: boolean, icon: Ico
 
 function dailyHtml({ record, today, builder }: Keep, open: boolean, icon: Icon) {
   const done = record.daily?.day === today ? record.daily : undefined;
-  return `${back}<div class="page"><h1>Daily run</h1><p class="lead">${dateText(today)}. Everyone gets the same maps and waves today.</p>${open ? ENDS : ""}
+  return `${back}<div class="page"><h1>Daily run</h1><p class="lead">${dateText(today)}. Everyone gets the same choice of races and missions today.</p>${open ? ENDS : ""}
     <section class="panel note">${done ? `<h3>Your result</h3><p class="today">${resultText(done)}</p><p>${sidesText(done)}</p>${copyButton}<p class="dim">Only your first finished run of the day counts.</p>` : "<p>Normal difficulty. Only your first finished run of the day counts. A new daily run starts at 00:00 UTC.</p>"}</section>${buildersHtml(builder, icon)}
     <div class="way-on"><button class="go" data-a="daily-start">${done ? "Play again" : "Start daily run"}</button></div></div>`;
 }

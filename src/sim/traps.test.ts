@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import { PLACES } from "../content/races";
+import { modsOf } from "../content/relics";
 import { TOWERS } from "../content/towers";
 import { spawn } from "./aliens";
 import { Game, STEP } from "./game";
@@ -68,6 +69,17 @@ test("a gate empties its charges quickly and is full again for the next wave", (
   game.state.spawns = [];
   run(STEP);
   expect(tower.charge).toBeUndefined();
+});
+
+test("a shot repeated by a relic costs a gate no charge", () => {
+  const hits = (over: Partial<Mission>) => {
+    const { game, run } = field("gate", [["matriarch", -0.5]], over);
+    run(0.1);
+    return { left: game.state.towers[0].charge!.left, dealt: game.state.towers[0].damageDealt };
+  };
+  const [once, twice] = [hits({}), hits({ mods: { ...modsOf([]), twice: 1 } })];
+  expect(twice.left).toBe(once.left);
+  expect(twice.dealt).toBeCloseTo(once.dealt * 2);
 });
 
 test("a cloud burns whoever walks through, and nobody after it is gone", () => {

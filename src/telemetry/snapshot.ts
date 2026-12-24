@@ -41,7 +41,7 @@ export function runContext(run: Run): NonNullable<Context["run"]> {
 /** Where a mission stands in its run; one opened by itself (`?mission=`) stands nowhere. */
 const placeOf = (run?: Run) => {
   const stop = run && stopOf(run);
-  return { act: run?.act ?? 0, column: run?.column ?? 0, elite: stop?.kind === "mission" && stop.elite, boss: !!run && isBoss(run) };
+  return { act: run?.act ?? 0, column: run?.column ?? 0, elite: stop?.kind === "mission" && stop.elite, boss: !!stop && isBoss(run!) };
 };
 export const missionContext = ({ mission }: Game, run?: Run): NonNullable<Context["mission"]> => ({
   map: mission.map.id,

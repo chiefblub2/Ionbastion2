@@ -6,7 +6,7 @@ A single-player roguelite tower defense in 3D, in the browser. Choose one of fiv
 
 ![A battle in the first act: towers and drills beside the path, aliens on their way to the core](docs/images/battle.webp)
 
-| Act II boss: Pyre Tyrant | Act III boss: Hive Mind |
+| Ember boss: Pyre Tyrant | Hive boss: Hive Mind |
 | --- | --- |
 | ![The Pyre Tyrant between lava and heat vents](docs/images/pyre-tyrant.webp) | ![The Hive Mind among mutated towers](docs/images/hive-mind.webp) |
 | **Choose your next mission** | **Upgrade towers in the Workshop** |
@@ -42,7 +42,7 @@ Before each act you choose one of two.
 - **Build** towers beside the path and drills on ore deposits. Start each wave yourself, or call the next one early for extra ore.
 - **Mix damage types.** After each mission the aliens become more resistant to the one you used most.
 - **Upgrade towers** in the Workshop before every mission: genomes pay for weapon parts and mutations.
-- **Play again:** five builders, five races, five difficulty levels, a daily run with the same maps and waves for everyone, and waves that change from run to run.
+- **Play again:** five builders, five races, five difficulty levels, a daily run with the same choice of races and missions for everyone, and waves that change from run to run.
 
 ## Controls
 

@@ -3,11 +3,12 @@ import { towersOf } from "../content/builders";
 import { TOWERS } from "../content/towers";
 import { towerFactor } from "../sim/mutation";
 import { DAMAGE_TYPES } from "../run/run";
-import type { Mission, Point, State, TowerKind } from "../sim/types";
+import type { BuilderId, Mission, Point, State, TowerKind } from "../sim/types";
 import { mutationName, signed } from "./facts";
 
 /** What decides how well a tower does against a swarm. */
-export type Front = Pick<Mission, "swarm" | "builder" | "hybrids" | "mods"> & { map?: Mission["map"] };
+/** A mission, or a run on the way to one; a run has to name its builder, or every list would silently show the Gunner's towers. */
+export type Front = Mission | (Pick<Mission, "swarm" | "hybrids" | "mods"> & { builder: BuilderId; map?: undefined });
 
 export interface Verdict {
   factor: number;

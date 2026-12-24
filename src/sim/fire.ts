@@ -63,6 +63,8 @@ export function attack(game: Game, dt: number) {
     if (!target) continue;
     tower.cooldown = stats.attack.kind === "gate" ? GATE_PACE : stats.interval;
     tower.aim = at(target);
+    // A shot repeated by a relic costs no charge.
+    if (stats.attack.kind === "gate") (tower.charge ??= { left: stats.attack.count, next: stats.interval }).left--;
     count(game, tower, () => fire(game, tower, stats, target, at));
   }
 }
@@ -154,9 +156,7 @@ const FIRE: Fire = {
   burst,
   frost: chill,
   saw: throwBlade,
-  gate(game, tower, stats, spec, target) {
-    tower.charge ??= { left: spec.count, next: stats.interval };
-    tower.charge.left--;
+  gate(game, tower, stats, _spec, target) {
     game.emit({ type: "arc", tower: tower.id, hits: [target.id] });
     strike(game, tower, target, stats.damage);
   },

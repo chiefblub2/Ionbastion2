@@ -29,8 +29,8 @@ A run is played with one builder. Each has six towers for the same six roles (on
 | --- | --- | --- |
 | Gunner | Towers shoot at aliens in range | |
 | Trapper | Blades, mines, gates and clouds on the path | A maximum of mines per tower; whoever was dragged back cannot be dragged again for a while |
-| Drone Pilot | Drones follow their targets, also beyond the tower's range | Drones return to reload |
-| Grid Engineer | Towers near each other link and get stronger with every link | Two links per tower at first, more with its level |
+| Drone Pilot | Drones follow their targets | Only within a wide range around the tower; drones return to reload |
+| Grid Engineer | Towers near each other link and get stronger with every link | Three links per tower, one more with a weapon part |
 | Commander | Robots block the path and fight | A robot holds few aliens and only for some seconds; bosses walk through and destroy it, so robots fall back in front of them |
 
 All builders are open from the start: players should find the one they like, not earn it.
@@ -99,7 +99,7 @@ Dune:
 | Stone Scarab | takes only a limited amount of damage per hit |
 | Locust | switches between ground and air |
 | Dustcaller | towers near it have less range |
-| Skimmer | flyer that speeds up |
+| Skimmer | flyer that is fast until it takes damage |
 | Delver | armored, travels underground |
 | Sandworm | burrows, then sandstorms that shorten range, then a limit on damage per hit |
 

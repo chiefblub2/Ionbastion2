@@ -81,7 +81,7 @@ export function hold({ swarm }: Pick<Mission, "swarm">, alien: Alien, spec: { fa
   const full = def.phases ? 1 - (1 - spec.factor) / 2 : spec.factor;
   const chill = swarmChill(swarm);
   const factor = chill === 1 ? full : 1 - (1 - full) * chill;
-  if (!def.warm && (!alien.slow || alien.slow.factor >= factor)) alien.slow = { factor, left: spec.duration, expose: spec.expose };
+  if (!def.warm && (!alien.slow || alien.slow.factor >= factor)) alien.slow = { factor, left: spec.duration, expose: Math.max(spec.expose, alien.slow?.expose ?? 0) };
 }
 
 /** What a tower does to every alien it hits besides the damage: the slow of an ice cell and the effects of its genomes. */

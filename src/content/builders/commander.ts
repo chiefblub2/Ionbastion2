@@ -11,10 +11,10 @@ export const COMMANDER: Kit<CommanderTower, CommanderPart> = {
       type: "kinetic",
       targets: ["ground", "air"],
       levels: [
-        { cost: 70, damage: 20, range: 2.3, interval: 0.8, attack: { kind: "rifle", robots: 2, hp: 90, holds: 1, reach: 1.87, rebuild: 7 } },
-        { cost: 65, damage: 33, range: 2.5, interval: 0.75, attack: { kind: "rifle", robots: 2, hp: 130, holds: 1, reach: 1.98, rebuild: 6.5 } },
-        { cost: 120, damage: 46, range: 2.7, interval: 0.7, attack: { kind: "rifle", robots: 3, hp: 175, holds: 1, reach: 2.09, rebuild: 6 } },
-        { cost: 230, damage: 95, range: 3, interval: 0.62, attack: { kind: "rifle", robots: 3, hp: 260, holds: 1, reach: 2.31, rebuild: 5 } },
+        { cost: 70, damage: 19, range: 2.3, interval: 0.8, attack: { kind: "rifle", robots: 2, hp: 90, holds: 1, reach: 1.87, rebuild: 7 } },
+        { cost: 65, damage: 31, range: 2.5, interval: 0.75, attack: { kind: "rifle", robots: 2, hp: 130, holds: 1, reach: 1.98, rebuild: 6.5 } },
+        { cost: 120, damage: 43, range: 2.7, interval: 0.7, attack: { kind: "rifle", robots: 3, hp: 175, holds: 1, reach: 2.09, rebuild: 6 } },
+        { cost: 230, damage: 89, range: 3, interval: 0.62, attack: { kind: "rifle", robots: 3, hp: 260, holds: 1, reach: 2.31, rebuild: 5 } },
       ],
     },
     mech: {
@@ -23,10 +23,10 @@ export const COMMANDER: Kit<CommanderTower, CommanderPart> = {
       type: "thermal",
       targets: ["ground"],
       levels: [
-        { cost: 110, damage: 33, range: 2.3, interval: 0.6, attack: { kind: "flame", robots: 1, hp: 220, holds: 2, reach: 1.1, rebuild: 9, radius: 0.75 } },
-        { cost: 95, damage: 58, range: 2.5, interval: 0.57, attack: { kind: "flame", robots: 1, hp: 320, holds: 2, reach: 1.15, rebuild: 8.5, radius: 0.85 } },
-        { cost: 170, damage: 101, range: 2.7, interval: 0.54, attack: { kind: "flame", robots: 1, hp: 470, holds: 3, reach: 1.2, rebuild: 8, radius: 0.95 } },
-        { cost: 310, damage: 186, range: 3, interval: 0.5, attack: { kind: "flame", robots: 1, hp: 715, holds: 3, reach: 1.3, rebuild: 7, radius: 1.1 } },
+        { cost: 110, damage: 31, range: 2.3, interval: 0.6, attack: { kind: "flame", robots: 1, hp: 220, holds: 2, reach: 1.1, rebuild: 9, radius: 0.75 } },
+        { cost: 95, damage: 55, range: 2.5, interval: 0.57, attack: { kind: "flame", robots: 1, hp: 320, holds: 2, reach: 1.15, rebuild: 8.5, radius: 0.85 } },
+        { cost: 170, damage: 95, range: 2.7, interval: 0.54, attack: { kind: "flame", robots: 1, hp: 470, holds: 3, reach: 1.2, rebuild: 8, radius: 0.95 } },
+        { cost: 310, damage: 175, range: 3, interval: 0.5, attack: { kind: "flame", robots: 1, hp: 715, holds: 3, reach: 1.3, rebuild: 7, radius: 1.1 } },
       ],
     },
     baton: {
@@ -36,10 +36,10 @@ export const COMMANDER: Kit<CommanderTower, CommanderPart> = {
       targets: ["ground"],
       priority: "strong",
       levels: [
-        { cost: 100, damage: 80, range: 2.3, interval: 0.8, attack: { kind: "baton", robots: 1, hp: 150, holds: 1, reach: 0.9, rebuild: 8, every: 4, time: 0.8 } },
-        { cost: 90, damage: 139, range: 2.5, interval: 0.76, attack: { kind: "baton", robots: 1, hp: 220, holds: 1, reach: 0.95, rebuild: 7.5, every: 4, time: 0.9 } },
-        { cost: 160, damage: 155, range: 2.7, interval: 0.72, attack: { kind: "baton", robots: 2, hp: 280, holds: 1, reach: 1, rebuild: 7, every: 4, time: 1 } },
-        { cost: 290, damage: 290, range: 3, interval: 0.66, attack: { kind: "baton", robots: 2, hp: 395, holds: 1, reach: 1.05, rebuild: 6, every: 3, time: 1.1 } },
+        { cost: 100, damage: 75, range: 2.3, interval: 0.8, attack: { kind: "baton", robots: 1, hp: 150, holds: 1, reach: 0.9, rebuild: 8, every: 4, time: 0.8 } },
+        { cost: 90, damage: 131, range: 2.5, interval: 0.76, attack: { kind: "baton", robots: 1, hp: 220, holds: 1, reach: 0.95, rebuild: 7.5, every: 4, time: 0.9 } },
+        { cost: 160, damage: 146, range: 2.7, interval: 0.72, attack: { kind: "baton", robots: 2, hp: 280, holds: 1, reach: 1, rebuild: 7, every: 4, time: 1 } },
+        { cost: 290, damage: 273, range: 3, interval: 0.66, attack: { kind: "baton", robots: 2, hp: 395, holds: 1, reach: 1.05, rebuild: 6, every: 3, time: 1.1 } },
       ],
     },
     crawler: {
@@ -48,10 +48,10 @@ export const COMMANDER: Kit<CommanderTower, CommanderPart> = {
       type: "acid",
       targets: ["ground"],
       levels: [
-        { cost: 90, damage: 11.5, range: 2.3, interval: 0.8, attack: { kind: "crawl", robots: 2, hp: 35, holds: 1, reach: 0.8, rebuild: 4, radius: 0.8, dps: 24, duration: 3, burst: 5 } },
-        { cost: 85, damage: 18, range: 2.5, interval: 0.76, attack: { kind: "crawl", robots: 2, hp: 50, holds: 1, reach: 0.8, rebuild: 3.8, radius: 0.9, dps: 44, duration: 3.5, burst: 5 } },
-        { cost: 150, damage: 29, range: 2.7, interval: 0.72, attack: { kind: "crawl", robots: 3, hp: 65, holds: 1, reach: 0.85, rebuild: 3.6, radius: 1, dps: 73, duration: 4, burst: 5 } },
-        { cost: 270, damage: 50, range: 3, interval: 0.66, attack: { kind: "crawl", robots: 3, hp: 100, holds: 1, reach: 0.9, rebuild: 3.2, radius: 1.15, dps: 131, duration: 4.5, burst: 5 } },
+        { cost: 90, damage: 11, range: 2.3, interval: 0.8, attack: { kind: "crawl", robots: 2, hp: 35, holds: 1, reach: 0.8, rebuild: 4, radius: 0.8, dps: 23, duration: 3, burst: 5 } },
+        { cost: 85, damage: 17, range: 2.5, interval: 0.76, attack: { kind: "crawl", robots: 2, hp: 50, holds: 1, reach: 0.8, rebuild: 3.8, radius: 0.9, dps: 41, duration: 3.5, burst: 5 } },
+        { cost: 150, damage: 27, range: 2.7, interval: 0.72, attack: { kind: "crawl", robots: 3, hp: 65, holds: 1, reach: 0.85, rebuild: 3.6, radius: 1, dps: 69, duration: 4, burst: 5 } },
+        { cost: 270, damage: 47, range: 3, interval: 0.66, attack: { kind: "crawl", robots: 3, hp: 100, holds: 1, reach: 0.9, rebuild: 3.2, radius: 1.15, dps: 123, duration: 4.5, burst: 5 } },
       ],
     },
     jet: {
@@ -60,10 +60,10 @@ export const COMMANDER: Kit<CommanderTower, CommanderPart> = {
       type: "kinetic",
       targets: ["air"],
       levels: [
-        { cost: 75, damage: 53, range: 2.6, interval: 0.8, attack: { kind: "jet", robots: 1, hp: 90, holds: 1, reach: 2.75, rebuild: 7, radius: 0.95 } },
-        { cost: 65, damage: 96, range: 2.8, interval: 0.75, attack: { kind: "jet", robots: 1, hp: 125, holds: 1, reach: 2.88, rebuild: 6.5, radius: 1.1 } },
-        { cost: 115, damage: 115, range: 3, interval: 0.7, attack: { kind: "jet", robots: 2, hp: 160, holds: 1, reach: 3, rebuild: 6, radius: 1.3 } },
-        { cost: 210, damage: 216, range: 3.3, interval: 0.62, attack: { kind: "jet", robots: 2, hp: 230, holds: 1, reach: 3.25, rebuild: 5, radius: 1.55 } },
+        { cost: 75, damage: 50, range: 2.6, interval: 0.8, attack: { kind: "jet", robots: 1, hp: 90, holds: 1, reach: 2.75, rebuild: 7, radius: 0.95 } },
+        { cost: 65, damage: 90, range: 2.8, interval: 0.75, attack: { kind: "jet", robots: 1, hp: 125, holds: 1, reach: 2.88, rebuild: 6.5, radius: 1.1 } },
+        { cost: 115, damage: 108, range: 3, interval: 0.7, attack: { kind: "jet", robots: 2, hp: 160, holds: 1, reach: 3, rebuild: 6, radius: 1.3 } },
+        { cost: 210, damage: 203, range: 3.3, interval: 0.62, attack: { kind: "jet", robots: 2, hp: 230, holds: 1, reach: 3.25, rebuild: 5, radius: 1.55 } },
       ],
     },
     shieldbot: {

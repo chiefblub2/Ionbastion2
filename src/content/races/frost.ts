@@ -119,7 +119,7 @@ export const FROST: Race = {
   boss: "warden",
   text: "Aliens slow towers, leap forward and come back once.",
   news: ["Hits of towers on <b>ice cells</b> slow aliens."],
-  specials: { flying: ["frostwing"], armored: ["glacier"], fast: ["frostling", "stalker"] },
+  specials: { flying: ["frostwing"], armored: ["glacier"], fast: ["frostling"] },
   match: [[0.61, 1.03, 1.36, 1.08], [0.68, 0.61, 0.9, 1.34], [0.91, 0.9, 0.85, 1.05]],
   stages: [ICEFALL, HARBOR, CREVASSE, HALL].map((map, i) => ({ map, waves: CASTS[i][0], others: CASTS[i].slice(1) })),
 };

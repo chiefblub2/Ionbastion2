@@ -7,6 +7,7 @@ import { hardshipOf, layerOf, moveAliens, spawn } from "./aliens";
 import { damage } from "./combat";
 import { attack } from "./fire";
 import { Game, STEP } from "./game";
+import { hold } from "./mutation";
 import type { Alien, AlienKind, TowerKind } from "./types";
 
 const map = parseMap("t", "T", "................i....r.\nN=====================C\n.......................");
@@ -119,6 +120,17 @@ test("a Skimmer is fast until something hits it", () => {
   hurt(game, two, 1);
   moveAliens(game, STEP);
   expect(one.distance).toBeGreaterThan(two.distance);
+  two.hp = two.maxHp;
+  const [a, b] = [one.distance, two.distance];
+  moveAliens(game, STEP);
+  expect(one.distance - a).toBeGreaterThan(two.distance - b);
+});
+
+test("a weaker slow never takes away the extra damage of another", () => {
+  const { game, aliens: [a] } = field(undefined, BESIDE, ["glacier", 5]);
+  hold(game.mission, a, { factor: 0.7, duration: 1, expose: 0.2 });
+  hold(game.mission, a, { factor: 0.5, duration: 1, expose: 0 });
+  expect(a.slow).toMatchObject({ factor: 0.5, expose: 0.2 });
 });
 
 test("hits from an ice cell slow, kills from a ruin pay more", () => {

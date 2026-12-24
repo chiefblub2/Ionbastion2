@@ -1,5 +1,6 @@
 import { PLACES } from "../content/races";
 import { expect, test } from "vitest";
+import { BUILDERS, BUILDER_IDS } from "../content/builders";
 import { modsOf } from "../content/relics";
 import { TOWERS, TOWER_KINDS } from "../content/towers";
 import { spawn } from "../sim/aliens";
@@ -7,7 +8,7 @@ import { damage } from "../sim/combat";
 import { Game, initialState } from "../sim/game";
 import type { Mission, State } from "../sim/types";
 import { type Seen, guideOf } from "./guide";
-import { verdictOf } from "./swarm";
+import { towersHtml, verdictOf } from "./swarm";
 
 const REACH = PLACES["hollow-reach"].map;
 
@@ -45,4 +46,13 @@ test("hints lead from the first tower over the drill to the swarm, one at a time
   seen.selected = true;
   expect(hint({ kills: 5, dealt: { kinetic: 1, thermal: 9, shock: 0, acid: 0 } })?.text).toMatch(/resistant/);
   expect(hint({ wave: 5 })).toBeUndefined();
+});
+
+test("every builder reads about its own towers", () => {
+  for (const builder of BUILDER_IDS) {
+    const html = towersHtml({ builder, swarm: { plating: 2, heatscale: 1, mucus: 1, insulation: 1 } }, (k) => `of-${k}`);
+    const shown = [...html.matchAll(/of-(\w+)/g)].map((m) => m[1]);
+    expect(shown.length).toBeGreaterThan(0);
+    expect(shown.filter((k) => !(BUILDERS[builder].towers as readonly string[]).includes(k))).toEqual([]);
+  }
 });

@@ -27,7 +27,7 @@ const sentences = [
   ...ACTS.flatMap((a, i) => [bossText({ act: i + 1, races: HOMES }), ...a.news]),
   ...Object.values(RACES).flatMap((r) => r.news),
   ...MUTATION_KINDS.flatMap((k) => Array.from({ length: MAX_MUTATION }, (_, i) => mutationText(k, i + 1))),
-  ...TOWER_KINDS.map((k) => verdictOf({ swarm }, k)?.text ?? ""),
+  ...TOWER_KINDS.map((k) => verdictOf({ swarm, builder: "gunner" }, k)?.text ?? ""),
 ];
 
 test("a damage type never stands alone, and nobody has to guess what a word means", () => {

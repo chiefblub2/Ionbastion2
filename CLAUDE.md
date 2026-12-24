@@ -80,7 +80,6 @@ Run `npm test` and `npm run build` before every push. Every push to `main` deplo
 - `run/record.ts` is the history of finished runs (`xeno:record`). `settle` counts a run once and leaves `Run.counted` on it; `openTo` says which difficulties a player may choose. A daily run is an ordinary run with the seed of its day (`Run.daily`, UTC); `begin` in `main.ts` drops the journal, because a second try has the same seed and mission ids.
 - `ui/screens.ts` draws everything outside a mission. After a mission it shows one thing at a time (`rewardSteps`); the steps are display only, the run knows just `reward` or `act`. `newsOf` in `run.ts` says where a new mutation comes from.
 - `ui/guide.ts` gives the hints of the first mission, one thought at a time, and names the button each is about.
-- Runs stored before Xenite was removed still load; `parseRun` drops it.
 - Balance goal: a mixed defense wins far more runs than any single damage type, and neither drills first nor no drills is best. Of the runs that reach a later act the mixed one wins about half of that act. Every difficulty wins less than the one before, the highest still sometimes.
 
 ## Data layer

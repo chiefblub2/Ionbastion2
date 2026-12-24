@@ -124,7 +124,8 @@ export function moveAliens(game: Game, dt: number) {
       continue;
     }
     const phase = phaseOf(alien);
-    alien.pace = (phase?.speed ?? 1) * speed * (alien.hp >= alien.maxHp ? (def.dash ?? 1) : 1) * (1 + (def.fury ?? 0) * (1 - alien.hp / alien.maxHp)) * (alien.hp * 2 < alien.maxHp ? rush : 1);
+    if (def.dash && alien.hp < alien.maxHp) alien.winded = true;
+    alien.pace = (phase?.speed ?? 1) * speed * (alien.winded ? 1 : (def.dash ?? 1)) * (1 + (def.fury ?? 0) * (1 - alien.hp / alien.maxHp)) * (alien.hp * 2 < alien.maxHp ? rush : 1);
     if (alien.slow) {
       alien.pace *= alien.slow.factor;
       alien.slow.left -= dt;

@@ -467,6 +467,8 @@ export interface Alien {
   /** Cells it still flies in a leap; `leapt` once it has used its only one. */
   leap?: number;
   leapt?: true;
+  /** It was hurt, so its dash is over, also after it has healed. */
+  winded?: true;
   /** A boss that adapts: what it resists now, seconds until it changes, and the damage it took since. */
   guard?: DamageType;
   adapt?: number;
