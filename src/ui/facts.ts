@@ -240,6 +240,18 @@ export function graftText(g: Graft) {
   }
 }
 
+/** The same in a few words, where three genomes stand side by side. */
+export function graftShort(g: Graft) {
+  switch (g.kind) {
+    case "crack":
+      return `Targets take +${percent(g.share)} damage`;
+    case "spores":
+      return "Targets explode on death";
+    case "stun":
+      return g.every === 1 ? "Every shot stuns" : `Every ${nth(g.every)} shot stuns`;
+  }
+}
+
 /** The same text for an upgrade, with every value that changes as "35% → 60%". */
 export function upgradeText(from: Graft, to: Graft) {
   const [a, b] = [from, to].map((g) => graftText(g).split(" "));

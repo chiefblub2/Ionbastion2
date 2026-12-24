@@ -26,7 +26,7 @@
   /* Icon and price side by side, a resistance above the price, the name below. */
   .tool { width: auto; min-width: 0; min-height: 44px; padding: 0; align-content: center; align-items: center; justify-content: center; grid-template-columns: 36px 29px; column-gap: 2px; }
   .tool img { width: 36px; height: 36px; grid-area: 1 / 1 / 3 / 2; } .tool span { display: none; } .tool b { font-size: 15px; line-height: 1; grid-area: 1 / 2 / 3 / 3; } .tool .mark ~ b { grid-area: 2 / 2; align-self: start; }
-  .tool small { display: block; grid-area: 3 / 1 / 4 / -1; font-size: 11.5px; line-height: 13px; white-space: nowrap; } .tool.poor small { opacity: 0.6; }
+  .tool .badge { position: static; grid-area: 1 / 1 / 3 / 2; align-self: end; justify-self: start; margin: 0 0 -3px -3px; width: 16px; height: 16px; font-size: 9.5px; } .tool small { display: block; grid-area: 3 / 1 / 4 / -1; font-size: 11.5px; line-height: 13px; white-space: nowrap; } .tool.poor small { opacity: 0.6; }
   .tool.drill { grid-column: 1 / -1; margin: 0; } .tool.drill::before { left: 8px; right: 8px; top: -1px; bottom: auto; border: 0; border-top: 1px solid var(--line); }
   .tool .mark { position: static; grid-area: 1 / 2; align-self: end; margin-bottom: 2px; font-size: 11px; } .tool.drill { grid-template-columns: 36px auto auto; column-gap: 8px; } .tool.drill .mark { grid-area: 1 / 3 / 3 / 4; align-self: center; margin: 0; font-size: 13px; } .tool.drill b { grid-area: 1 / 2 / 3 / 3; align-self: center; }
   .learning { margin: 4px 6px 0; } .learns { margin: 6px 0 0; }
@@ -64,10 +64,13 @@
   .page .kit { width: 100%; } .kit p { font-size: 14px; margin: 0 0 4px; } .kit ul { grid-template-columns: repeat(3, 1fr); gap: 2px 10px; } .kit li { grid-template-columns: 36px 1fr; gap: 6px; } .kit img { width: 36px; height: 36px; } .kit small { font-size: 11.5px; line-height: 1.2; } .kit em { font-size: 12px; } .kit b { font-size: 14px; }
   .way-on { padding: 8px 0 4px; }
   .races { grid-template-columns: 1fr 1fr; gap: 10px; width: 100%; } .race { gap: 3px; padding-bottom: 8px; font-size: 13px; } .race > span { padding: 0 12px; } .race img { aspect-ratio: auto; height: 74px; } .race-name { font-size: 13px; padding-top: 2px !important; } .race-name b { font-size: 18px; }
-  .strip { flex: none; position: relative; padding: 0 74px 0 12px; font-size: 14px; gap: 2px 16px; min-height: 44px; } .strip b { font-size: 16px; } .strip > button, .ends-strip { position: absolute; right: 4px; top: 0; } .strip button { min-height: 44px; } .strip:has(.to-shop) { padding-right: 196px; } .hybrids img { width: 34px; height: 34px; }
-  .track { font-size: 12px; } .track li { padding-top: 18px; } .track li:not(.here) small, .track .ahead span + small + span { display: none; } .track .here { flex: 2; display: flex; flex-wrap: wrap; justify-content: center; column-gap: 5px; } .track li::after { top: 0; }
-  .stops { gap: 10px; flex-direction: row; align-items: stretch; } .stop { padding: 10px 14px; gap: 8px; } .stop h2 { font-size: 19px; } .stop header p { font-size: 13px; margin: 0; } .sketch { width: 100px; }
-  .stop-body { gap: 6px; font-size: 13px; } .swarm { gap: 2px; } .swarm span { font-size: 12px; } .stop .go { align-self: stretch; }
+  .strip { flex: none; position: relative; padding: 0 74px 0 12px; font-size: 14px; gap: 2px 16px; min-height: 44px; } .strip b { font-size: 16px; } .strip > button, .ends-strip { position: absolute; right: 4px; top: 0; } .strip button { min-height: 44px; } .strip:has(.to-shop) { padding-right: 196px; }
+  /* The act and its stops in one line; what comes next is on the cards below. */
+  .way { grid-template-columns: auto 1fr; align-items: start; gap: 18px; } .act-name { font-size: 18px !important; white-space: nowrap; } .act-name small { font-size: 12px; }
+  .track { font-size: 11px; line-height: 1.1; } .track li { padding: 17px 2px 0; min-height: 30px; } .track li:not(.ahead) > *, .track .ahead small, .track .ahead small + span { display: none; } .track li::after { top: 0; } .track li::before { top: 5px; }
+  .stops { gap: 10px; flex-direction: row; align-items: stretch; } .stop { padding: 8px 12px 10px; gap: 6px; } .stop h2 { font-size: 19px; } .stop header p { font-size: 13px; line-height: 1.25; margin: 0; column-gap: 10px; } .stop header .facts .special { flex-basis: auto; } .stop header { gap: 10px; } .sketch { width: 92px; height: 62px; }
+  .match { gap: 4px; } .match li { padding: 1px 0 4px; } .match img { width: 38px; height: 38px; } .match b { font-size: 14px; }
+  .stop-body { gap: 6px; font-size: 13px; } .swarm { gap: 2px; } .swarm span { font-size: 12px; } .stop > .go { align-self: stretch; margin-top: auto; }
   .note { padding: 8px 12px; font-size: 14px; } .page > .note { gap: 6px; } .page > .gains { gap: 6px; padding: 10px 16px; font-size: 16px; } .gains .side i { font-size: 16px; }
   .steps { position: absolute; right: calc(16px + var(--sr)); top: calc(66px + var(--st)); }
   .choices { grid-template-columns: repeat(3, 1fr); gap: 10px; width: 100%; } .relic { min-height: 64px; padding: 8px 12px; gap: 2px; } .relic b { font-size: 16px; } .relic span { font-size: 13px; }
@@ -88,7 +91,7 @@
   .track li { padding-inline: 1px; } .track li > * { display: none; } .track .here > * { display: block; } .track .here { flex: 2.6; }
   .builders { grid-template-columns: repeat(5, 1fr); gap: 5px; } .builder { padding: 4px 1px 6px; font-size: 12px; align-content: start; } .builder img { width: 52px; height: 52px; } .builder b { text-align: center; line-height: 1.15; font-size: 11px; } .kit ul { grid-template-columns: 1fr; }
   .race img { aspect-ratio: 640 / 220; }
-  .stop { max-width: none; width: 100%; padding: 14px 16px; gap: 10px; } .stop h2 { font-size: 22px; } .sketch { width: 120px; } .stop .go { align-self: stretch; }
+  .stop { max-width: none; width: 100%; padding: 14px 16px; gap: 10px; } .stop h2 { font-size: 22px; } .sketch { width: 120px; } .stop > .go { align-self: stretch; } .match { gap: 4px; } .match img { width: 42px; height: 42px; } .match b { font-size: 14px; }
   .choices { gap: 10px; } .relic { min-height: 72px; padding: 10px 16px; } .note { padding: 12px 14px; } .seg3 button { min-height: 44px; }
   .note .act { min-height: 44px; }
   .log th, .log td { padding: 7px 8px; font-size: 14px; }
@@ -96,7 +99,7 @@
 
 /* The way on stays in reach however long the page is: deploying above the details, moving on in a bar at the bottom. */
 @media (max-height: 540px), (max-width: 600px), (pointer: coarse) {
-  .stop .go { order: 1; height: 46px; justify-content: center; } .stop-body { order: 2; }
+  .stop .go { height: 46px; justify-content: center; }
   .page > .go { position: sticky; bottom: 0; z-index: 1; flex: none; width: 100%; height: 46px; justify-content: center; box-shadow: 0 0 0 6px #0a171c, 0 calc(6px + var(--sb)) 0 6px #0a171c; }
   .page:has(> .steps) > .go { width: min(520px, 100%); } .note ~ .go { box-shadow: none !important; }
 }

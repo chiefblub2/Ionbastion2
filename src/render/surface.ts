@@ -168,6 +168,13 @@ export class Parts {
     return this.position.length / 3;
   }
 
+  /** The largest value over all corners, such as how far it reaches in a direction. */
+  reach(of: (x: number, y: number, z: number) => number) {
+    let most = 0;
+    for (let i = 0; i < this.position.length; i += 3) most = Math.max(most, of(this.position[i], this.position[i + 1], this.position[i + 2]));
+    return most;
+  }
+
   /** Moves every corner, as when something is made shorter. */
   reshape(axis: 0 | 1 | 2, move: (v: number) => number) {
     for (let i = axis; i < this.position.length; i += 3) this.position[i] = move(this.position[i]);
