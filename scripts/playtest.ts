@@ -260,6 +260,8 @@ async function colony({ recorded, page, errors, reload, settle, state, click, fi
   const special = await page.locator(".stop >> nth=1").locator(".special").innerText();
   assert.match(special, /^Wave \d: all \w+$/);
   await page.click('[data-choose="1"]');
+  // The next picture fills the interface of a new mission.
+  await page.waitForFunction(() => document.querySelector(".coming")?.textContent);
   assert.equal(await page.locator(".coming").innerText(), special);
   assert.match(await page.locator(".swarm-now").innerText(), /kinetic resistance/);
   assert.match(await page.locator(".news").innerText(), /New alien mutations\s+\+\d+% kinetic resistance/);
