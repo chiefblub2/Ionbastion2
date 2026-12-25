@@ -350,6 +350,13 @@ async function menus(width: number, height: number, notch: number, angle?: numbe
     }
     if (["map", "camp-twin"].includes(name)) {
       await page.tap('[data-a="shop"]');
+      // On the smallest phones its text lies over some of the towers until it is closed.
+      const twin = page.locator('[data-a="tour-skip"]:visible');
+      if (await twin.count()) {
+        await picture(page, `${size}-twin-hint`);
+        assert.deepEqual(await flaws(page), [], `${size} second genome`);
+        await twin.tap();
+      }
       for (const [i, taps] of (name === "map" ? [[], ['[data-place="barrel"]', '[data-pick="long-rail"]'], ['[data-pick="spore"]']] : [['[data-rack="arc"]', '[data-pick="chitin"]']]).entries()) {
         for (const t of taps) await page.tap(t);
         await picture(page, `${size}-shop-${name}${i || ""}`);
