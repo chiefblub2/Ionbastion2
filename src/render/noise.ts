@@ -8,7 +8,7 @@ const hash = (x: number, y: number, seed: number) => {
 const smooth = (t: number) => t * t * t * (t * (t * 6 - 15) + 10);
 
 /** Value noise in [0, 1); repeats every `wrap` units when given. */
-export function noise2(x: number, y: number, seed = 0, wrap = 0) {
+function noise2(x: number, y: number, seed = 0, wrap = 0) {
   const x0 = Math.floor(x);
   const y0 = Math.floor(y);
   const m = (v: number) => (wrap ? ((v % wrap) + wrap) % wrap : v);

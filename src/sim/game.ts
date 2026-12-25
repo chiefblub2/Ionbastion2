@@ -25,7 +25,7 @@ export const topLevel = (mission: Mission) => mission.maxLevel ?? LEVELS;
 /** What a sale returns; a damaged drill is worth less by the share of HP it lost. */
 export const sellValue = (mission: Mission, unit: Tower | Drill) => Math.floor(unit.spent * (mission.mods ?? BASE_MODS).sell * ("hp" in unit ? Math.max(0, unit.hp) / drillMaxHp(mission, unit) : 1));
 
-export function initialState(mission: Mission): State {
+function initialState(mission: Mission): State {
   return {
     status: "ready",
     tick: 0,

@@ -17,7 +17,7 @@ const minus = (a: State["dealt"], b: State["dealt"]) => Object.fromEntries(Objec
 
 export const momentOf = ({ state: s }: Game): Moment => ({ wave: s.wave, fighting: s.status === "wave", clock: round(s.tick / 30, 1), ore: s.ore, core: s.core });
 
-export function towerSums(towers: Tower[]): TowerSum[] {
+function towerSums(towers: Tower[]): TowerSum[] {
   return TOWER_KINDS.flatMap((tower) => {
     const same = towers.filter((t) => t.kind === tower);
     const sum = (of: (t: Tower) => number) => same.reduce((n, t) => n + of(t), 0);
@@ -89,7 +89,7 @@ export function runEvents(was: Run, is: Run): Tracked[] {
   return out;
 }
 
-export const unitOf = (s: State, id: number): Tower | Drill | undefined => s.towers.find((t) => t.id === id) ?? s.drills.find((d) => d.id === id);
+const unitOf = (s: State, id: number): Tower | Drill | undefined => s.towers.find((t) => t.id === id) ?? s.drills.find((d) => d.id === id);
 
 /** What a command is about, noted before it is carried out. */
 export interface Before {

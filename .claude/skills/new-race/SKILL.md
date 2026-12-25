@@ -44,7 +44,7 @@ Every rule needs an answer that every builder has: another damage type, slowing,
 - Landscape: an entry in `BIOMES` (`render/biome.ts`), pieces for trees, rocks and small things in `render/<id>.ts` (`createPieces`), a line in `PIECES` and `matrix` (`scenery.ts`), the platform of the special cell in `terrain.ts` and its spot of light in `CELL_LIGHT` (`ground.ts`).
 - The way must stand out from the ground in brightness, the aliens from the way, the ore from everything.
 - `npx vite-node scripts/land.ts -- <map> <aliens a,b,c> <boss>` and look at all four pictures. Then the picture on its card: `… high <race>`, copied from `shots/` to `src/assets/races/`.
-- Effects for the events in `consume` (`render/view.ts`) and `fx.ts`; `npx vite-node scripts/film.ts -- gunner 3 <map> <aliens>` shows them in a fight.
+- Effects for the events in `render/shows.ts` and `fx.ts`; `npx vite-node scripts/film.ts -- gunner 3 <map> <aliens>` shows them in a fight.
 
 ## 5. Sound and texts
 

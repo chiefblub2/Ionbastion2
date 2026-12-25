@@ -196,7 +196,7 @@ async function colony({ recorded, page, errors, reload, settle, state, click, fi
   step("sell");
 
   // Bodies dissolve on the clock of the wave, and in real time once the last death has ended it.
-  const dying = () => page.evaluate(() => (window as never as { __xeno: { view: { dying: unknown[] } } }).__xeno.view.dying.length);
+  const dying = () => page.evaluate(() => (window as never as { __xeno: { view: { crowd: { dying: unknown[] } } } }).__xeno.view.crowd.dying.length);
   /** Leaves `left` aliens beside one that acid is about to kill. */
   const kill = (left: number) =>
     page.evaluate((left) => {
@@ -218,7 +218,7 @@ async function colony({ recorded, page, errors, reload, settle, state, click, fi
   await kill(0);
   await page.waitForFunction(() => (window as never as Hook).__xeno.game.state.status === "ready");
   // The game counts at most a tenth of a second per picture, so slow pictures make this take longer.
-  await page.waitForFunction(() => !(window as never as { __xeno: { view: { dying: unknown[] } } }).__xeno.view.dying.length, null, { timeout: 30000 });
+  await page.waitForFunction(() => !(window as never as { __xeno: { view: { crowd: { dying: unknown[] } } } }).__xeno.view.crowd.dying.length, null, { timeout: 30000 });
   // That acid was not the player's.
   await page.evaluate(() => void ((window as never as Hook).__xeno.game.state.dealt.acid = 0));
   step("the last alien of a wave dissolves, a pause keeps it");
@@ -441,7 +441,7 @@ async function colony({ recorded, page, errors, reload, settle, state, click, fi
   assert.deepEqual(errors, []);
 }
 
-async function rifts({ recorded, page, errors, reload, settle, state, click, find, step, visible, toRelics, toMap, end }: Awaited<ReturnType<typeof open>>) {
+async function rifts({ recorded, page, errors, reload, settle, state, click, find, step, toRelics, toMap, end }: Awaited<ReturnType<typeof open>>) {
   await page.click('[data-a="resume"]');
   await toRelics();
   await page.click(".relic >> nth=0");
@@ -826,7 +826,7 @@ async function faults({ page, errors, reload, settle, state, click, find, step }
   const drones = await page.evaluate(() => {
     const { game, view } = (window as never as Hook).__xeno;
     let most = 0;
-    view.stage.scene.traverse((o) => void ("isInstancedMesh" in o && o.parent === (view as never as { drones: { group: object } }).drones.group && (most = (o as never as { count: number }).count)));
+    view.stage.scene.traverse((o) => void ("isInstancedMesh" in o && o.parent === view.helpers.drones.group && (most = (o as never as { count: number }).count)));
     return [game.state.towers.length * 2, most];
   });
   assert.ok(drones[1] >= drones[0], `${drones[1]} of ${drones[0]} drones are drawn`);

@@ -119,7 +119,7 @@ export function linkedTo(game: Game, alien: Alien) {
 const PULL_SPEED = 3;
 const DOWN_PACE = 0.5;
 /** Cells per second in a leap. */
-export const LEAP_SPEED = 6;
+const LEAP_SPEED = 6;
 
 export function moveAliens(game: Game, dt: number) {
   const s = game.state;

@@ -1,10 +1,11 @@
-import { InstancedMesh, Matrix4, MeshStandardMaterial, Quaternion, Vector3 } from "three";
+import { Group, Matrix4, MeshStandardMaterial, Quaternion, Vector3 } from "three";
 import { spike } from "./bodies/kit";
+import { Flock } from "./flock";
 import { shared } from "./shared";
 import { Parts, atmosphere } from "./surface";
 
 const UP = new Vector3(0, 1, 0);
-const ROOM = 80;
+const ROOM = 20;
 /** Clear enough to see who waits inside. */
 const CLEAR = shared(new MeshStandardMaterial({ color: 0x9cc4ec, roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.62, emissive: 0x24408c, emissiveIntensity: 0.5 }));
 CLEAR.onBeforeCompile = (shader) => atmosphere(shader);
@@ -24,30 +25,24 @@ function block() {
 
 /** The ice around whoever is about to come back. */
 export class IceView {
-  readonly mesh = new InstancedMesh((shape ??= shared(block())), CLEAR, ROOM);
+  readonly group = new Group();
+  private flock = new Flock(this.group, (shape ??= shared(block())), CLEAR, ROOM);
   private matrix = new Matrix4();
   private turn = new Quaternion();
 
-  constructor() {
-    this.mesh.frustumCulled = false;
-    this.mesh.count = 0;
-    this.mesh.visible = false;
-  }
-
   begin() {
-    this.mesh.count = 0;
+    this.flock.begin();
   }
 
   put({ x, y, z, heading }: { x: number; y: number; z: number; heading: number }, size: number) {
-    if (this.mesh.count < ROOM) this.mesh.setMatrixAt(this.mesh.count++, this.matrix.compose(new Vector3(x, y, z), this.turn.setFromAxisAngle(UP, heading), new Vector3(size, size, size)));
+    this.flock.put(this.matrix.compose(new Vector3(x, y, z), this.turn.setFromAxisAngle(UP, heading), new Vector3(size, size, size)));
   }
 
   end() {
-    this.mesh.visible = this.mesh.count > 0;
-    this.mesh.instanceMatrix.needsUpdate = true;
+    this.flock.end();
   }
 
   dispose() {
-    this.mesh.dispose();
+    this.flock.dispose();
   }
 }

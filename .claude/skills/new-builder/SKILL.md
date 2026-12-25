@@ -50,7 +50,7 @@ A `Kit`: towers with four levels, three genomes each (`crack`, `spores`, `stun` 
 - A part must not hide behind the tower: put pieces on both sides.
 - Dark smooth things need `grain: 0` and no metal, or they show scratches. Broad glowing areas turn white: use thin rings.
 - `slow` is the tint of slowed aliens.
-- `view.ts`: `consume` for each event (turn the head, kick, effect in `fx.ts`), a drawing for whatever lives in the state (one instanced mesh per kind, as in `traps.ts`).
+- `shows.ts`: an entry for each event (turn the head, kick, effect in `fx.ts`), a drawing for whatever lives in the state (one instanced mesh per kind, as in `traps.ts`).
 - `npx vite-node scripts/parts.ts -- <tower> 1 2 3 4`, then `npx vite-node scripts/film.ts -- <builder>`, and look at the pictures.
 
 ## 5. Sound (`src/audio/`)

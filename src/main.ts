@@ -8,33 +8,30 @@ import "./style.css";
 import "./ui/screens.css";
 import "./ui/workshop.css";
 import "./ui/phone.css";
+import { Advisor } from "./advisor";
+import { Hand } from "./hand";
 import { bindBoard } from "./input";
-import { snap } from "./touch";
+import { Keyboard } from "./keyboard";
+import { Loop } from "./loop";
+import { keepOffline } from "./offline";
 import { Sound } from "./audio/sound";
 import { modelIcons } from "./render/icons";
-import { IDLE_RATE, PLAY_RATE, Pace } from "./render/pace";
 import { QUALITY, type QualityLevel, loadQuality, saveQuality } from "./render/quality";
 import { Showcase } from "./render/showcase";
 import { device } from "./render/stage";
-import { cellHeight } from "./render/space";
 import { BoardView } from "./render/view";
-import { drillPrice, drillRate } from "./sim/mining";
-import { UNSAVED, adaptText, cellShort, earlyText, groundText, incomeText } from "./ui/facts";
+import { UNSAVED, adaptText, earlyText, incomeText } from "./ui/facts";
 import { type Journal, newJournal, replay } from "./run/journal";
 import { type Run, actOf, buyPart, choose, chooseRace, finishMission, fitPart, gather, leaveCamp, missionOf, newRun, newsOf, repair, splice, stopOf, takeRelic } from "./run/run";
 import { dailySeed, dayOf, isOver, newRecord, settle } from "./run/record";
 import { JOURNAL_KEY, RECORD_KEY, RUN_KEY, dropJournal, forget, hinted, knows, loadJournal, loadRecord, loadRun, learn, losing, readFlag, saveJournal, saveRecord, saveRun, untrained, writeFlag } from "./run/storage";
 import { Game, STEP } from "./sim/game";
 import { genesOf, towerFactor } from "./sim/mutation";
-import { boostsFor, groundOf } from "./sim/ground";
-import { dist } from "./sim/path";
-import type { Command, Drill, Point, Tower, TowerKind } from "./sim/types";
-import { type Hint, type Seen, hintOf } from "./ui/guide";
-import type { Box } from "./ui/tour";
+import type { Command, GameEvent, Point } from "./sim/types";
 import { CALM, UPRIGHT, explainOnTap, touching, watchNotch } from "./ui/device";
 import { wayInto } from "./run/sample";
 import { Telemetry, harmless } from "./telemetry/telemetry";
-import { Hud, type Label, type Tool, toolsOf } from "./ui/hud";
+import { Hud, type Tool, toolsOf } from "./ui/hud";
 import { Screens } from "./ui/screens";
 
 const app = document.querySelector<HTMLElement>("#app")!;
@@ -70,9 +67,6 @@ let view: BoardView;
 let showcase: Showcase | undefined;
 let shown = "";
 let hud!: Hud;
-let tool: Tool | undefined;
-let selected: number | undefined;
-let hover: Point | undefined;
 let paused = false;
 let speed = 1;
 let debt = 0;
@@ -84,6 +78,24 @@ const AUTO_DELAY = 5;
 let unasked = false;
 /** Fills the data layer (`docs/data-layer.md`); nothing leaves the device. */
 const telemetry = harmless(new Telemetry(() => ({ game, run, quality: level })));
+const advisor = new Advisor(telemetry);
+const hand = new Hand({
+  game: () => game,
+  view: () => view,
+  touching,
+  command,
+  refused: (c, why) => {
+    telemetry.after(c, why);
+    hud.refuse(why);
+  },
+});
+const keyboard = new Keyboard(() => !screens.open, press);
+const loop = new Loop({
+  draw,
+  resting: (still) => (screens.open && (still || !showcase)) || (still && (paused || game.state.status !== "wave") && !keyboard.busy),
+  note: () => level,
+  giveUp,
+});
 /** Whether the first picture was drawn, and whether the game had to stop for good. */
 let ready = false;
 let gone = false;
@@ -147,7 +159,7 @@ const screens = new Screens(app, {
   turn: (by) => showcase?.turn(by),
   hinted: (id) => telemetry.hinted(id),
   learn,
-  skip: skipHint,
+  skip: advisor.skip,
   again: () => {
     forget();
     telemetry.tell("hint.reset", {});
@@ -215,7 +227,7 @@ function play() {
 
 function title() {
   keep();
-  pick(undefined);
+  hand.pick(undefined);
   hud.hide(true);
   fit();
   screens.show("title", run);
@@ -231,7 +243,7 @@ function finish() {
   if (game.state.status === "won") writeFlag("trained", "yes");
   hud.hide(true);
   fit();
-  pick(undefined);
+  hand.pick(undefined);
   telemetry.leave();
   go(finishMission(run, game.state));
 }
@@ -257,25 +269,6 @@ addEventListener("pagehide", keep);
 document.addEventListener("visibilitychange", () => document.hidden && keep());
 setInterval(() => game.state.status === "wave" && !paused && !screens.open && keep(), 4000);
 
-const unitAt = (p: Point): Tower | Drill | undefined => [...game.state.towers, ...game.state.drills].find((u) => u.x === p.x && u.y === p.y);
-const selectedUnit = () => [...game.state.towers, ...game.state.drills].find((u) => u.id === selected);
-const refusal = (t: Tool, p: Point) => (t === "drill" ? game.drillBlocked(p.x, p.y) : game.blocked(p.x, p.y));
-
-function refresh() {
-  if (tool) view.preview(tool, hover, !!hover && !refusal(tool, hover));
-  else {
-    view.preview(undefined);
-    view.select(selectedUnit());
-  }
-}
-
-function pick(next: Tool | undefined) {
-  tool = next;
-  if (touching()) hover = undefined;
-  selected = undefined;
-  refresh();
-}
-
 function command(c: Command) {
   const tick = game.state.tick;
   telemetry.before(c);
@@ -286,54 +279,12 @@ function command(c: Command) {
   }
   telemetry.after(c, result.ok ? undefined : result.reason);
   if (!result.ok) hud.refuse(result.reason);
-  refresh();
+  hand.refresh();
   return result;
 }
 
 /** Hints lead through the first mission, until it has been won once. */
 const guided = () => !!journal && !!run?.first && run.act === 1 && run.column === 0;
-
-/** What is explained now, and since when. */
-let hint: Hint | undefined;
-let since = 0;
-let seen: Seen = { selected: false, read: [] };
-/** Seconds after which a hint counts as read, though nobody pressed its button. */
-const READING = 3;
-
-function advise(now: number) {
-  const away = screens.open || UPRIGHT.matches;
-  const unit = selectedUnit();
-  if (unit && "kind" in unit) seen.selected = true;
-  seen.tool = tool;
-  const next = journal && !away ? hintOf(game, seen, knows, { guided: guided(), touch: touching() }) : undefined;
-  if (next?.topic !== hint?.topic) {
-    // Whoever went on without the button has had the time to read it, or will see it again another time.
-    if (hint && hint.topic !== "first" && !away && now - since > READING * 1000) learn(hint.topic);
-    since = now;
-  }
-  if (next && next.topic !== "first" && !game.state.wave) seen.opened = next.topic;
-  hint = next;
-  if (hint) telemetry.hinted(hint.id, game.state.wave);
-}
-
-function heed({ id, topic, step, of }: Hint) {
-  if (step === of) learn(topic);
-  else seen.read.push(id);
-}
-
-function skipHint({ id, topic }: Hint) {
-  telemetry.tell("hint.skip", { hint: id });
-  learn(topic);
-}
-
-/** The place of some cells on the screen. */
-function boxOf(cells: Point[]): Box {
-  const { map } = game.mission;
-  const corners = cells.flatMap(({ x, y }) => [-0.5, 0.5].flatMap((dx) => [-0.5, 0.5].map((dy) => view.project({ x: x + dx, y: y + dy }, cellHeight(map, x, y)))));
-  const [xs, ys] = [corners.map((p) => p.x), corners.map((p) => p.y)];
-  const [left, top] = [Math.min(...xs), Math.min(...ys)];
-  return { left, top, width: Math.max(...xs) - left, height: Math.max(...ys) - top };
-}
 
 /** Gives the board the room the interface leaves. */
 const fit = () => {
@@ -348,15 +299,15 @@ function show() {
   view = new BoardView(board, game, QUALITY[level]);
   hud = new Hud(app, game, {
     command,
-    pick,
-    deselect: () => pick(undefined),
+    pick: (tool) => hand.pick(tool),
+    deselect: () => hand.pick(undefined),
     pause,
     speed: faster,
     next: finish,
-    place: () => hover && place(hover),
+    place: () => hand.confirm(),
     whole: () => view.camera.reset(),
-    heed,
-    skip: skipHint,
+    heed: advisor.heed,
+    skip: advisor.skip,
     menu: title,
     sound: () => sound.toggle(),
     auto: toggleAuto,
@@ -381,8 +332,8 @@ function show() {
   hud.hide(hidden);
   fit();
   // A new view knows nothing yet of what the player holds or has selected.
-  refresh();
-  Object.assign(window, { __xeno: { game, view, command, pick, enter, load, go, exhibit: () => showcase } });
+  hand.refresh();
+  Object.assign(window, { __xeno: { game, view, command, pick: (tool?: Tool) => hand.pick(tool), enter, load, go, exhibit: () => showcase } });
 }
 
 function pause() {
@@ -402,149 +353,65 @@ function toggleAuto() {
 }
 
 /** The first wave of a mission waits for the player, and so does the first mission of all. */
-const starting = () => auto && !guided() && !hint?.next && !paused && !screens.open && !document.hidden && !UPRIGHT.matches && game.state.status === "ready" && game.state.wave > 0;
+const starting = () => auto && !guided() && !advisor.hint?.next && !paused && !screens.open && !document.hidden && !UPRIGHT.matches && game.state.status === "ready" && game.state.wave > 0;
 
 function load(next: Game) {
   game = next;
-  seen = { selected: false, read: [] };
-  hint = undefined;
-  tool = selected = undefined;
+  advisor.reset();
+  hand.empty();
   paused = false;
   debt = 0;
   show();
 }
 
-const same = (a?: Point, b?: Point) => a?.x === b?.x && a?.y === b?.y;
-
-function place(at: Point, again = false) {
-  const result = command(tool === "drill" ? { type: "drill", ...at } : { type: "build", tower: tool!, ...at });
-  if (result.ok && !again) pick(undefined);
-}
-
-/** Fingers cover what they touch: the first tap shows the tower on the cell, the second or the check mark builds it. */
-function tap(at: Point | undefined) {
-  hud.fold();
-  const { map } = game.mission;
-  if (!tool) {
-    selected = at && unitAt(snap(map, at, (p) => !!unitAt(p)))?.id;
-    return refresh();
-  }
-  if (!at) return;
-  const t = tool;
-  const cell = snap(map, at, (p) => !refusal(t, p), t === "drill" ? 1.5 : undefined);
-  const why = refusal(t, cell);
-  if (why) {
-    telemetry.after(t === "drill" ? { type: "drill", ...cell } : { type: "build", tower: t, ...cell }, why);
-    hud.refuse(why);
-  }
-  else if (same(cell, hover)) return place(cell);
-  hover = cell;
-  refresh();
-}
-
 bindBoard(board, {
   view: () => view,
-  hover: (at) => {
-    if (same(at, hover)) return;
-    hover = at;
-    if (tool) refresh();
-  },
+  hover: (at) => hand.point(at),
   click: (at, again) => {
     hud.fold();
-    if (tool && at) return place(at, again);
-    selected = at && unitAt(at)?.id;
-    refresh();
+    hand.click(at, again);
   },
-  tap,
-  cancel: () => pick(undefined),
+  tap: (at) => {
+    hud.fold();
+    hand.tap(at);
+  },
+  cancel: () => hand.pick(undefined),
 });
 
-const held = new Set<string>();
-addEventListener("keydown", (e) => {
-  if (screens.open) return;
-  if (e.ctrlKey || e.metaKey || e.altKey) return;
-  held.add(e.code);
-  if (e.repeat) return;
-  // With Caps Lock on the same keys send capitals.
-  const key = e.key.toLowerCase();
-  const digit = Number(key);
-  const next = toolsOf(game.mission)[digit - 1];
-  if (next) return pick(tool === next ? undefined : next);
+function press(key: string, e: KeyboardEvent) {
+  const { hint } = advisor;
+  const { selected } = hand;
+  const next = toolsOf(game.mission)[Number(key) - 1];
+  if (next) return hand.pick(hand.tool === next ? undefined : next);
   if (e.code === "Space") {
     e.preventDefault();
     pause();
-  } else if (e.key === "Escape") {
+  } else if (key === "escape") {
     hud.fold();
-    pick(undefined);
+    hand.pick(undefined);
   } else if (key === "i") hud.modifiers();
   else if (key === "n") command({ type: "wave" });
   else if (key === "x") faster();
   else if (key === "t" && !guided()) toggleAuto();
-  else if (key === "enter" && hint?.next && !(e.target as Element).closest("button")) heed(hint);
-  else if (key === "u" && selected) command({ type: "upgrade", id: selected });
+  else if (key === "enter" && hint?.next && !(e.target as Element).closest("button")) advisor.heed(hint);
+  else if (key === "u" && selected) command({ type: "upgrade", id: selected.id });
   else if (key === "r") view.camera.reset();
-  else if (key === "f") meter.hidden = !meter.hidden;
-});
-addEventListener("keyup", (e) => held.delete(e.code));
-addEventListener("blur", () => held.clear());
-
-
-function steer(dt: number) {
-  const axis = (minus: string[], plus: string[]) => Number(plus.some((k) => held.has(k))) - Number(minus.some((k) => held.has(k)));
-  const right = axis(["KeyA", "ArrowLeft"], ["KeyD", "ArrowRight"]);
-  const down = axis(["KeyW", "ArrowUp"], ["KeyS", "ArrowDown"]);
-  if (right || down) view.camera.pan(right * dt * 12, down * dt * 12);
-  const turn = axis(["KeyQ"], ["KeyE"]);
-  if (turn) view.camera.turn(turn * dt * 1.6);
-}
-
-let last = performance.now();
-const pace = new Pace();
-/** The last sign of the player; without one a resting board draws fewer frames. */
-let touched = last;
-for (const type of ["pointermove", "pointerdown", "wheel", "keydown"]) addEventListener(type, () => (touched = performance.now()), { passive: true, capture: true });
-const resting = (now: number) => !document.hasFocus() || (screens.open && (!showcase || now - touched > 2000)) || ((paused || game.state.status !== "wave") && now - touched > 2000 && !held.size);
-
-const rates: number[] = [];
-const meter = app.appendChild(Object.assign(document.createElement("div"), { className: "fps", hidden: !query.has("fps") }));
-
-/** A single picture may fail and the next one go well; after this many in a row nothing moves any more. */
-const FAILURES = 5;
-let failed = 0;
-function frame(now: number) {
-  if (gone) return;
-  requestAnimationFrame(frame);
-  if (!pace.due(now, resting(now) ? IDLE_RATE : PLAY_RATE)) return;
-  try {
-    draw(now);
-    failed = 0;
-  } catch (error) {
-    if (++failed === FAILURES) giveUp();
-    throw error;
-  }
+  else if (key === "f") loop.meter.hidden = !loop.meter.hidden;
 }
 
 /** The run is stored after every step and a mission every few seconds, so a reload goes on from there. */
 function giveUp() {
   gone = true;
+  loop.stop();
   sorry("Something went wrong. Reload the page to continue your run.", '<div class="main-ways"><button class="go" data-a="reload">Reload</button></div>');
   app.querySelector("button")!.onclick = () => location.reload();
 }
 
-function draw(now: number) {
-  const real = Math.min(0.1, (now - last) / 1000);
-  if (!meter.hidden) {
-    rates.push(now - last);
-    if (rates.length >= 30) {
-      const ms = rates.reduce((a, b) => a + b) / rates.length;
-      meter.textContent = `${Math.round(1000 / ms)} fps · worst ${Math.round(Math.max(...rates))} ms · ${level}`;
-      rates.length = 0;
-    }
-  }
-  if (game.state.status === "wave" && !paused && !screens.open) telemetry.frame(now - last);
-  last = now;
+function draw(now: number, passed: number) {
+  const real = Math.min(0.1, passed / 1000);
+  if (game.state.status === "wave" && !paused && !screens.open) telemetry.frame(passed);
   if (screens.open) view.camera.turn(CALM.matches ? 0 : real * 0.03);
-  else steer(real);
+  else keyboard.steer(view.camera, real);
   const waits = paused || (UPRIGHT.matches && !hud.hidden);
   waited = starting() ? waited + real : 0;
   if (waited >= AUTO_DELAY) {
@@ -564,19 +431,7 @@ function draw(now: number) {
   telemetry.see(screens.open ? screens.name : "mission", screens.auto);
   view.consume(events);
   sound.play(events, game, waits, (at) => (view.project(at).x / board.clientWidth) * 2 - 1);
-  for (const e of events) {
-    if (e.type === "mine") hud.float(view.project(e.at, 0.9), `+${e.amount}`, "ore");
-    if (e.type === "hit" && e.factor < 1) resisted(e.at);
-    if (e.type === "spray" && towerFactor(game.mission, game.state.towers.find((t) => t.id === e.tower)!) < 1) resisted(e.to);
-    if (e.type === "adapt") hud.toast(adaptText(e.damage), true, 3000);
-    if (e.type === "shielded") hud.toast(`Core Shield: ${e.left} left`, false, 2600);
-    if (e.type === "early") hud.toast(earlyText(e), false, 3600);
-    if (e.type === "wave-clear") hud.toast(incomeText(e), false, 3600);
-    if (e.type === "drill-lost") {
-      hud.toast("Drill destroyed", true);
-      if (!selectedUnit()) refresh();
-    }
-  }
+  announce(events);
   if (!warned && losing() && !hud.hidden && !screens.open) {
     warned = true;
     hud.toast(UNSAVED, true, 6000);
@@ -587,8 +442,39 @@ function draw(now: number) {
     ready = true;
     telemetry.tell("app.ready", { ms: Math.round(performance.now()), quality: level });
   }
-  advise(now);
-  hud.update({ hint, spotlight: hint?.cells?.length ? boxOf(hint.cells) : undefined, tool, selected: selectedUnit(), paused, speed, quality: level, auto, countdown: waited ? Math.max(1, Math.ceil(AUTO_DELAY - waited)) : undefined, sound: sound.volume, labels: tool === "drill" ? depositLabels() : tool ? groundLabels(tool) : [], zoomed: view.camera.moved, spot: tool && hover && touching() && !refusal(tool, hover) ? view.project(hover) : undefined });
+  const { hint } = advisor.look(now, game, hand, { on: !!journal, away: screens.open || UPRIGHT.matches, guided: guided() });
+  hud.update({
+    hint,
+    spotlight: hint?.cells?.length ? view.box(hint.cells) : undefined,
+    tool: hand.tool,
+    selected: hand.selected,
+    paused,
+    speed,
+    quality: level,
+    auto,
+    countdown: waited ? Math.max(1, Math.ceil(AUTO_DELAY - waited)) : undefined,
+    sound: sound.volume,
+    labels: hand.labels(),
+    zoomed: view.camera.moved,
+    spot: hand.spot(),
+  });
+}
+
+/** What the interface says about events. */
+function announce(events: GameEvent[]) {
+  for (const e of events) {
+    if (e.type === "mine") hud.float(view.project(e.at, 0.9), `+${e.amount}`, "ore");
+    if (e.type === "hit" && e.factor < 1) resisted(e.at);
+    if (e.type === "spray" && towerFactor(game.mission, game.state.towers.find((t) => t.id === e.tower)!) < 1) resisted(e.to);
+    if (e.type === "adapt") hud.toast(adaptText(e.damage), true, 3000);
+    if (e.type === "shielded") hud.toast(`Core Shield: ${e.left} left`, false, 2600);
+    if (e.type === "early") hud.toast(earlyText(e), false, 3600);
+    if (e.type === "wave-clear") hud.toast(incomeText(e), false, 3600);
+    if (e.type === "drill-lost") {
+      hud.toast("Drill destroyed", true);
+      if (!hand.selected) hand.refresh();
+    }
+  }
 }
 
 /** Says now and then that a shot was resisted: often enough to be seen, never a rain of words. */
@@ -599,36 +485,8 @@ function resisted(at: Point) {
   hud.float(view.project(at, 0.8), "Resisted", "resisted");
 }
 
-/** While a drill is being placed, every free deposit says what it holds, and the chosen one how soon the drill has paid for itself. */
-function depositLabels(): Label[] {
-  const price = drillPrice(game.state);
-  const seconds = Math.round(price / drillRate(game.mission, 1));
-  return game.state.deposits
-    .filter((d) => !game.drillBlocked(d.x, d.y))
-    .map((d) => {
-      const near = same(d, hover);
-      // Away from the edges of the board, where the panels are.
-      const below = d.y < game.mission.map.height / 2;
-      return { at: view.project({ x: d.x, y: d.y + (below ? 0.6 : 0) }, below ? 0 : 0.75), near, below, text: near ? `${d.left} ore · ${d.left > price ? `pays off after ${seconds} s` : "less than the drill costs"}` : `${d.left} ore` };
-    });
-}
-
-/** While a tower is in hand, the cells that would make it better say how, and the one below the pointer says it in full. */
-function groundLabels(kind: TowerKind): Label[] {
-  const { map, mods } = game.mission;
-  const label = (p: Point, text: string, rest: Pick<Label, "near" | "boost">): Label => {
-    const below = p.y < map.height / 2;
-    return { at: view.project({ x: p.x, y: p.y + (below ? 0.6 : 0) }, cellHeight(map, p.x, p.y) + (below ? 0 : 0.5)), text, below, ...rest };
-  };
-  const under = hover && !refusal(kind, hover) ? groundOf(game.mission, { kind, ...hover }) : undefined;
-  const labels = boostsFor(game, kind).filter(({ at }) => !(under && at.some((p) => same(p, hover)))).map(({ cell, at }) => {
-    // One for all neighbours, at the cell in their middle.
-    const off = (p: Point) => at.reduce((sum, o) => sum + dist(p, o), 0);
-    return label(at.reduce((a, b) => (off(b) < off(a) ? b : a)), cellShort(cell, mods), { near: false, boost: "yes" });
-  });
-  return under ? [...labels, label(hover!, groundText(under, mods), { near: true, boost: under.helps ? "yes" : "no" })] : labels;
-}
-
+loop.meter.hidden = !query.has("fps");
+app.append(loop.meter);
 explainOnTap(app);
 // A run that ended before there was a record counts too.
 if (run) saveRun((run = count(run)));
@@ -651,13 +509,6 @@ if (act > 1 && ACTS[act - 1]) {
 } else if (!single) title();
 telemetry.start(record.runs.length, query.has("telemetry"));
 if (single) telemetry.mission("new");
-requestAnimationFrame(frame);
+loop.start();
 
-// The built game also works without a network. The page tells the worker what it has already loaded.
-if (import.meta.env.PROD && "serviceWorker" in navigator) {
-  navigator.serviceWorker
-    .register(`${import.meta.env.BASE_URL}sw.js`)
-    .then(() => navigator.serviceWorker.ready)
-    .then(({ active }) => active?.postMessage(performance.getEntriesByType("resource").map((e) => e.name)))
-    .catch(() => {});
-}
+keepOffline();

@@ -124,14 +124,14 @@ const tags = (run: Run) =>
   ].filter(Boolean).join("");
 
 const dateText = (day: string) => new Date(day).toLocaleDateString("en", { month: "short", day: "numeric", timeZone: "UTC" });
-export function resultText(r: Result) {
+function resultText(r: Result) {
   const at = r.difficulty ? ` at difficulty ${r.difficulty}` : "";
   return r.won ? `Victory${at} with ${r.core}/${r.maxCore} core HP` : `Defeat${at} after ${r.missions} of ${MISSION_COUNT} missions`;
 }
 /** Who played against whom. Results from before the choice belong to the Gunner. */
-export const sidesText = ({ builder = "gunner", races = [] }: Pick<Result, "builder" | "races">) => `${BUILDERS[builder].name}${races.length ? ` against ${races.map(raceName).join(", ")}` : ""}`;
+const sidesText = ({ builder = "gunner", races = [] }: Pick<Result, "builder" | "races">) => `${BUILDERS[builder].name}${races.length ? ` against ${races.map(raceName).join(", ")}` : ""}`;
 export const shareText = (r: Result) => `Ion Bastion 2: Xeno, daily run ${r.day}\n${resultText(r)}\n${sidesText(r)}`;
-export const raceName = (r: RaceId) => r[0].toUpperCase() + r.slice(1);
+const raceName = (r: RaceId) => r[0].toUpperCase() + r.slice(1);
 
 /** "0.5.0-beta" reads "0.5 Beta". */
 export const versionText = (v: string) => v.replace(/\.0(?=-|$)/, "").replace(/-(\w)/, (_, c: string) => ` ${c.toUpperCase()}`);
