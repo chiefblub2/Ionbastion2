@@ -76,7 +76,7 @@ export class BoardView implements Players {
       this.helpers.drones.group,
       this.helpers.robots.group,
       this.helpers.links.group,
-      this.crowd.ice.mesh,
+      this.crowd.ice.group,
       this.bars.mesh,
       this.range.group,
       this.spots.mesh,

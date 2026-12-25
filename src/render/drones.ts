@@ -1,11 +1,11 @@
-import { Group, InstancedMesh, Matrix4, Quaternion, Vector3 } from "three";
+import { Group, Matrix4, Quaternion, Vector3 } from "three";
 import type { PilotTower, TowerKind } from "../sim/types";
+import { Flock } from "./flock";
 import { shared } from "./shared";
 import { Parts, SOLID } from "./surface";
 import { DRONES } from "./towers/pilot";
 
-/** Drones of a kind there is room for at first; more make room for themselves. */
-const ROOM = 90;
+const ROOM = 30;
 const UP = new Vector3(0, 1, 0);
 const cache: Partial<Record<PilotTower, ReturnType<Parts["build"]>>> = {};
 
@@ -30,7 +30,7 @@ export interface Wish {
 /** All drones on the board, one draw call per kind. */
 export class DroneView {
   readonly group = new Group();
-  private meshes = new Map<PilotTower, InstancedMesh>();
+  private flocks = new Map<PilotTower, Flock>();
   private seen = new Map<string, Seen>();
   private beat = 0;
   private matrix = new Matrix4();
@@ -39,32 +39,18 @@ export class DroneView {
   private size = new Vector3();
   private way = new Vector3();
 
-  /** The mesh of a kind with room for one more. */
-  private mesh(kind: PilotTower) {
-    const old = this.meshes.get(kind);
-    const room = old?.instanceMatrix.count ?? 0;
-    if (old && old.count < room) return old;
-    const mesh = new InstancedMesh((cache[kind] ??= shared(DRONES[kind](new Parts()).build())), SOLID, room * 2 || ROOM);
-    mesh.frustumCulled = false;
-    mesh.castShadow = true;
-    mesh.count = old?.count ?? 0;
-    if (old) {
-      mesh.instanceMatrix.array.set(old.instanceMatrix.array);
-      this.group.remove(old);
-      old.dispose();
-    }
-    this.meshes.set(kind, mesh);
-    this.group.add(mesh);
-    return mesh;
+  private flock(kind: PilotTower) {
+    let flock = this.flocks.get(kind);
+    if (!flock) this.flocks.set(kind, (flock = new Flock(this.group, (cache[kind] ??= shared(DRONES[kind](new Parts()).build())), SOLID, ROOM, { castShadow: true })));
+    return flock;
   }
 
   begin() {
     this.beat++;
-    for (const mesh of this.meshes.values()) mesh.count = 0;
+    for (const flock of this.flocks.values()) flock.begin();
   }
 
   put({ kind, key, to, yaw, scale }: Wish, dt: number) {
-    const mesh = this.mesh(kind);
     let d = this.seen.get(key);
     if (!d) this.seen.set(key, (d = { at: to.clone(), yaw: yaw ?? 0, bank: 0, nose: 0, used: 0 }));
     d.used = this.beat;
@@ -86,7 +72,7 @@ export class DroneView {
     d.bank += (Math.max(-0.7, Math.min(0.7, by * 0.9)) * Math.min(1, speed) - d.bank) * (1 - Math.exp(-dt * 6));
     d.nose += (Math.min(0.35, speed * 0.09) - d.nose) * (1 - Math.exp(-dt * 6));
     this.turn.setFromAxisAngle(UP, d.yaw).multiply(this.lean.setFromAxisAngle(this.way.set(1, 0, 0), -d.bank)).multiply(this.lean.setFromAxisAngle(this.way.set(0, 0, 1), -d.nose));
-    mesh.setMatrixAt(mesh.count++, this.matrix.compose(d.at, this.turn, this.size.setScalar(scale)));
+    this.flock(kind).put(this.matrix.compose(d.at, this.turn, this.size.setScalar(scale)));
   }
 
   /** Where a drone is seen, once it was `put`. */
@@ -95,15 +81,12 @@ export class DroneView {
   }
 
   end() {
-    for (const mesh of this.meshes.values()) {
-      mesh.visible = mesh.count > 0;
-      mesh.instanceMatrix.needsUpdate = true;
-    }
+    for (const flock of this.flocks.values()) flock.end();
     for (const [key, d] of this.seen) if (d.used !== this.beat) this.seen.delete(key);
   }
 
   dispose() {
-    for (const mesh of this.meshes.values()) mesh.dispose();
+    for (const flock of this.flocks.values()) flock.dispose();
   }
 }
 

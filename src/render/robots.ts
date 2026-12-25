@@ -1,10 +1,11 @@
-import { Group, InstancedMesh, Matrix4, Quaternion, Vector3 } from "three";
+import { Group, Matrix4, Quaternion, Vector3 } from "three";
 import type { CommanderTower, TowerKind } from "../sim/types";
+import { Flock } from "./flock";
 import { shared } from "./shared";
 import { Parts, SOLID } from "./surface";
 import { MACHINES } from "./towers/commander";
 
-const ROOM = 80;
+const ROOM = 30;
 const UP = new Vector3(0, 1, 0);
 const SIDE = new Vector3(0, 0, 1);
 const cache: Partial<Record<CommanderTower, { body: ReturnType<Parts["build"]>; leg?: ReturnType<Parts["build"]> }>> = {};
@@ -30,7 +31,7 @@ export interface Stand {
 /** All robots on the board: per kind one draw call for the bodies and one for the legs. */
 export class RobotView {
   readonly group = new Group();
-  private meshes = new Map<CommanderTower, { body: InstancedMesh; leg?: InstancedMesh }>();
+  private flocks = new Map<CommanderTower, { body: Flock; leg?: Flock }>();
   private seen = new Map<string, Seen>();
   private beat = 0;
   private matrix = new Matrix4();
@@ -40,35 +41,29 @@ export class RobotView {
   private size = new Vector3();
   private way = new Vector3();
 
-  private mesh(kind: CommanderTower) {
-    let mesh = this.meshes.get(kind);
-    if (!mesh) {
+  private flock(kind: CommanderTower) {
+    let flock = this.flocks.get(kind);
+    if (!flock) {
       const { body, leg, legs } = MACHINES[kind];
       const shapes = (cache[kind] ??= { body: shared(body(new Parts()).build()), leg: leg && shared(leg(new Parts()).build()) });
-      const make = (shape: ReturnType<Parts["build"]>, room: number) => {
-        const m = new InstancedMesh(shape, SOLID, room);
-        m.frustumCulled = false;
-        m.castShadow = true;
-        m.count = 0;
-        this.group.add(m);
-        return m;
-      };
-      this.meshes.set(kind, (mesh = { body: make(shapes.body, ROOM), leg: shapes.leg && make(shapes.leg, ROOM * legs.length) }));
+      const make = (shape: ReturnType<Parts["build"]>, room: number) => new Flock(this.group, shape, SOLID, room, { castShadow: true });
+      this.flocks.set(kind, (flock = { body: make(shapes.body, ROOM), leg: shapes.leg && make(shapes.leg, ROOM * legs.length) }));
     }
-    return mesh;
+    return flock;
+  }
+
+  /** Bodies and legs of all kinds. */
+  private all() {
+    return [...this.flocks.values()].flatMap(({ body, leg }) => (leg ? [body, leg] : [body]));
   }
 
   begin() {
     this.beat++;
-    for (const { body, leg } of this.meshes.values()) {
-      body.count = 0;
-      if (leg) leg.count = 0;
-    }
+    for (const flock of this.all()) flock.begin();
   }
 
   put({ kind, key, to, yaw, scale }: Stand, dt: number) {
-    const { body, leg } = this.mesh(kind);
-    if (body.count >= ROOM) return;
+    const { body, leg } = this.flock(kind);
     let r = this.seen.get(key);
     if (!r) this.seen.set(key, (r = { at: to.clone(), yaw: yaw ?? 0, walked: 0, pace: 0, kick: 0, used: 0 }));
     r.used = this.beat;
@@ -88,7 +83,7 @@ export class RobotView {
     const bob = legs.length ? (Math.abs(Math.sin(beat)) - 1) * 0.018 * r.pace : 0;
     this.turn.setFromAxisAngle(UP, r.yaw).multiply(this.lean.setFromAxisAngle(SIDE, r.kick * r.kick * 0.16 - r.pace * (legs.length ? 0.07 : 0.3)));
     this.way.copy(r.at).y += bob * scale;
-    body.setMatrixAt(body.count++, this.matrix.compose(this.way, this.turn, this.size.setScalar(scale)));
+    body.put(this.matrix.compose(this.way, this.turn, this.size.setScalar(scale)));
     if (!leg) return;
     this.turn.setFromAxisAngle(UP, r.yaw);
     this.matrix.compose(r.at, this.turn, this.size);
@@ -98,7 +93,7 @@ export class RobotView {
       // Legs of a crawler point outwards, so those on the other side are turned round.
       const back = kind === "crawler" && z < 0;
       this.part.compose(this.way.set(x, hip + lift, z), this.lean.setFromAxisAngle(kind === "crawler" ? UP : SIDE, back ? Math.PI - swing : swing), this.size.setScalar(1));
-      leg.setMatrixAt(leg.count++, this.part.premultiply(this.matrix));
+      leg.put(this.part.premultiply(this.matrix));
     }
   }
 
@@ -115,18 +110,12 @@ export class RobotView {
   }
 
   end() {
-    for (const { body, leg } of this.meshes.values()) for (const m of leg ? [body, leg] : [body]) {
-      m.visible = m.count > 0;
-      m.instanceMatrix.needsUpdate = true;
-    }
+    for (const flock of this.all()) flock.end();
     for (const [key, r] of this.seen) if (r.used !== this.beat) this.seen.delete(key);
   }
 
   dispose() {
-    for (const { body, leg } of this.meshes.values()) {
-      body.dispose();
-      leg?.dispose();
-    }
+    for (const flock of this.all()) flock.dispose();
   }
 }
 
