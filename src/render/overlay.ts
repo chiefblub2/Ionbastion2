@@ -54,6 +54,60 @@ export class SpotView {
   }
 }
 
+/**
+ * A frame on the ground around every tower, one draw call: its line has the colour of the weapon and its corners the
+ * colour of the genome, so towers side by side stay apart however much has grown on them.
+ */
+export class CellView {
+  readonly mesh: InstancedMesh<PlaneGeometry, ShaderMaterial>;
+  private line: InstancedBufferAttribute;
+  private corner: InstancedBufferAttribute;
+  private matrix = new Matrix4();
+  private color = new Color();
+
+  constructor(private map: GameMap) {
+    const room = map.width * map.height;
+    const geometry = new PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+    this.line = new InstancedBufferAttribute(new Float32Array(room * 3), 3).setUsage(DynamicDrawUsage);
+    this.corner = new InstancedBufferAttribute(new Float32Array(room * 4), 4).setUsage(DynamicDrawUsage);
+    geometry.setAttribute("aLine", this.line);
+    geometry.setAttribute("aCorner", this.corner);
+    const material = new ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      vertexShader: "attribute vec3 aLine; attribute vec4 aCorner; varying vec2 vP; varying vec3 vLine; varying vec4 vCorner; void main(){ vP = uv - .5; vLine = aLine; vCorner = aCorner; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.); }",
+      fragmentShader: /* glsl */ `varying vec2 vP; varying vec3 vLine; varying vec4 vCorner;
+        void main(){ vec2 a = abs(vP); vec2 q = a - .39; float d = length(max(q, 0.)) + min(max(q.x, q.y), 0.) - .075;
+          float soft = fwidth(d); float inside = 1. - smoothstep(-soft, soft, d);
+          float corner = vCorner.a * smoothstep(.27, .29, min(a.x, a.y));
+          float line = inside * smoothstep(-.022 - .03 * corner - soft, -.022 - .03 * corner + soft, d);
+          gl_FragColor = vec4(mix(vec3(.012, .02, .024), mix(vLine, vCorner.rgb, corner), line), max(line * .95, inside * .5)); }`,
+    });
+    this.mesh = new InstancedMesh(geometry, material, room);
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = 1;
+    this.mesh.count = 0;
+  }
+
+  begin() {
+    this.mesh.count = 0;
+  }
+
+  put(at: Point, color: number, genome?: string) {
+    const i = this.mesh.count++;
+    this.mesh.setMatrixAt(i, this.matrix.makeTranslation(worldX(this.map, at.x), cellHeight(this.map, at.x, at.y) + 0.035, worldZ(this.map, at.y)));
+    const { r, g, b } = this.color.set(color);
+    this.line.setXYZ(i, r, g, b);
+    if (genome) this.color.set(genome);
+    this.corner.setXYZW(i, this.color.r, this.color.g, this.color.b, genome ? 1 : 0);
+  }
+
+  end() {
+    this.mesh.visible = this.mesh.count > 0;
+    this.mesh.instanceMatrix.needsUpdate = this.line.needsUpdate = this.corner.needsUpdate = true;
+  }
+}
+
 /** Health bars that face the viewer, one draw call. */
 export class Bars {
   readonly mesh: Mesh<InstancedBufferGeometry>;

@@ -292,7 +292,7 @@ async function menus(width: number, height: number, notch: number, angle?: numbe
     }
     if (["map", "camp-twin"].includes(name)) {
       await page.tap('[data-a="shop"]');
-      for (const [i, taps] of (name === "map" ? [[], ['[data-pick="long-rail"]'], ['[data-place="genome"]', '[data-pick="spore"]']] : [['[data-rack="arc"]', '[data-place="genome"]', '[data-pick="chitin"]']]).entries()) {
+      for (const [i, taps] of (name === "map" ? [[], ['[data-place="barrel"]', '[data-pick="long-rail"]'], ['[data-pick="spore"]']] : [['[data-rack="arc"]', '[data-pick="chitin"]']]).entries()) {
         for (const t of taps) await page.tap(t);
         await picture(page, `${size}-shop-${name}${i || ""}`);
         assert.deepEqual(await flaws(page), [], `${size} workshop ${name} ${i}`);
@@ -304,6 +304,14 @@ async function menus(width: number, height: number, notch: number, angle?: numbe
       await page.tap('[data-a="close-shop"]');
     }
     if (name !== "map") continue;
+    // Both ways to start stand on the first screen, with nothing to scroll for; the rest only when asked for.
+    const cards = await page.locator(".stop").evaluateAll((all) => all.map((e) => e.getBoundingClientRect().bottom));
+    if (width > height) assert.ok(Math.max(...cards) <= height, `${size}: the missions need ${Math.round(Math.max(...cards) - height)} px more than there is`);
+    await page.tap('[data-a="details"] >> nth=0');
+    await picture(page, `${size}-map-details`);
+    assert.deepEqual(await flaws(page), [], `${size} details`);
+    await page.tap('[data-a="details"] >> nth=0');
+    await page.evaluate(() => document.querySelector(".screen")!.scrollTo(0, 0));
     await page.tap(".relics i");
     assert.ok(await page.locator(".tip").isVisible(), "a relic does not explain itself on tap");
   }

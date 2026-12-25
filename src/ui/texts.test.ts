@@ -9,7 +9,7 @@ import { RELICS } from "../content/relics";
 import { ALIENS } from "../content/aliens";
 import { TOWERS, TOWER_KINDS } from "../content/towers";
 import { PART_IDS } from "../content/parts";
-import { alienTraits, graftText, mutationName, mutationText, partText } from "./facts";
+import { alienTraits, graftShort, graftText, mutationName, mutationText, partText } from "./facts";
 import { bossText } from "./screens";
 import { verdictOf } from "./swarm";
 
@@ -18,7 +18,7 @@ const sentences = [
   ...Object.values(RELICS).map((r) => r.text),
   ...Object.values(GENOMES).map((g) => g.role),
   ...Object.values(TOWERS).map((t) => t.role),
-  ...Object.values(HYBRIDS).flatMap((h) => Object.values(h).map(graftText)),
+  ...Object.values(HYBRIDS).flatMap((h) => Object.values(h).flatMap((g) => [graftText(g), graftShort(g)])),
   ...Object.values(HYBRIDS).flatMap((h) => Object.values(h).map((g) => graftText(second(g)))),
   ...Object.values(SPECIALS).map((s) => s.text),
   ...PART_IDS.map(partText),

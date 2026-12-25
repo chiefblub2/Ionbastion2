@@ -1,4 +1,5 @@
 import { AdditiveBlending, Box3, Color, type FogExp2, Group, Mesh, MeshBasicMaterial, PerspectiveCamera, Vector3 } from "three";
+import { GENOMES } from "../content/genomes";
 import type { Genes } from "../sim/mutation";
 import type { TowerKind } from "../sim/types";
 import { BIOMES, type BiomeLook } from "./biome";
@@ -70,6 +71,8 @@ export class Showcase {
   private flash: Mesh[] = [];
   private glow = new MeshBasicMaterial({ color: 0x59d9ff, transparent: true, blending: AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
   private age = FLASH;
+  /** A genome lights up in its own colour. */
+  private shine = ION.color;
   /** How large the tower is: its reach around the middle and its height; `now` follows `goal`. */
   private goal = { reach: 0.8, tall: 1 };
   private now?: { reach: number; tall: number };
@@ -91,7 +94,7 @@ export class Showcase {
     if (this.model) this.table.remove(this.model.root);
     this.dim();
     this.model = createModel(kind, level, genes);
-    const { root, head, barrel } = this.model;
+    const { root, base, head, barrel } = this.model;
     // Measured before it stands on the table, whose turn would change the box.
     const box = new Box3().setFromObject(root);
     this.table.add(root);
@@ -100,13 +103,15 @@ export class Showcase {
     if (!fresh) return;
     // The same shapes once more in light only, so nothing but the new piece shines.
     const piece = pieceOf(kind, level, genes, fresh);
-    for (const [where, parent] of [["base", root], ["head", head], ["barrel", barrel]] as const) {
+    for (const [where, parent] of [["base", base], ["head", head], ["barrel", barrel]] as const) {
       const shape = piece[where];
       if (!shape) continue;
       const mesh = new Mesh(shape, this.glow);
       parent.add(mesh);
       this.flash.push(mesh);
     }
+    const genome = fresh === "genome" ? genes.genome : fresh === "twin" ? genes.twin : undefined;
+    this.shine = genome ? new Color(GENOMES[genome].color).getHex() : ION.color;
     this.age = 0;
   }
 
@@ -141,7 +146,7 @@ export class Showcase {
     if (this.age < FLASH) {
       this.age += real;
       const left = Math.max(0, 1 - this.age / FLASH);
-      this.glow.color = new Color(0x59d9ff).multiplyScalar(0.9 * left * left);
+      this.glow.color = new Color(this.shine).multiplyScalar(0.9 * left * left);
       if (!left) this.dim();
     }
     this.look(real);

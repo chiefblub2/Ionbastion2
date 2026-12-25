@@ -8,7 +8,7 @@ import { damage } from "../sim/combat";
 import { Game, initialState } from "../sim/game";
 import type { Mission, State } from "../sim/types";
 import { type Seen, guideOf } from "./guide";
-import { towersHtml, verdictOf } from "./swarm";
+import { matchHtml, towersHtml, verdictOf } from "./swarm";
 
 const REACH = PLACES["hollow-reach"].map;
 
@@ -54,5 +54,15 @@ test("every builder reads about its own towers", () => {
     const shown = [...html.matchAll(/of-(\w+)/g)].map((m) => m[1]);
     expect(shown.length).toBeGreaterThan(0);
     expect(shown.filter((k) => !(BUILDERS[builder].towers as readonly string[]).includes(k))).toEqual([]);
+  }
+});
+
+test("a mission card shows every tower with damage at the same place, whatever the aliens are", () => {
+  for (const builder of BUILDER_IDS) {
+    const order = (swarm: Mission["swarm"]) => [...matchHtml({ builder, swarm }, (k) => `of-${k}`).matchAll(/of-(\w+)/g)].map((m) => m[1]);
+    const kinds = BUILDERS[builder].towers.filter((k) => TOWERS[k].type);
+    expect(order({ plating: 1 })).toEqual(kinds);
+    expect(order({ mucus: 2, heatscale: 1 })).toEqual(kinds);
+    expect(order({})).toEqual([]);
   }
 });

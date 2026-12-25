@@ -14,6 +14,7 @@ import { depositAt, drillMaxHp, drillPrice, drillRate, repairPrice, opens } from
 import type { Mission, AlienKind, Command, Drill, Genome, Point, Priority, Refusal, RelicKind, Tower, TowerKind } from "../sim/types";
 import { PARTS } from "../content/parts";
 import { genesOf, graftsOf } from "../sim/mutation";
+import { genomeBadge, genomeSign } from "./genome";
 import { alienTraits, cellText, drillText, graftText, hardshipText, mutationName, mutationParts, mutationText, partText, perMinute, specialText, targetText, towerRows } from "./facts";
 import { COMPACT, touching } from "./device";
 import { byKeys } from "./keys";
@@ -155,7 +156,7 @@ export class Hud {
           const role = t === "drill" ? "Mines ore during waves. Place it on an ore crystal" : TOWERS[t].role;
           const verdict = t === "drill" ? undefined : verdictOf(game.mission, t);
           const mark = t === "drill" ? '<em class="mark good">+Ore</em>' : verdict ? `<em class="mark ${verdict.factor < 1 ? "bad" : "good"}">${verdict.short}</em>` : "";
-          return `<button class="tool ${t}" data-tool="${t}" title="${role}${verdict ? `. ${verdict.text}` : ""}">${mark}<kbd>${i + 1}</kbd><img src="${icon(t)}" alt=""><span>${name}</span><small>${t === "drill" ? "Drill" : TOWERS[t].name}</small><b data-t="price-${t}"></b></button>`;
+          return `<button class="tool ${t}" data-tool="${t}" title="${role}${verdict ? `. ${verdict.text}` : ""}">${mark}<kbd>${i + 1}</kbd><img src="${icon(t)}" alt="">${genome ? genomeBadge(genome) : ""}<span>${name}</span><small>${t === "drill" ? "Drill" : TOWERS[t].name}</small><b data-t="price-${t}"></b></button>`;
         }).join("")}</div>
         <button class="go" data-a="wave"><span data-t="go"></span><kbd>N</kbd></button>
       </footer>
@@ -401,7 +402,7 @@ export class Hud {
       const [graft, other] = graftsOf(mission, unit.kind);
       title = graft?.name ?? def.name;
       sub = `${def.type ? `<span class="type ${def.type}">${def.type} damage</span> · ` : ""}${targetText(def)}${unit.stunned ? " · stunned" : hardshipText(hardshipOf(this.game, unit)).map((t) => ` · ${t}`).join("")}`;
-      const note = (g: Genome, text: string) => `<p class="graft" style="--g:${GENOMES[g].color}">${text}</p>`;
+      const note = (g: Genome, text: string) => `<p class="graft" style="--g:${GENOMES[g].color}">${genomeSign(g)}${text}</p>`;
       if (graft) graftNote = note(genome!, `${second ? "Mutation II: " : ""}${graftText(graft)}`) + (other ? note(twin!, graftText(other)) : "");
       const fitted = mission.parts?.[unit.kind];
       if (fitted?.length) graftNote += `<p class="fitted">${fitted.map((p) => PARTS[p].name).join(", ")}</p>`;

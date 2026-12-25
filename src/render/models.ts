@@ -16,6 +16,8 @@ import { grow } from "./xeno";
 /** A tower or drill in the scene. `head` turns, `barrel` pitches and recoils, `muzzle` is the tip in barrel space. */
 export interface Model {
   root: Group;
+  /** What stands on the ground, pulled in to fit the cell. */
+  base: Group;
   head: Group;
   barrel: Group;
   /** Distance of the muzzle from the barrel's pivot, and the resting pitch. */
@@ -49,7 +51,16 @@ const CORE_ICE: Finish = { color: 0x5cc8f5, rough: 0.05, glow: 0.5 };
 const BREW: Finish = { color: 0x7fd62a, rough: 0.06, glow: 0.75 };
 
 /** A weapon grows with its level as a whole, beside everything it gains. */
-const SIZE = [0.94, 1.02, 1.13, 1.2];
+const SIZE = [0.88, 0.94, 1.02, 1.08];
+/**
+ * A tower keeps to its cell, whatever a level, parts or a genome put on it, so that neighbours never grow into each
+ * other: how far its foot reaches from the middle, and how far what turns above it reaches to the side and back.
+ */
+export const FOOT = 0.46;
+export const WIDE = 0.5;
+/** Barrels may reach over the edge; what is longer than this counts for less than half. */
+const LONG = 0.75;
+const GIVE = 0.4;
 
 /** A marksman: lean, on three spread legs, with rails longer than everything else on the field. */
 function railgun(level: number, coat: Finish): Design {
@@ -359,11 +370,26 @@ export const LOOKS: Record<TowerKind | "drill", Look> = {
   ...ENGINEER_LOOKS.towers,
   ...COMMANDER_LOOKS.towers,
 };
-const cache = new Map<string, Omit<Design, "base" | "head" | "barrel"> & Record<"base" | "head" | "barrel", ReturnType<Parts["build"]>>>();
+/** Factors that keep a tower in its cell: for the width of its foot, for its head, for the length of its barrel. */
+interface Fitted {
+  foot: number;
+  top: number;
+  length: number;
+}
+const cache = new Map<string, Omit<Design, "base" | "head" | "barrel"> & Record<"base" | "head" | "barrel", ReturnType<Parts["build"]>> & Fitted>();
 
-/** What becomes of the paint once a genome has taken hold. */
+function keepToCell({ base, head, barrel, barrelAt, pitch }: Design, size: number): Fitted {
+  const most = (parts: Parts, of: (x: number, y: number, z: number) => number) => parts.reach(of) * size;
+  const back = Math.max(most(head, (x) => -x), most(barrel, (x, y) => -(barrelAt[0] + x * Math.cos(pitch) - y * Math.sin(pitch))));
+  const side = Math.max(most(head, (_, __, z) => Math.abs(z)), most(barrel, (_, __, z) => Math.abs(z + barrelAt[2])));
+  const top = Math.min(1, WIDE / Math.max(side, back, 0.01));
+  const front = most(barrel, (x) => x * Math.cos(pitch)) * top;
+  return { foot: Math.min(1, FOOT / most(base, (x, _, z) => Math.hypot(x, z))), top, length: front > LONG ? (LONG + (front - LONG) * GIVE) / front : 1 };
+}
+
+/** What becomes of the paint once a genome has taken hold: it turns to hide, but keeps the colour that tells the towers apart. */
 function overgrown(coat: Finish, genome: Genome): Finish {
-  const color = new Color(coat.color).lerp(new Color(GENOMES[genome].color), 0.3).lerp(new Color(0x3a1c44), 0.42);
+  const color = new Color(coat.color).lerp(new Color(GENOMES[genome].color), 0.12).lerp(new Color(0x3a1c44), 0.14);
   return { color: color.getHex(), rough: genome === "chitin" ? 0.4 : 0.28, skin: genome === "chitin" ? "chitin" : "flesh" };
 }
 
@@ -406,7 +432,7 @@ export function createModel(kind: TowerKind | "drill", level: number, genes: Gen
   let d = cache.get(key);
   if (!d) {
     const design = assemble(kind, level, genes);
-    d = { ...design, base: shared(design.base.build()), head: shared(design.head.build()), barrel: shared(design.barrel.build()) };
+    d = { ...design, base: shared(design.base.build()), head: shared(design.head.build()), barrel: shared(design.barrel.build()), ...(kind === "drill" ? { foot: 1, top: 1, length: 1 } : keepToCell(design, SIZE[level - 1])) };
     cache.set(key, d);
   }
   const mesh = (g: ReturnType<Parts["build"]>) => {
@@ -415,14 +441,19 @@ export function createModel(kind: TowerKind | "drill", level: number, genes: Gen
     return m;
   };
   const root = new Group();
+  const base = new Group();
   const head = new Group();
   const barrel = new Group();
   root.scale.setScalar(SIZE[level - 1]);
+  base.scale.set(d.foot, 1, d.foot);
   head.position.y = d.headY;
+  head.scale.setScalar(d.top);
+  barrel.scale.x = d.length;
   barrel.position.set(...d.barrelAt);
   barrel.rotation.z = d.pitch;
   barrel.add(mesh(d.barrel));
   head.add(mesh(d.head), barrel);
-  root.add(mesh(d.base), head);
-  return { root, head, barrel, muzzle: d.muzzle, pitch: d.pitch, recoil: d.recoil, docks: d.docks };
+  base.add(mesh(d.base));
+  root.add(base, head);
+  return { root, base, head, barrel, muzzle: d.muzzle, pitch: d.pitch, recoil: d.recoil, docks: d.docks };
 }

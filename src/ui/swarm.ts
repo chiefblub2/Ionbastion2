@@ -40,6 +40,19 @@ export function towersHtml(front: Front, icon: (kind: TowerKind) => string) {
   return html && `<div class="sides">${html}</div>`;
 }
 
+/** Every tower that deals damage with its factor, always in the same order, so two missions can be compared at a glance; nothing when all are at 100%. */
+export function matchHtml(front: Front, icon: (kind: TowerKind) => string) {
+  const kinds = towersOf(front).filter((kind) => TOWERS[kind].type);
+  const verdicts = kinds.map((kind) => verdictOf(front, kind));
+  if (!verdicts.some(Boolean)) return "";
+  return `<ul class="match">${kinds
+    .map((kind, i) => {
+      const v = verdicts[i];
+      return `<li class="${!v ? "even" : v.factor < 1 ? "bad" : "good"}" title="${TOWERS[kind].name}. ${v?.text ?? "Normal damage"}"><img src="${icon(kind)}" alt="${TOWERS[kind].name}"><b>${v?.short ?? "±0%"}</b></li>`;
+    })
+    .join("")}</ul>`;
+}
+
 /** Shares of the damage types as one bar in their colours. */
 export const damageBar = (dealt: State["dealt"]) => `<div class="dealt">${DAMAGE_TYPES.map((t) => `<i class="dmg ${t}" style="flex-grow:${sharesOf(dealt)[t]}"></i>`).join("")}</div>`;
 

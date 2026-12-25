@@ -1,5 +1,6 @@
 import { Mesh, MeshLambertMaterial, Vector2, Vector3 } from "three";
 import { ALIENS } from "../content/aliens";
+import { GENOMES } from "../content/genomes";
 import { TOWERS } from "../content/towers";
 import { burrowOf, hardshipOf, callersOf, isBelow, layerOf, phaseOf, veilOn } from "../sim/aliens";
 import { kindsIn } from "../content/race";
@@ -19,7 +20,7 @@ import type { Insets } from "./frame";
 import { Effects } from "./fx";
 import { LOOKS, type Model, SLOW, createModel } from "./models";
 import { hash01 } from "./noise";
-import { Bars, RangeView, SpotView } from "./overlay";
+import { Bars, CellView, RangeView, SpotView } from "./overlay";
 import { FX } from "./palette";
 import type { Quality } from "./quality";
 import { createCore, createDeposits, createNest, createScenery } from "./scenery";
@@ -44,6 +45,8 @@ interface Unit {
 }
 
 const DEATH_TIME = 0.85;
+/** Drones and robots are larger once they have left their tower. */
+const OUTSIDE = 1.1;
 const turnTo = (from: number, to: number) => from + Math.atan2(Math.sin(to - from), Math.cos(to - from));
 
 /** 0 to 1 with a soft start and end. */
@@ -65,6 +68,7 @@ export class BoardView {
   private bars = new Bars();
   private range: RangeView;
   private spots: SpotView;
+  private cells: CellView;
   private nest: ReturnType<typeof createNest>;
   private core: ReturnType<typeof createCore>;
   private deposits: ReturnType<typeof createDeposits>;
@@ -102,6 +106,7 @@ export class BoardView {
     this.fx = new Effects(this.look);
     this.range = new RangeView(this.map);
     this.spots = new SpotView(this.map);
+    this.cells = new CellView(this.map);
     this.stage.scene.add(
       this.terrain.group,
       createScenery(this.map, this.terrain.pathDistance, quality.flora),
@@ -118,6 +123,7 @@ export class BoardView {
       this.bars.mesh,
       this.range.group,
       this.spots.mesh,
+      this.cells.mesh,
     );
     WORLD.uSlow.value.setRGB(...SLOW[game.mission.builder ?? "gunner"]);
     this.resize();
@@ -673,7 +679,8 @@ export class BoardView {
       if (!isCommander(t.kind)) continue;
       const u = this.units.get(t.id)!;
       const { docks = [], head, root } = u.model;
-      const scale = root.scale.x;
+      const scale = root.scale.x * OUTSIDE;
+      const parked = root.scale.x * head.scale.x;
       const air = TOWERS[t.kind].targets[0] === "air";
       const max = s.robots.some((r) => r.hurt) ? (towerStats(this.game.mission, t).attack as Squad).hp : 1;
       root.updateMatrixWorld(true);
@@ -682,7 +689,7 @@ export class BoardView {
         const r = s.robots.find((o) => o.tower === t.id && o.slot === slot);
         if (!r) {
           // One that was destroyed leaves its place empty until it is rebuilt.
-          if (!t.lost) this.robots.put({ kind: t.kind as never, key, to: head.localToWorld(new Vector3(...dock)), yaw: u.yaw, scale }, real);
+          if (!t.lost) this.robots.put({ kind: t.kind as never, key, to: head.localToWorld(new Vector3(...dock)), yaw: u.yaw, scale: parked }, real);
           return;
         }
         const way = r.way ?? 0;
@@ -720,13 +727,14 @@ export class BoardView {
       if (!isPilot(t.kind)) continue;
       const u = this.units.get(t.id)!;
       const { docks = [], head, root } = u.model;
-      const scale = root.scale.x;
+      const scale = root.scale.x * OUTSIDE;
+      const parked = root.scale.x * head.scale.x;
       root.updateMatrixWorld(true);
       docks.forEach((dock, slot) => {
         const key = `${t.id}-${slot}`;
         const out = s.drones.find((d) => d.tower === t.id && d.slot === slot);
         if (!out || s.status !== "wave") {
-          this.drones.put({ kind: t.kind as never, key, to: head.localToWorld(new Vector3(...dock)), yaw: u.yaw, scale }, real);
+          this.drones.put({ kind: t.kind as never, key, to: head.localToWorld(new Vector3(...dock)), yaw: u.yaw, scale: parked }, real);
           return;
         }
         const target = out.target === undefined ? undefined : this.poses.get(out.target);
@@ -797,8 +805,11 @@ export class BoardView {
 
     const alive = new Set<number>();
     const callers = callersOf(this.game);
+    this.cells.begin();
     for (const t of s.towers) {
       alive.add(t.id);
+      const { genome } = genesOf(this.game.mission, t.kind);
+      this.cells.put(t, LOOKS[t.kind].gleam, genome && GENOMES[genome].color);
       const u = this.unit(t.id, t.kind, t.level, t);
       if (t.stunned && dt && hash01(s.tick, t.id) < 0.2) this.fx.spark(u.model.root.position.clone().setY(u.model.root.position.y + 0.6));
       if (dt && hash01(s.tick, t.id, 5) < 0.22) {
@@ -822,6 +833,7 @@ export class BoardView {
       barrel.position.x = barrel.userData.x - Math.cos(pitch) * back;
       barrel.position.y = barrel.userData.y - Math.sin(pitch) * back;
     }
+    this.cells.end();
     for (const d of s.drills) {
       alive.add(d.id);
       const u = this.unit(d.id, "drill", d.level, d);

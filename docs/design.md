@@ -15,7 +15,7 @@
 - **Position:** bends, chokepoints and a few raised cells (more range) make cells differ. The build preview shows range and covered path.
 - **Mining:** drills stand on deposits and work only during waves; every deposit is finite. Each drill level digs faster and reaches deeper, so it opens more of the deposit instead of only emptying it sooner; what is open stays open, also after a sale. Rich deposits lie near the path. Some aliens bite drills in passing; damaged drills can be repaired.
 - **Ore** pays for towers, upgrades and drills and lasts one mission. Kills pay little. It is the only thing drills bring, and it is useful at once.
-- **Workshop**, open before every mission: each tower type has a slot for its barrel, its power and its base, and one for its genome. A part applies to all towers of the type for the rest of the run, stays with the player and is switched for free. The large model shows it before it is bought.
+- **Workshop**, open before every mission: each tower type takes one genome, its big upgrade, and has a slot for its barrel, its power and its base. A part applies to all towers of the type for the rest of the run, stays with the player and is switched for free. The large model shows it before it is bought.
 - **Genomes** stay with the run and pay for hybrids and parts; every won mission brings one, mutated aliens more. In the second act more genomes raise a hybrid to level II: one of its own type is needed, others fill in; another genome starts at level I again. In the third act a tower carries two genomes at once.
 - **Damage types:** Kinetic, Thermal, Shock, Acid.
 - **Mutation:** the interface shows what the swarm is learning while the player deals the damage, and the next mutation before the route choice. Resistances are capped, and every mutation has a weakness.
@@ -159,6 +159,9 @@ Measured on the author's computer: 120 FPS on every quality level. The laptop ra
 
 - There was a second resource, Xenite, that drills mined for the camps. New players did not see what it was for, because it did nothing during the mission. Its deposits hold ore now and hybrids cost genomes alone; drills became about 15% slower to make up for the richer ground.
 - After a mission one calm page says what it brought; the Workshop then opens by itself when there is something to pay for, because players did not find it behind its button.
+- The genome was one of four equal slots in the Workshop, so players did not see that it is by far the strongest upgrade. Its three choices are now always open above the parts, with their effect in large letters, and every genome has a sign and a colour that return on the build buttons and on the board.
+- The mission cards showed every mutation, alien and tower at once. Now they show the map and how much damage each tower does there; the rest opens with Details.
+- Mutated towers reached almost a whole cell from their middle and all turned the same violet, so three in a row grew into one heap. Every tower now stays on its cell, keeps the colour of its weapon and has a frame around it.
 - What the swarm makes of a tower is shown wherever the tower is: in the tool bar, on its card, before and after a mission, all from one function.
 - The first texts sounded like headlines ("Kinetic hurt it most"), and testers could not tell what they meant. Texts now use the common words of the genre; the rules are in `CLAUDE.md`.
 - On phones missions are played sideways: the boards are 20 by 13 cells, and held upright a cell would be about half as large.

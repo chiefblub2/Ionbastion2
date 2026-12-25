@@ -36,12 +36,12 @@
 
 .strip { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; padding: 9px 10px 9px 18px; }
 .strip b { font-size: 18px; margin-left: 4px; font-variant-numeric: tabular-nums; } .strip .core b { color: var(--ion); }
-.genomes, .hybrids, .relics { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; }
-.genome { color: var(--g); font-weight: 600; white-space: nowrap; }
-.hybrids img { width: 40px; height: 40px; margin: -4px; }
+.genomes, .relics { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; }
+.genome { color: var(--g); font-weight: 600; white-space: nowrap; } .genome.none { opacity: 0.55; }
 .relics i { font-style: normal; font-size: 13px; color: var(--dim); border-bottom: 1px dotted; cursor: help; }
 .strip > button { margin-left: auto; } .strip button { padding: 8px 14px; border-radius: 3px; } .strip button:hover { background: rgb(89 217 255 / 0.16); }
 
+.way { width: 100%; display: grid; justify-items: center; gap: 14px; }
 .track { list-style: none; display: flex; width: 100%; margin: 0; padding: 0; }
 .track li { flex: 1; position: relative; display: grid; justify-items: center; align-content: start; padding: 24px 6px 0; text-align: center; color: var(--dim); }
 .track li::before { content: ""; position: absolute; top: 7px; left: 0; right: 0; height: 2px; background: var(--line); }
@@ -56,8 +56,12 @@
 .stop:only-child { max-width: 860px; }
 .stop.elite { border-color: rgb(255 90 102 / 0.55); }
 .stop h2 { font-size: 26px; } .stop header { display: flex; gap: 18px; width: 100%; justify-content: space-between; } .stop header p { color: var(--dim); margin-top: 4px; }
-.stop .sides { margin-bottom: 8px; }
-.stop-body { display: grid; gap: 14px; flex: 1; width: 100%; align-content: start; }
+.stop header p { display: flex; flex-wrap: wrap; gap: 0 14px; } .facts em { font-style: normal; color: #ff7f8a; font-weight: 600; } .stop header .facts .special { flex-basis: 100%; }
+.stop > section { width: 100%; }
+/* The same towers at the same places on every card, so two missions can be compared at a glance. */
+.match { list-style: none; margin: 0; padding: 0; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; } .match li { display: grid; justify-items: center; padding: 4px 0 6px; border-radius: 3px; background: color-mix(in srgb, currentColor 9%, transparent); } .match img { width: 48px; height: 48px; } .match b { font-size: 16px; line-height: 1; font-variant-numeric: tabular-nums; } .match .even { color: var(--dim); } .match .even b { font-weight: 500; }
+.stop-acts { display: flex; gap: 8px; width: 100%; margin-top: auto; } .stop-acts .go { flex: 1; justify-content: center; } .stop-acts .plain { flex: none; font-size: 15px; font-weight: 600; padding: 0 16px; }
+.stop-body { display: grid; gap: 14px; width: 100%; align-content: start; }
 .aliens { display: flex; flex-wrap: wrap; gap: 2px 14px; }
 .sketch { flex: none; width: 168px; } .sketch polyline { fill: none; stroke: #a43a86; stroke-width: 0.8; stroke-linejoin: round; stroke-linecap: round; }
 .sketch .ore { fill: var(--ore); } .sketch .nest { fill: #ff4fb0; } .sketch .core { fill: var(--ion); } .sketch.ember polyline { stroke: #8f2f33; } .sketch.ember .nest { fill: #ff4a30; } .sketch.hive polyline { stroke: #a8323c; } .sketch.hive .nest { fill: #ff3a4a; }
@@ -93,4 +97,3 @@
 @media (max-height: 800px) { .page { padding: 12px 0; gap: 14px; } .stop { padding: 14px 20px 16px; gap: 10px; } .stop h2 { font-size: 23px; } .stop-body { gap: 9px; } .sketch { width: 128px; } .stop .go { height: 48px; } .log th, .log td { padding-top: 5px; padding-bottom: 5px; } .screen { padding-bottom: 14px; } .screen h1 { font-size: 32px; } .lead { margin-top: -8px; } .screen.title h1 { font-size: clamp(90px, 15vw, 150px); } .lab { padding: 12px 18px; gap: 9px; } .splice { grid-template-columns: 64px 1fr; padding: 7px 12px; } .splice .act, .splice strong { margin-top: 5px; padding: 6px 8px; } .splice img { width: 64px; height: 64px; } }
 /* However long a card or a camp gets, the way on stays in sight. */
 .page > .go { position: sticky; bottom: 0; z-index: 1; }
-@media (max-height: 800px) { .stop .go { order: 1; } .stop-body { order: 2; } }
