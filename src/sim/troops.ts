@@ -23,7 +23,7 @@ export const PATIENCE = 6;
 const BREAK = 1.2;
 
 /** Damage per second an alien does to the robot that holds it: the more it would hurt the core, the more. */
-export const forceOf = (alien: Pick<Alien, "kind">) => 3 + 3 * ALIENS[alien.kind].leak;
+const forceOf = (alien: Pick<Alien, "kind">) => 3 + 3 * ALIENS[alien.kind].leak;
 /** How far in front of a robot an alien stops. */
 const reachOf = (alien: Alien) => ALIENS[alien.kind].size + 0.16;
 

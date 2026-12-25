@@ -19,7 +19,7 @@ import {
 } from "three";
 
 /** Surfaces every model and the ground are made of. The order is the layer in the texture arrays. */
-export const SKINS = ["concrete", "soil", "moss", "rock", "flesh", "crust", "metal", "chitin", "paint"] as const;
+const SKINS = ["concrete", "soil", "moss", "rock", "flesh", "crust", "metal", "chitin", "paint"] as const;
 export type Skin = (typeof SKINS)[number];
 export const layerOf = (skin: Skin) => SKINS.indexOf(skin);
 

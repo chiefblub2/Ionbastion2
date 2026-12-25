@@ -1,6 +1,6 @@
 import type { GameMap, Point } from "./types";
 
-export const dist2 = (a: Point, b: Point) => (a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y);
+const dist2 = (a: Point, b: Point) => (a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y);
 export const dist = (a: Point, b: Point) => Math.sqrt(dist2(a, b));
 
 /** Path length in cells. Neighbouring path cells are one cell apart, so distance and index are the same scale. */

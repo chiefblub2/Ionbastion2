@@ -138,6 +138,15 @@ export class BoardView implements Players {
     return { x: ((v.x + 1) / 2) * this.host.clientWidth, y: ((1 - v.y) / 2) * this.host.clientHeight };
   }
 
+  /** The place of some cells on the screen. */
+  box(cells: Point[]) {
+    const edge = [-0.5, 0.5];
+    const corners = cells.flatMap(({ x, y }) => edge.flatMap((dx) => edge.map((dy) => this.project({ x: x + dx, y: y + dy }, cellHeight(this.map, x, y)))));
+    const [xs, ys] = [corners.map((p) => p.x), corners.map((p) => p.y)];
+    const [left, top] = [Math.min(...xs), Math.min(...ys)];
+    return { left, top, width: Math.max(...xs) - left, height: Math.max(...ys) - top };
+  }
+
   /** What the player is about to place, or nothing. */
   preview(kind: TowerKind | "drill" | undefined, at?: Point, ok = true) {
     this.terrain.setBuild(!!kind);

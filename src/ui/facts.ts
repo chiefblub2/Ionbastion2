@@ -6,7 +6,7 @@ import { TOWERS } from "../content/towers";
 import type { AlienDef, Attack, BossPhase, CellKind, DamageType, Fit, Graft, Hardship, Mission, Mods, MutationKind, PartId, TowerDef, TowerKind, TowerLevel } from "../sim/types";
 
 /** Every text about values comes from the data, so it can never promise something else. */
-export const num = (v: number) => String(Math.round(v * 10) / 10);
+const num = (v: number) => String(Math.round(v * 10) / 10);
 /** Distances and times: small steps count there. */
 const fine = (v: number) => String(Math.round(v * 100) / 100);
 const percent = (v: number) => `${Math.round(v * 100)}%`;
@@ -282,10 +282,4 @@ export function graftShort(g: Graft) {
     case "stun":
       return g.every === 1 ? "Every shot stuns" : `Every ${nth(g.every)} shot stuns`;
   }
-}
-
-/** The same text for an upgrade, with every value that changes as "35% → 60%". */
-export function upgradeText(from: Graft, to: Graft) {
-  const [a, b] = [from, to].map((g) => graftText(g).split(" "));
-  return a.length === b.length ? a.map((word, i) => (word === b[i] ? word : `<b>${word.replace("\u00a0s", "")}\u00a0→\u00a0${b[i]}</b>`)).join(" ") : `${graftText(from)}. II: <b>${graftText(to)}</b>`;
 }

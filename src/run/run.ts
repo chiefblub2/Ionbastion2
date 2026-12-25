@@ -193,7 +193,7 @@ export function missionOf(run: Run): Mission {
 export const mostDealt = (dealt: State["dealt"]) => DAMAGE_TYPES.reduce((top, t) => (dealt[t] > dealt[top] ? t : top));
 
 /** Every mutation leaves one genome of its kind. */
-export function harvestOf(swarm: Swarm, elite: boolean): Partial<Record<Genome, number>> {
+function harvestOf(swarm: Swarm, elite: boolean): Partial<Record<Genome, number>> {
   const out: Partial<Record<Genome, number>> = {};
   for (const kind of MUTATION_KINDS) {
     if (!swarm[kind]) continue;

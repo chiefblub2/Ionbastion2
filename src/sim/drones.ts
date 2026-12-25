@@ -15,10 +15,10 @@ export const hasDrones = (attack: Attack): attack is Flight => "drones" in attac
 /** Seconds between two drones that leave the same tower. */
 const LAUNCH = 0.35;
 /** Cells between a drone and what it works on, and between two bombs. */
-export const NEAR = 0.7;
-export const BOMBS_APART = 0.5;
+const NEAR = 0.7;
+const BOMBS_APART = 0.5;
 /** Seconds a bomb falls. */
-export const FALL = 0.35;
+const FALL = 0.35;
 
 const place = (game: Game) => (alien: Alien) => pointAt(game.mission.map, alien.distance);
 

@@ -6,7 +6,7 @@ import { noiseTexture } from "./noise";
 import { worldX, worldZ } from "./space";
 
 /** How far the sharp picture reaches beyond the board, and how far the light from the ground is known. */
-export const NEAR = 1.5;
+const NEAR = 1.5;
 const GLOW_REACH = 6;
 export const NERVE = 0xb9a2ff;
 /** Cells with a light of their own. */

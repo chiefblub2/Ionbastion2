@@ -441,7 +441,7 @@ async function colony({ recorded, page, errors, reload, settle, state, click, fi
   assert.deepEqual(errors, []);
 }
 
-async function rifts({ recorded, page, errors, reload, settle, state, click, find, step, visible, toRelics, toMap, end }: Awaited<ReturnType<typeof open>>) {
+async function rifts({ recorded, page, errors, reload, settle, state, click, find, step, toRelics, toMap, end }: Awaited<ReturnType<typeof open>>) {
   await page.click('[data-a="resume"]');
   await toRelics();
   await page.click(".relic >> nth=0");
@@ -826,7 +826,7 @@ async function faults({ page, errors, reload, settle, state, click, find, step }
   const drones = await page.evaluate(() => {
     const { game, view } = (window as never as Hook).__xeno;
     let most = 0;
-    view.stage.scene.traverse((o) => void ("isInstancedMesh" in o && o.parent === (view as never as { drones: { group: object } }).drones.group && (most = (o as never as { count: number }).count)));
+    view.stage.scene.traverse((o) => void ("isInstancedMesh" in o && o.parent === view.helpers.drones.group && (most = (o as never as { count: number }).count)));
     return [game.state.towers.length * 2, most];
   });
   assert.ok(drones[1] >= drones[0], `${drones[1]} of ${drones[0]} drones are drawn`);

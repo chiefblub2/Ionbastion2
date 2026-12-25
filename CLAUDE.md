@@ -17,6 +17,7 @@ npx vite-node scripts/playtest.ts                # real mouse and keyboard plays
 npx vite-node scripts/phone.ts -- mission 874     # touch input and layout on phones: `mission` or `menus`, sizes 667, 874 (three heights, cutout left, right and unknown), 956, 402 (menus upright), tablets (1180, 820) and narrow windows (744, 610); about 30 s each
 npx vite-node scripts/offline.ts                 # `sw.js` with the built game (`npm run build` before; no server needed): without a network, a new version, one that breaks off; about 30 s
 npx vite-node scripts/golden.ts                  # fingerprint of the first act: save it before a change of the rules, diff it after
+npx vite-node scripts/drawn.ts                  # fingerprint of everything on the board in a fight of every builder: save it before a change of the renderer that must not be seen, diff it after; about 30 s
 npx vite-node scripts/screens.ts -- map camp     # run screens, hybrids and mutants into shots/, checks overflow
 npx vite-node scripts/parts.ts -- mortar flak 1 3  # towers with each of their parts into shots/; `all` for full sets, a genome name for the mutation; about 20 s per tower
 npx vite-node scripts/shots.ts -- high board     # screenshots into shots/, names in SHOTS; about 20 s each
@@ -102,6 +103,10 @@ Run `npm test` and `npm run build` before every push. Every push to `main` deplo
 - `Telemetry` (`telemetry.ts`) is what `main.ts` calls, through `harmless`: an error in it is only logged, and `playtest.ts` fails on it. A mission rebuilt after a reload is `restored` and repeats nothing.
 - `?telemetry` shows and records the events (`panel.ts`); only then are they stored.
 
+## The page
+
+- `main.ts` joins everything and holds the run, the journal, the clock and the view. Beside it: `hand.ts` (what the player holds, points at and has selected), `advisor.ts` (hints of a mission), `keyboard.ts`, `loop.ts` (one picture after the other, frame meter, giving up), `input.ts`, `offline.ts`. State that belongs to one of them goes there, not into `main.ts`.
+
 ## Tabs and keyboard
 
 - Whoever acts in one tab takes the run over: the `storage` listener in `main.ts` sends the other tab to the title, where it reads the run again. `count` reads the history before it adds a result.
@@ -133,7 +138,10 @@ Run `npm test` and `npm run build` before every push. Every push to `main` deplo
 - What an effect does now and then goes through `Beats` (`render/beats.ts`: 60 beats a second of game time, `airs` for the air), never through a chance per picture or tick, so the board looks the same at 30 and 60 pictures a second and at every speed. Only `lamp` is called for every picture.
 - Alien legs go through `jointed` (hip, knee, foot) in `aliens.ts`. The view rolls heavy kinds from foot to foot and calls `fx.step` for every footfall. Glowing skin of aliens is an organ: the shader gives it veins, depth and a slow beat.
 - `Parts.build` welds equal corners into an indexed mesh; `build(true)` makes hard faces. Do not compute normals on a finished model.
-- `render/view.ts` maps state and events to all of it. Interpolation steps back from the current tick by `speed * pace`, so no snapshots are kept.
+- `render/view.ts` holds the scene and the order of a picture; who draws what: `crowd.ts` aliens, `units.ts` towers and drills, `helpers.ts` traps, robots, drones and links. They share a `Board` (`board.ts`: game, effects, beats, clock).
+- `render/shows.ts` lists what every `GameEvent` looks like; `silent` means nothing on purpose. A new event fails `tsc` until it is decided.
+- Many copies of one model are a `Flock` (`flock.ts`), which makes room by itself.
+- Interpolation steps back from the current tick by `speed * pace`, so no snapshots are kept.
 - `render/pace.ts` limits the frame rate: 60 while playing, 30 at rest (`resting` in `main.ts`). The frame meter therefore never shows more than 60.
 - Effects (`render/fx.ts`) and dissolving bodies run on a clock that stops with the pause but not with the end of a wave (`after` in `view.ts`); the result waits for them (`END_DELAY` in `hud.ts`); particles move in the vertex shader.
 
@@ -150,7 +158,7 @@ Run `npm test` and `npm run build` before every push. Every push to `main` deplo
 - The version is in `package.json` (`0.5.0-beta`); the title shows it in short (`versionText`: "0.5 Beta"), the data layer as it is.
 - `public/licenses.txt` holds the licenses of everything the built game contains; a test fails when a dependency is missing in it.
 - `index.html` names the live address for link previews (`public/preview.jpg`, 1200 × 630).
-- `frame` in `main.ts` stops after five failed pictures in a row and shows `giveUp`. A mission that breaks while it is rebuilt starts over (`replay`).
+- `Loop` (`loop.ts`) stops after five failed pictures in a row and shows `giveUp`. A mission that breaks while it is rebuilt starts over (`replay`).
 
 ## Offline
 
