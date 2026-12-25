@@ -196,7 +196,7 @@ async function colony({ recorded, page, errors, reload, settle, state, click, fi
   step("sell");
 
   // Bodies dissolve on the clock of the wave, and in real time once the last death has ended it.
-  const dying = () => page.evaluate(() => (window as never as { __xeno: { view: { dying: unknown[] } } }).__xeno.view.dying.length);
+  const dying = () => page.evaluate(() => (window as never as { __xeno: { view: { crowd: { dying: unknown[] } } } }).__xeno.view.crowd.dying.length);
   /** Leaves `left` aliens beside one that acid is about to kill. */
   const kill = (left: number) =>
     page.evaluate((left) => {
@@ -218,7 +218,7 @@ async function colony({ recorded, page, errors, reload, settle, state, click, fi
   await kill(0);
   await page.waitForFunction(() => (window as never as Hook).__xeno.game.state.status === "ready");
   // The game counts at most a tenth of a second per picture, so slow pictures make this take longer.
-  await page.waitForFunction(() => !(window as never as { __xeno: { view: { dying: unknown[] } } }).__xeno.view.dying.length, null, { timeout: 30000 });
+  await page.waitForFunction(() => !(window as never as { __xeno: { view: { crowd: { dying: unknown[] } } } }).__xeno.view.crowd.dying.length, null, { timeout: 30000 });
   // That acid was not the player's.
   await page.evaluate(() => void ((window as never as Hook).__xeno.game.state.dealt.acid = 0));
   step("the last alien of a wave dissolves, a pause keeps it");
