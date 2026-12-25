@@ -10,14 +10,15 @@ import { RACES, RACE_IDS } from "../src/content/races";
 import { choose, meet, newRun } from "../src/run/run";
 import { launch } from "./browser";
 
-/** Plays a whole run through the interface with real mouse and keyboard input (`npm run dev` running). Fails on any page error. Prints how long every step took. `-- acts`, `-- builders` or `-- races` runs one part. */
+/** Plays a whole run through the interface with real mouse and keyboard input (`npm run dev` running). Fails on any page error. Prints how long every step took. `-- acts`, `-- builders`, `-- races` or `-- faults` runs one part. */
 type Hook = { __xeno: { game: Game; view: BoardView; go(run: Run): void } };
 const browser = await launch();
 // All acts at once, each in a window of its own. The later ones start as runs that have just beaten the boss before.
-const part = process.argv.slice(2).find((w) => ["acts", "builders", "races"].includes(w));
+const part = process.argv.slice(2).find((w) => ["acts", "builders", "races", "faults"].includes(w));
 if (!part || part === "acts") await Promise.all([colony(await open()), rifts(await open(wayInto(2, 5))), hive(await open(wayInto(3, 5)))]);
 if (!part || part === "builders") await builders(await open());
 if (!part || part === "races") await races(await open());
+if (!part || part === "faults") await faults(await open());
 await browser.close();
 
 /** A window with the game and everything a player does in it. */
@@ -634,4 +635,109 @@ async function races({ page, errors, settle, state, step, end }: Awaited<ReturnT
     step(`${RACES[race].name} and its boss`);
   }
   assert.deepEqual(errors, []);
+}
+
+/** What once went wrong: presses on a card that changes meanwhile, a new view, many drones, damaged saves, no room to save. */
+async function faults({ page, errors, reload, settle, state, click, find, step }: Awaited<ReturnType<typeof open>>) {
+  // Another seed each time: the same mission would go on where it stood.
+  let seed = 11;
+  const play = (builder: "gunner" | "pilot") => page.evaluate((run) => (window as never as Hook).__xeno.go(run), choose(newRun(seed++, { builder, races: ["colony"] }), 0));
+  await play("gunner");
+  await page.evaluate(() => ((window as never as Hook).__xeno.game.state.ore = 9000));
+  await page.keyboard.press("1");
+  const at = await find("free");
+  await click(at);
+  await click(at);
+  await page.keyboard.press("n");
+  for (const [button, done] of [["upgrade", (s: Game["state"]) => s.towers[0].level === 2], ["sell", (s: Game["state"]) => !s.towers.length]] as const) {
+    const box = (await page.locator(`.card [data-a="${button}"]`).boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    for (let i = 0; i < 3; i++) {
+      await page.evaluate(() => (window as never as Hook).__xeno.game.state.towers[0].kills++);
+      await settle(60);
+    }
+    await page.mouse.up();
+    await settle(60);
+    assert.ok(done(await state()), `${button}: the press was lost while the card changed`);
+  }
+  step("presses count while a fight changes the card");
+
+  const shown = () => page.evaluate(() => {
+    const { view } = (window as never as Hook).__xeno;
+    let seen = 0;
+    view.stage.scene.traverseVisible((o) => void ("isMesh" in o && seen++));
+    return seen;
+  });
+  await page.keyboard.press("1");
+  await page.mouse.move(400, 300);
+  await settle(200);
+  const holding = await shown();
+  await page.keyboard.press("Escape");
+  await settle(200);
+  const empty = await shown();
+  assert.ok(holding > empty);
+  await page.keyboard.press("1");
+  for (let i = 0; i < 3; i++) await page.click('[data-a="quality"]');
+  await settle(300);
+  assert.equal(await shown(), holding, "after a change of the graphics the tower in hand is gone");
+  step("a new view shows what the player holds");
+
+  await play("pilot");
+  await page.evaluate(() => {
+    const { game, command } = (window as never as Hook & { __xeno: { command(c: object): void } }).__xeno;
+    const { state, mission: { map } } = game;
+    // Those beside the way in come last: they send drones first, and theirs are the ones there was no room for.
+    const [from] = map.path;
+    const off = (p: { x: number; y: number }) => Math.abs(p.x - from.x) + Math.abs(p.y - from.y);
+    const cells = map.cells.map((_, i) => ({ x: i % map.width, y: Math.floor(i / map.width) })).filter((p) => !game.blocked(p.x, p.y));
+    for (const at of cells.sort((a, b) => off(a) - off(b)).slice(0, 60).reverse()) {
+      state.ore = 1e6;
+      command({ type: "build", tower: "fighter", ...at });
+    }
+    command({ type: "wave" });
+  });
+  await page.waitForFunction(() => {
+    const { drones, towers } = (window as never as Hook).__xeno.game.state;
+    return drones.some((d) => towers.slice(50).some((t) => t.id === d.tower));
+  });
+  await settle(500);
+  const drones = await page.evaluate(() => {
+    const { game, view } = (window as never as Hook).__xeno;
+    let most = 0;
+    view.stage.scene.traverse((o) => void ("isInstancedMesh" in o && o.parent === (view as never as { drones: { group: object } }).drones.group && (most = (o as never as { count: number }).count)));
+    return [game.state.towers.length * 2, most];
+  });
+  assert.ok(drones[1] >= drones[0], `${drones[1]} of ${drones[0]} drones are drawn`);
+  assert.deepEqual(errors, []);
+  step(`${drones[0]} drones at once`);
+
+  const over = { ...wayInto(2, 5), phase: "lost", core: 0, counted: undefined };
+  const result = { day: "2026-12-24", won: false, missions: 3, difficulty: 0, core: 0, maxCore: 20 };
+  for (const [name, run, record] of [["run", { ...over, log: null }, null], ["record", null, { v: 1, wins: [0], runs: [result], best: { ...result, day: 5 } }]] as const) {
+    // Leaving the page stores the mission, so the damage is done where nothing writes any more.
+    await page.addInitScript(([run, record, name]) => {
+      if (sessionStorage.getItem(name)) return;
+      sessionStorage.setItem(name, "done");
+      localStorage.clear();
+      if (run) localStorage.setItem("xeno:run", run);
+      if (record) localStorage.setItem("xeno:record", record);
+    }, [run && JSON.stringify(run), record && JSON.stringify(record), `fault-${name}`] as const);
+    await reload();
+    await page.locator('[data-a="new"]').waitFor();
+    if (record) assert.match(await page.locator(".best").innerText(), /Best result/);
+  }
+  step("the title opens with damaged saves");
+
+  await page.evaluate(() => {
+    Storage.prototype.setItem = () => {
+      throw new DOMException("full", "QuotaExceededError");
+    };
+  });
+  await play("gunner");
+  await page.waitForFunction(() => /can't be saved/.test(document.querySelector(".toast.show")?.textContent ?? ""));
+  await page.click('[data-a="menu"]');
+  assert.match(await page.locator(".name").innerText(), /can't be saved/);
+  assert.deepEqual(errors, []);
+  step("the player learns that nothing can be saved");
 }

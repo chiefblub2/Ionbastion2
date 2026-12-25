@@ -354,7 +354,8 @@ async function tablet(width: number, height: number) {
   console.log("ok", size, "mission");
 }
 
-const TABLETS: [number, number][] = [[1180, 820], [820, 1180]];
+/** The last ones are narrow windows, just wider than a phone held upright. */
+const TABLETS: [number, number][] = [[1180, 820], [820, 1180], [744, 1133], [610, 900]];
 /** `-- mission` or `-- menus` runs one half, a number like `874` one size. */
 const [what = "", only = ""] = [/^[a-z]+$/, /^\d+$/].map((r) => process.argv.slice(2).find((a) => r.test(a)));
 const sizes = SIZES.filter(([w]) => !only || w === Number(only));

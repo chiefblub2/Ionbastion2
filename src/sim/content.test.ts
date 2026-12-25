@@ -287,6 +287,10 @@ test("Last Light saves the core once, but not from a boss", () => {
   const boss = rules({ core: 5, ...relic("light") }, undefined, ["matriarch", 13.95]);
   run(boss.game, 1);
   expect(boss.game.state.status).toBe("lost");
+  // Nor does anyone who arrives right behind it.
+  const followed = rules({ core: 5, ...relic("light") }, undefined, ["matriarch", 13.95], ["skitter", 13.95]);
+  run(followed.game, 1);
+  expect(followed.game.state).toMatchObject({ core: 0, status: "lost" });
 });
 
 test("every drill level opens more of its deposit, also an empty one, and only once", () => {

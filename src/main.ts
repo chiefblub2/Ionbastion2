@@ -18,11 +18,11 @@ import { Showcase } from "./render/showcase";
 import { device } from "./render/stage";
 import { BoardView } from "./render/view";
 import { drillPrice, drillRate } from "./sim/mining";
-import { adaptText, earlyText, incomeText } from "./ui/facts";
+import { UNSAVED, adaptText, earlyText, incomeText } from "./ui/facts";
 import { type Journal, newJournal, replay } from "./run/journal";
 import { type Run, actOf, buyPart, choose, chooseRace, finishMission, fitPart, gather, leaveCamp, missionOf, newRun, newsOf, repair, splice, stopOf, takeRelic } from "./run/run";
 import { dailySeed, dayOf, isOver, newRecord, settle } from "./run/record";
-import { JOURNAL_KEY, RECORD_KEY, RUN_KEY, dropJournal, loadJournal, loadRecord, loadRun, readFlag, saveJournal, saveRecord, saveRun, writeFlag } from "./run/storage";
+import { JOURNAL_KEY, RECORD_KEY, RUN_KEY, dropJournal, loadJournal, loadRecord, loadRun, losing, readFlag, saveJournal, saveRecord, saveRun, writeFlag } from "./run/storage";
 import { Game, STEP } from "./sim/game";
 import { genesOf, towerFactor } from "./sim/mutation";
 import type { Command, Drill, Point, Tower } from "./sim/types";
@@ -82,6 +82,8 @@ const telemetry = harmless(new Telemetry(() => ({ game, run, quality: level })))
 /** Whether the first picture was drawn, and whether the game had to stop for good. */
 let ready = false;
 let gone = false;
+/** Whether the player knows that nothing can be saved here. */
+let warned = false;
 // Only what breaks in the game itself, not in an extension of the browser.
 addEventListener("error", (e) => {
   if (!e.filename.startsWith(location.origin)) return;
@@ -135,7 +137,7 @@ const screens = new Screens(app, {
   repair: () => go(repair(run!)),
   leave: () => go(leaveCamp(run!)),
   title: () => title(),
-}, (kind, genes) => modelIcons([[kind, genes]])(kind, genes), () => ({ record, today: today(), difficulty: Number(readFlag("difficulty")) || 0, builder: BUILDER_IDS.find((b) => b === readFlag("builder")) ?? "gunner" }));
+}, (kind, genes) => modelIcons([[kind, genes]])(kind, genes), () => ({ record, unsaved: losing(), today: today(), difficulty: Number(readFlag("difficulty")) || 0, builder: BUILDER_IDS.find((b) => b === readFlag("builder")) ?? "gunner" }));
 
 /** A daily run may be played again with the same seed, so nothing of the last mission may be left. */
 function begin(next: Run) {
@@ -317,6 +319,8 @@ function show() {
   } : {});
   hud.hide(hidden);
   fit();
+  // A new view knows nothing yet of what the player holds or has selected.
+  refresh();
   Object.assign(window, { __xeno: { game, view, command, pick, enter, load, go, exhibit: () => showcase } });
 }
 
@@ -508,6 +512,10 @@ function draw(now: number) {
       hud.toast("Drill destroyed", true);
       if (!selectedUnit()) refresh();
     }
+  }
+  if (!warned && losing() && !hud.hidden && !screens.open) {
+    warned = true;
+    hud.toast(UNSAVED, true, 6000);
   }
   if (showcase) showcase.render(real);
   else view.render(debt / STEP, dt, real);

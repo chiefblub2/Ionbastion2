@@ -1,5 +1,5 @@
 import { ACTS } from "../content/act";
-import { HYBRIDS } from "../content/genomes";
+import { GENOME_KINDS, HYBRIDS } from "../content/genomes";
 import { MUTATIONS } from "../content/mutations";
 import { PARTS } from "../content/parts";
 import { MAX_DIFFICULTY } from "../content/difficulty";
@@ -15,6 +15,21 @@ export const RUN_KEY = "xeno:run";
 export const RECORD_KEY = "xeno:record";
 export const JOURNAL_KEY = "xeno:journal";
 
+const isObject = (v: unknown) => typeof v === "object" && !!v && !Array.isArray(v);
+const numbers = (v: object) => Object.values(v).every(Number.isFinite);
+
+/** Whether everything the screens and the rules read without asking is there and of its kind. */
+const isWhole = (run: Run) =>
+  [run.genomes, run.hybrids, run.swarm, run.harvest].every(isObject) &&
+  [run.twins, run.parts, run.owned, run.dealt, run.counted].every((v) => v === undefined || isObject(v)) &&
+  [run.races, run.relics, run.offers, run.log, ...(run.potent === undefined ? [] : [run.potent])].every(Array.isArray) &&
+  GENOME_KINDS.every((g) => g in run.genomes) &&
+  [run.genomes, run.swarm, run.harvest, run.dealt ?? {}].every(numbers) &&
+  run.log.every((m) => isObject(m) && typeof m.name === "string" && [m.core, m.kills, m.mined].every(Number.isFinite)) &&
+  (run.adapting === undefined || run.adapting in MUTATIONS) &&
+  // What the pages after a mission tell about it.
+  (!["reward", "act"].includes(run.phase) || (!!run.log.length && !!run.adapting));
+
 /** Reads a stored run; anything unknown or damaged reads as no run. */
 export function parseRun(text: string | null): Run | undefined {
   try {
@@ -23,6 +38,7 @@ export function parseRun(text: string | null): Run | undefined {
     const mine = (t: string) => towersOf(run).includes(t as TowerKind);
     const known =
       stored.v === 2 &&
+      isWhole(run) &&
       Number.isInteger(run.seed) &&
       ["race", "map", "mission", "reward", "camp", "act", "won", "lost"].includes(run.phase) &&
       run.builder in BUILDERS &&
@@ -58,16 +74,25 @@ const quietly = <T>(work: () => T): T | undefined => {
 };
 
 export const loadRun = () => parseRun(quietly(() => localStorage.getItem(RUN_KEY)) ?? null);
-export const saveRun = (run: Run) => quietly(() => localStorage.setItem(RUN_KEY, JSON.stringify(run)));
+
+/** What could not be stored the last time it was tried. */
+const unsaved = new Set<string>();
+/** Whether a reload would lose something, so the player can be told. */
+export const losing = () => unsaved.size > 0;
+const store = (key: string, value: unknown) => {
+  if (quietly(() => (localStorage.setItem(key, JSON.stringify(value)), true))) unsaved.delete(key);
+  else unsaved.add(key);
+};
+export const saveRun = (run: Run) => store(RUN_KEY, run);
 /** Nothing when none is stored, or when nothing can be stored here. */
 export function loadRecord(): RunRecord | undefined {
   const text = quietly(() => localStorage.getItem(RECORD_KEY));
   return text ? parseRecord(text) : undefined;
 }
-export const saveRecord = (record: RunRecord) => quietly(() => localStorage.setItem(RECORD_KEY, JSON.stringify(record)));
+export const saveRecord = (record: RunRecord) => store(RECORD_KEY, record);
 /** A new run may have the seed of the last one, so nothing of that may be left. */
 export const dropJournal = () => quietly(() => localStorage.removeItem(JOURNAL_KEY));
-export const saveJournal = (journal: Journal) => quietly(() => localStorage.setItem(JOURNAL_KEY, JSON.stringify(journal)));
+export const saveJournal = (journal: Journal) => store(JOURNAL_KEY, journal);
 export function loadJournal(): Journal | undefined {
   const journal = quietly(() => JSON.parse(localStorage.getItem(JOURNAL_KEY) ?? "null") as Journal | null);
   return journal && Array.isArray(journal.entries) ? journal : undefined;

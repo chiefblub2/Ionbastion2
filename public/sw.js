@@ -1,24 +1,25 @@
-// Lets the game start without a network. The page itself always comes from the network when there is one, so updates arrive at once;
-// everything else has its content in its name and is taken from the store.
+// Lets the game start without a network. The page itself comes from the network when there is one, so updates arrive at once;
+// everything else has its content in its name and is taken from the store. A new page only takes the place of the old one when
+// all its files are here too: a connection that breaks in between leaves the old version, which still works.
 const STORE = "xeno";
-/** Exists while a newer page is known that came too late: the next start waits longer for it. */
-const LATE = "xeno-late";
-/** Milliseconds the stored page waits for the one from the network. */
+/** Milliseconds a new version has to arrive. After that the old one starts, and the new one is used at the next start. */
 const PATIENCE = 3000;
-const LONG_PATIENCE = 15000;
 const PAGE = self.registration.scope;
 
 self.addEventListener("install", (e) => {
   self.skipWaiting();
   e.waitUntil(quietly(page(e)));
 });
-self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
+// Earlier workers left a mark of their own.
+self.addEventListener("activate", (e) => e.waitUntil(Promise.all([self.clients.claim(), quietly(caches.delete("xeno-late"))])));
 
 /** Storage may be full or forbidden; the game then comes from the network as if this worker were not there. */
 const quietly = (work) => work.catch(() => undefined);
 // `ignoreVary`: the page asks for its scripts with other headers than this worker does.
 const kept = (request) => quietly(caches.open(STORE).then((store) => store.match(request, { ignoreVary: true })));
 const keep = (request, answer) => quietly(caches.open(STORE).then((store) => store.put(request, answer)));
+/** The files a page needs; the build writes them into it (`vite.config.ts`). */
+const filesOf = (text) => JSON.parse(/<script type="application\/json" id="files">(.*?)<\/script>/.exec(text)?.[1] ?? "[]").map((name) => new URL(name, PAGE).href);
 
 async function page(event) {
   const old = await kept(PAGE);
@@ -28,21 +29,39 @@ async function page(event) {
     const fresh = await fetch(PAGE, { cache: "no-cache" });
     if (!fresh.ok) throw new Error(String(fresh.status));
     const text = await fresh.clone().text();
-    // The game already runs from the store: its files stay, so two versions never mix.
-    if (late) return void (text !== before && (await quietly(caches.open(LATE))));
-    // A new version: its files have other names, the old ones are of no use any more.
-    if (text !== before) await quietly(caches.delete(STORE));
-    await quietly(caches.delete(LATE));
-    await keep(PAGE, fresh.clone());
+    const ready = adopt(text, fresh.clone(), () => late);
+    // The first visit has nothing to fall back on, and the same version is here already.
+    if (!old || text === before) event.waitUntil(quietly(ready));
+    else await ready;
     return fresh;
   })();
   if (!old) return load;
   event.waitUntil(quietly(load));
-  const patience = (await quietly(caches.has(LATE))) ? LONG_PATIENCE : PATIENCE;
-  const tired = new Promise((done) => setTimeout(() => done(undefined), patience));
+  const tired = new Promise((done) => setTimeout(() => done(undefined), PATIENCE));
   const first = await Promise.race([quietly(load), tired]);
   late = !first;
   return first ?? old;
+}
+
+/** Fetches what a page needs, then stores the page itself. `late`: the old version runs already and may still ask for its files. */
+async function adopt(text, answer, late) {
+  const files = filesOf(text);
+  try {
+    const store = await caches.open(STORE);
+    await Promise.all(files.map(async (url) => {
+      if (await store.match(url, { ignoreVary: true })) return;
+      const fresh = await fetch(url);
+      if (!fresh.ok) throw new Error(`${fresh.status} ${url}`);
+      await store.put(url, fresh);
+    }));
+    await store.put(PAGE, answer);
+    if (late()) return;
+    for (const { url } of await store.keys()) if (url.startsWith(`${PAGE}assets/`) && !files.includes(url)) await store.delete(url);
+  } catch (error) {
+    // No room for two versions: the new one comes from the network now and is stored at the next start.
+    if (error?.name !== "QuotaExceededError" || late()) throw error;
+    await caches.delete(STORE);
+  }
 }
 
 async function file(request) {

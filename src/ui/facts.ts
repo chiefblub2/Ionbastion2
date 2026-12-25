@@ -185,6 +185,7 @@ export function drillText(digging: boolean, left: boolean) {
   return digging ? "Mining ore" : "Idle: drills only work during waves";
 }
 
+export const UNSAVED = "Your progress can't be saved: this browser's storage is full or blocked";
 export const earlyText = (e: { bonus: number; early: number }) => `Called early: +${e.early} ore, wave bonus +${e.bonus} ore`;
 /** What a cleared wave paid, by its sources. */
 export const incomeText = (e: { wave: number; drills: number; kills: number; bonus: number }) =>

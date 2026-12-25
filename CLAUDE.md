@@ -13,8 +13,9 @@ npx vite-node scripts/balance.ts                 # the same for single missions 
 npx vite-node scripts/strength.ts -- mortar flak   # how much tougher aliens may be with one part, a full set or one relic (a builder for all its towers, `relics`, `strong`, a relic's id); `swap <builder> [tower]` compares its towers with the Gunner's, `swap whole <builder>` all six at once; about 15 s per tower
 npx vite-node scripts/wave-lists.ts -- 1-34      # how hard each wave list and special wave is; `act2`, `act3` for the later acts; about a minute, start several ranges at once
 # with `npm run dev` running (headless Chrome, software WebGL):
-npx vite-node scripts/playtest.ts                # real mouse and keyboard plays a whole run through the interface, then a wave with every builder and the boss of every race; `acts`, `builders`, `races` for one part, a minute or two each
-npx vite-node scripts/phone.ts -- mission 874     # touch input and layout on phones: `mission` or `menus`, sizes 667, 874 (three heights, cutout left, right and unknown), 956, 402 (menus upright) and tablets (1180, 820); about 30 s each
+npx vite-node scripts/playtest.ts                # real mouse and keyboard plays a whole run through the interface, then a wave with every builder, the boss of every race and what once went wrong; `acts`, `builders`, `races`, `faults` for one part, a minute or two each
+npx vite-node scripts/phone.ts -- mission 874     # touch input and layout on phones: `mission` or `menus`, sizes 667, 874 (three heights, cutout left, right and unknown), 956, 402 (menus upright), tablets (1180, 820) and narrow windows (744, 610); about 30 s each
+npx vite-node scripts/offline.ts                 # `sw.js` with the built game (`npm run build` before; no server needed): without a network, a new version, one that breaks off; about 30 s
 npx vite-node scripts/golden.ts                  # fingerprint of the first act: save it before a change of the rules, diff it after
 npx vite-node scripts/screens.ts -- map camp     # run screens, hybrids and mutants into shots/, checks overflow
 npx vite-node scripts/parts.ts -- mortar flak 1 3  # towers with each of their parts into shots/; `all` for full sets, a genome name for the mutation; about 20 s per tower
@@ -42,6 +43,7 @@ Run `npm test` and `npm run build` before every push. Every push to `main` deplo
 - `deepen` in `sim/mining.ts` opens more of a deposit per drill level (`DRILL[].depth`, `Deposit.depth`); whatever makes drills faster must open as much, or it only empties deposits sooner.
 - What the swarm makes of a damage type is `damageFactor` / `towerFactor` in `sim/mutation.ts`. The interface shows it only through `ui/swarm.ts` (`verdictOf`, `towersHtml`, `damageBar`), so no place can say something else.
 - `wave` may come early (`canCallEarly`): it settles the bonus of the wave under way and lets both walk at once. `State.wave` is always the last one started. Auto-start (`main.ts`) sends the same command, so journals know nothing about it.
+- The interface changes HTML through `patch` (`ui/patch.ts`), which keeps the elements that stay. With `innerHTML` a press is lost when its button is made anew before the release.
 - What is new about the aliens (`.news` in `hud.ts`) goes with the first press and stays away; nothing may cover the board while the player builds.
 - What a tower cuts through depends on its genome and its cell (`pierceOf`: nerve cells, the Nerve Bypass on raised cells), so ask `towerFactor` with the tower's position when it stands.
 - Attacks live in `sim/fire.ts` (`FIRE`), choosing targets in `aim.ts`. Whatever outlives a shot has its own file and a list in `State`: `traps.ts` (mines, blades, clouds), `drones.ts`, `troops.ts` (robots); `links.ts` derives who is linked with whom (`relink` after every build and sale). Each has a maximum per tower, a rule for the end of a wave and one for the sale.
@@ -82,6 +84,7 @@ Run `npm test` and `npm run build` before every push. Every push to `main` deplo
 - `run/record.ts` is the history of finished runs (`xeno:record`). `settle` counts a run once and leaves `Run.counted` on it; `openTo` says which difficulties a player may choose. A daily run is an ordinary run with the seed of its day (`Run.daily`, UTC); `begin` in `main.ts` drops the journal, because a second try has the same seed and mission ids.
 - `ui/screens.ts` draws everything outside a mission. After a mission it shows one thing at a time (`rewardSteps`: what it brought and what the aliens learned, after a boss the next act, then the relics); the steps are display only, the run knows just `reward` or `act`. These pages stay calm: few lines, colour only on genomes, damage types and what towers gain or lose. `newsOf` in `run.ts` says where a new mutation comes from.
 - A mission card on the map answers what decides between two missions: name, waves, special wave, the map and the damage of every tower (`matchHtml` in `ui/swarm.ts`, always in the same order, so two cards can be compared). Mutations and aliens open with Details, on both cards at once. On phones held sideways both cards fit without scrolling; `phone.ts` checks it.
+- `parseRun` drops a damaged run as a whole (`isWhole`): what the screens read without asking has to be checked there. `parseRecord` keeps what is sound, and there is a best result whenever there are runs. When something cannot be stored, `losing()` is true: the game goes on, says so once in a mission and on the title.
 - `ui/guide.ts` gives the hints of the first mission, one thought at a time, and names the button each is about.
 - `scripts/crew.ts` spreads the jobs of `scripts/jobs.ts` over all cores, so start one balance script at a time. Nothing can hang: `play` in `bot.ts` stops with an error after ten minutes of game time in one wave, and a job that takes over 60 s is ended and reported (`FAILED …`, exit code 1). Such a report is a mistake in the rules, usually something that holds aliens for ever.
 - Speed of the simulation: an absent field of an alien, tower, robot or drone is set to `undefined`, never deleted, and `spawn` lists them all (`BLANK`); objects that lose fields are read several times slower. Read a standing tower's values through `statsOf`, which remembers them.
@@ -131,7 +134,7 @@ Run `npm test` and `npm run build` before every push. Every push to `main` deplo
 
 ## Phones
 
-- Three states, decided by the same media queries in `ui/device.ts` and `ui/phone.css`: compact (sideways and at most 540 pixels high: the interface in two columns, `Hud.insets` tells the camera where the board goes), upright (menus in one column, a mission waits behind a request to turn), and everything else (desktop layout, also tablets).
+- Three states, decided by the same media queries in `ui/device.ts` and `ui/phone.css`: compact (sideways and at most 540 pixels high: the interface in two columns, `Hud.insets` tells the camera where the board goes), upright (menus in one column, a mission waits behind a request to turn), and everything else (desktop layout, also tablets; windows up to 780 pixels wide put the tools on a line of their own).
 - `touching()` follows the last pointer used, independent of the layout. Texts say "tap" then, keys are hidden, and anything with a `title` explains itself on tap.
 - `touch.ts` is the pure part (taps, moves, zooms, snapping to a cell), `input.ts` binds mouse and fingers to the board. Fingers build in two steps: the first tap shows the tower, the second or the check mark builds. A gesture never builds.
 - In the compact layout `render/frame.ts` computes the camera from the space between the columns (`Hud.insets`), so the whole board just fits. A wider column makes the board smaller.
@@ -146,7 +149,7 @@ Run `npm test` and `npm run build` before every push. Every push to `main` deplo
 
 ## Offline
 
-`public/sw.js` keeps what the built game loaded. The page comes from the network whenever there is one, files with a hash in their name from the store; a changed page empties the store. After three seconds of waiting the stored page starts; a newer one that comes later is left for the next start, which waits longer for it, so files of two versions never mix. Development has no worker.
+`public/sw.js` keeps the built game. The page comes from the network whenever there is one, files with a hash in their name from the store. The build writes the names of all files into the page (`files` in `vite.config.ts`); a new page takes the place of the old one only when all of them are stored, so a connection that breaks off never leaves half a version. After three seconds of waiting the stored version starts and the new one is used at the next start; the old files go once nothing runs on them. Development has no worker. After changing any of it run `offline.ts`.
 
 ## Sound
 

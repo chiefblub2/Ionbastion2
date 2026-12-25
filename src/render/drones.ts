@@ -4,6 +4,7 @@ import { shared } from "./shared";
 import { Parts, SOLID } from "./surface";
 import { DRONES } from "./towers/pilot";
 
+/** Drones of a kind there is room for at first; more make room for themselves. */
 const ROOM = 90;
 const UP = new Vector3(0, 1, 0);
 const cache: Partial<Record<PilotTower, ReturnType<Parts["build"]>>> = {};
@@ -38,16 +39,22 @@ export class DroneView {
   private size = new Vector3();
   private way = new Vector3();
 
+  /** The mesh of a kind with room for one more. */
   private mesh(kind: PilotTower) {
-    let mesh = this.meshes.get(kind);
-    if (!mesh) {
-      mesh = new InstancedMesh((cache[kind] ??= shared(DRONES[kind](new Parts()).build())), SOLID, ROOM);
-      mesh.frustumCulled = false;
-      mesh.castShadow = true;
-      mesh.count = 0;
-      this.meshes.set(kind, mesh);
-      this.group.add(mesh);
+    const old = this.meshes.get(kind);
+    const room = old?.instanceMatrix.count ?? 0;
+    if (old && old.count < room) return old;
+    const mesh = new InstancedMesh((cache[kind] ??= shared(DRONES[kind](new Parts()).build())), SOLID, room * 2 || ROOM);
+    mesh.frustumCulled = false;
+    mesh.castShadow = true;
+    mesh.count = old?.count ?? 0;
+    if (old) {
+      mesh.instanceMatrix.array.set(old.instanceMatrix.array);
+      this.group.remove(old);
+      old.dispose();
     }
+    this.meshes.set(kind, mesh);
+    this.group.add(mesh);
     return mesh;
   }
 
@@ -58,7 +65,6 @@ export class DroneView {
 
   put({ kind, key, to, yaw, scale }: Wish, dt: number) {
     const mesh = this.mesh(kind);
-    if (mesh.count >= ROOM) return;
     let d = this.seen.get(key);
     if (!d) this.seen.set(key, (d = { at: to.clone(), yaw: yaw ?? 0, bank: 0, nose: 0, used: 0 }));
     d.used = this.beat;
@@ -83,7 +89,7 @@ export class DroneView {
     mesh.setMatrixAt(mesh.count++, this.matrix.compose(d.at, this.turn, this.size.setScalar(scale)));
   }
 
-  /** Where a drone is seen. */
+  /** Where a drone is seen, once it was `put`. */
   at(key: string) {
     return this.seen.get(key)?.at.clone();
   }

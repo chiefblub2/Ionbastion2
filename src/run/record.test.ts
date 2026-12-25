@@ -5,7 +5,7 @@ import { spawn } from "../sim/aliens";
 import { Game } from "../sim/game";
 import { shareText } from "../ui/screens";
 import { KEPT_RUNS, type RunRecord, dailySeed, dayOf, newRecord, openTo, parseRecord, settle } from "./record";
-import { type Run, choose, missionOf, gather, repair } from "./run";
+import { type Run, choose, missionOf, gather, newRun, repair } from "./run";
 import { onPaper, homeRun } from "./sample";
 import { parseRun } from "./storage";
 
@@ -56,6 +56,9 @@ test("damaged records keep what is sound", () => {
   const mixed = parseRecord(JSON.stringify({ ...record, wins: [2, "x", -4], runs: [null, { day: "2026-99-99" }, ...record.runs] }));
   expect(mixed.runs).toEqual(record.runs);
   expect(mixed.wins).toEqual([2, ...Array(MAX_DIFFICULTY).fill(0)]);
+  // The title counts on a best result as soon as there are runs.
+  const { best } = record;
+  for (const bad of [undefined, null, 3, { ...best, day: "x" }]) expect(parseRecord(JSON.stringify({ ...record, best: bad })).best).toEqual(best);
 });
 
 test("a daily run is the same for everyone and its first finished try counts", () => {
@@ -96,6 +99,22 @@ test("every difficulty keeps the rules before it and changes the run", () => {
   expect(bosses.boss).toBeGreaterThan(specials.boss);
   expect(bosses.alien).toBe(specials.alien);
   for (const l of levels.slice(1)) expect(l.rules.hp).toBe(hp.rules.hp);
+});
+
+test("a damaged run is dropped, or it can be shown, counted and played on", () => {
+  const phases = (["race", "map", "mission", "reward", "camp", "act", "won"] as const).map((phase) => onPaper(phase === "race" ? newRun(3) : homeRun(3), (r) => r.phase === phase));
+  for (const run of [...phases, over("lost", 3)]) {
+    expect(parseRun(JSON.stringify(run)), run.phase).toEqual(JSON.parse(JSON.stringify(run)));
+    for (const key of ["log", "genomes", "hybrids", "swarm", "harvest", "relics", "offers", "races", "dealt", "counted", "twins", "parts", "owned", "potent"]) {
+      for (const bad of [null, 5, "x", [null], { x: null }]) {
+        const read = parseRun(JSON.stringify({ ...run, [key]: bad }));
+        // An unknown name in there does no harm.
+        if (key === "counted" && JSON.stringify(bad) === '{"x":null}') settle(newRecord(), read!, TODAY);
+        else expect(read, `${run.phase}: ${key} = ${JSON.stringify(bad)}`).toBeUndefined();
+      }
+    }
+  }
+  expect(parseRun(JSON.stringify({ ...over("lost"), log: [{ name: "Landfall" }] }))).toBeUndefined();
 });
 
 test("runs with an unknown difficulty or day are not loaded, those without still are", () => {

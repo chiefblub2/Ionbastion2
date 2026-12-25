@@ -202,7 +202,8 @@ export function moveAliens(game: Game, dt: number) {
     const amount = Math.min(def.leak, s.core);
     s.core -= amount;
     const { light } = game.mission.mods ?? {};
-    if (light && !s.core && !s.spared && !def.phases) {
+    // Only for the hit that took the last of the core: whoever follows in the same tick must not undo what a boss did.
+    if (light && amount && !s.core && !s.spared && !def.phases) {
       s.core = 1;
       s.spared = true;
       for (const a of s.aliens) a.stun = { left: light, rest: 0 };
