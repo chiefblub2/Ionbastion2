@@ -39,7 +39,10 @@ interface Unit {
   model: Model;
   key: string;
   yaw: number;
+  /** How far the barrel is pushed back after a shot; for a drill the seconds it has worked. */
   kick: number;
+  /** How fast a drill runs, 0 to 1: it needs a moment to start and to stop. */
+  pace: number;
   /** The alien last shot at; the turret follows it between shots. */
   follow?: number;
 }
@@ -230,7 +233,7 @@ export class BoardView {
     if (u) this.stage.scene.remove(u.model.root);
     // Its drones are drawn on their own.
     if (model.docks) model.barrel.visible = false;
-    u = { model, key, yaw: u?.yaw ?? this.facing(id, kind, at), kick: 0, follow: u?.follow };
+    u = { model, key, yaw: u?.yaw ?? this.facing(id, kind, at), kick: kind === "drill" ? (u?.kick ?? hash01(id) * 9) : 0, pace: u?.pace ?? 0, follow: u?.follow };
     this.units.set(id, u);
     this.stage.scene.add(model.root);
     return u;
@@ -834,27 +837,31 @@ export class BoardView {
       barrel.position.y = barrel.userData.y - Math.sin(pitch) * back;
     }
     this.cells.end();
+    // Drills run down after the last alien, but stand still in a pause.
+    const flow = dt || (s.status === "wave" ? 0 : real);
     for (const d of s.drills) {
       alive.add(d.id);
       const u = this.unit(d.id, "drill", d.level, d);
       const deposit = s.deposits.find((o) => o.x === d.x && o.y === d.y)!;
       const busy = s.status === "wave" && (deposit.left > 0 || !!this.game.mission.mods?.seep);
-      if (busy && dt) {
-        u.kick += dt;
-        u.model.barrel.rotation.y -= dt * 9;
-        u.model.barrel.position.y = Math.sin(u.kick * 2.2) * 0.05;
-        u.model.head.position.x = Math.sin(u.kick * 60) * 0.004;
-        if (hash01(s.tick, d.id) < dt * 14) this.fx.dig(this.toWorld(d, 0.12), FX.ore);
+      u.pace += (Number(busy) - u.pace) * (1 - Math.exp(-flow * 3));
+      u.kick += flow * u.pace;
+      for (const g of u.model.gears ?? []) g.move(g.piece, u.kick, u.pace, deposit.left / deposit.total);
+      if (busy && dt && hash01(s.tick, d.id) < dt * 14) {
+        // Splinters come from under the teeth, all around.
+        const at = this.toWorld(d, 0.12);
+        const a = hash01(d.id, s.tick) * Math.PI * 2;
+        this.fx.dig(at.set(at.x + Math.cos(a) * 0.36, at.y, at.z + Math.sin(a) * 0.36), FX.ore);
       }
       const max = drillMaxHp(this.game.mission, d);
-      if (d.hp < max) this.bars.put(worldX(this.map, d.x), 1.15, worldZ(this.map, d.y), 0.62, d.hp / max, "drill");
+      if (d.hp < max) this.bars.put(worldX(this.map, d.x), 0.98, worldZ(this.map, d.y), 0.62, d.hp / max, "drill");
     }
     for (const [id, u] of this.units) {
       if (alive.has(id)) continue;
       this.stage.scene.remove(u.model.root);
       this.units.delete(id);
     }
-    this.drawRobots(dt || (s.status === "wave" ? 0 : real), dt > 0);
+    this.drawRobots(flow, dt > 0);
     this.bars.end();
     s.deposits.forEach((d, i) => this.deposits[i].setLeft(d.left / d.total));
 

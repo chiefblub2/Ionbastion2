@@ -1,4 +1,4 @@
-import { Vector3 } from "three";
+import { Mesh, Vector3 } from "three";
 import { expect, test } from "vitest";
 import { GENOME_KINDS } from "../content/genomes";
 import { SLOTS, partsFor } from "../content/parts";
@@ -35,3 +35,21 @@ test("towers side by side never grow into each other, whatever is on them", () =
     }
   }
 }, 30_000);
+
+test("the drill stays on its cell at every level, wherever its pieces are", () => {
+  const p = new Vector3();
+  for (const level of [1, 2, 3, 4]) {
+    const { root, gears } = createModel("drill", level);
+    for (const t of [0, 0.4, 1.1]) {
+      for (const g of gears!) g.move(g.piece, t, 1, 1);
+      root.updateMatrixWorld(true);
+      let most = 0;
+      root.traverse((o) => {
+        if (!(o instanceof Mesh)) return;
+        const at = o.geometry.attributes.position;
+        for (let i = 0; i < at.count; i++) most = Math.max(most, Math.abs(p.fromBufferAttribute(at, i).applyMatrix4(o.matrixWorld).x), Math.abs(p.z));
+      });
+      expect(most, `level ${level}`).toBeLessThanOrEqual(0.5);
+    }
+  }
+});
