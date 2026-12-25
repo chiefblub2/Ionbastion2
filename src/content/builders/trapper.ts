@@ -4,6 +4,7 @@ import { type Kit, crack, spores, stun } from "../kit";
 export const TRAPPER: Kit<TrapperTower, TrapperPart> = {
   name: "Trapper",
   text: "Towers put traps on the path",
+  hint: "Traps lie on the path. Build your towers where a lot of path is in range.",
   towers: {
     saw: {
       name: "Saw Launcher",

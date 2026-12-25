@@ -109,6 +109,8 @@ export interface Events {
   /* Handling */
   "build.refused": Moment & Partial<At> & { what: string; reason: Refusal };
   "hint.show": { hint: string; /** Only during a mission. */ wave?: number };
+  "hint.skip": { hint: string };
+  "hint.reset": Record<string, never>;
   "ui.click": { button: string; screen: ScreenName };
   "game.pause": Moment & { paused: boolean };
   "game.speed": Moment & { speed: number };

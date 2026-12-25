@@ -23,12 +23,14 @@ import { UNSAVED, adaptText, cellShort, earlyText, groundText, incomeText } from
 import { type Journal, newJournal, replay } from "./run/journal";
 import { type Run, actOf, buyPart, choose, chooseRace, finishMission, fitPart, gather, leaveCamp, missionOf, newRun, newsOf, repair, splice, stopOf, takeRelic } from "./run/run";
 import { dailySeed, dayOf, isOver, newRecord, settle } from "./run/record";
-import { JOURNAL_KEY, RECORD_KEY, RUN_KEY, dropJournal, loadJournal, loadRecord, loadRun, losing, readFlag, saveJournal, saveRecord, saveRun, writeFlag } from "./run/storage";
+import { JOURNAL_KEY, RECORD_KEY, RUN_KEY, dropJournal, forget, hinted, knows, loadJournal, loadRecord, loadRun, learn, losing, readFlag, saveJournal, saveRecord, saveRun, untrained, writeFlag } from "./run/storage";
 import { Game, STEP } from "./sim/game";
 import { genesOf, towerFactor } from "./sim/mutation";
 import { boostsFor, groundOf } from "./sim/ground";
 import { dist } from "./sim/path";
 import type { Command, Drill, Point, Tower, TowerKind } from "./sim/types";
+import { type Hint, type Seen, hintOf } from "./ui/guide";
+import type { Box } from "./ui/tour";
 import { CALM, UPRIGHT, explainOnTap, touching, watchNotch } from "./ui/device";
 import { wayInto } from "./run/sample";
 import { Telemetry, harmless } from "./telemetry/telemetry";
@@ -100,7 +102,7 @@ const screens = new Screens(app, {
     writeFlag("difficulty", String(difficulty));
     writeFlag("builder", builder);
     // The seed is the one place where chance enters; everything after follows from it.
-    begin(newRun(crypto.getRandomValues(new Uint32Array(1))[0], { first: !readFlag("trained") && !run?.log.length, difficulty, builder }));
+    begin(newRun(crypto.getRandomValues(new Uint32Array(1))[0], { first: untrained(run), difficulty, builder }));
   },
   daily: (builder) => {
     writeFlag("builder", builder);
@@ -120,11 +122,11 @@ const screens = new Screens(app, {
   choose: (lane) => go(choose(run!, lane)),
   relic: (relic) => go(takeRelic(run!, relic)),
   splice: (tower, genome) => {
-    writeFlag("outfitted", "yes");
+    learn("shop");
     go(splice(run!, tower, genome));
   },
   buy: (tower, part) => {
-    writeFlag("outfitted", "yes");
+    learn("shop");
     go(buyPart(run!, tower, part));
   },
   fit: (tower, part) => go(fitPart(run!, tower, part)),
@@ -144,11 +146,16 @@ const screens = new Screens(app, {
   },
   turn: (by) => showcase?.turn(by),
   hinted: (id) => telemetry.hinted(id),
-  untoured: () => writeFlag("outfitted", "yes"),
+  learn,
+  skip: skipHint,
+  again: () => {
+    forget();
+    telemetry.tell("hint.reset", {});
+  },
   repair: () => go(repair(run!)),
   leave: () => go(leaveCamp(run!)),
   title: () => title(),
-}, (kind, genes) => modelIcons([[kind, genes]])(kind, genes), () => ({ record, unsaved: losing(), outfitted: !!readFlag("outfitted"), touch: touching(), today: today(), difficulty: Number(readFlag("difficulty")) || 0, builder: BUILDER_IDS.find((b) => b === readFlag("builder")) ?? "gunner" }));
+}, (kind, genes) => modelIcons([[kind, genes]])(kind, genes), () => ({ record, unsaved: losing(), knows, hinted: hinted(), touch: touching(), today: today(), difficulty: Number(readFlag("difficulty")) || 0, builder: BUILDER_IDS.find((b) => b === readFlag("builder")) ?? "gunner" }));
 
 /** A daily run may be played again with the same seed, so nothing of the last mission may be left. */
 function begin(next: Run) {
@@ -286,6 +293,48 @@ function command(c: Command) {
 /** Hints lead through the first mission, until it has been won once. */
 const guided = () => !!journal && !!run?.first && run.act === 1 && run.column === 0;
 
+/** What is explained now, and since when. */
+let hint: Hint | undefined;
+let since = 0;
+let seen: Seen = { selected: false, read: [] };
+/** Seconds after which a hint counts as read, though nobody pressed its button. */
+const READING = 3;
+
+function advise(now: number) {
+  const away = screens.open || UPRIGHT.matches;
+  const unit = selectedUnit();
+  if (unit && "kind" in unit) seen.selected = true;
+  seen.tool = tool;
+  const next = journal && !away ? hintOf(game, seen, knows, { guided: guided(), touch: touching() }) : undefined;
+  if (next?.topic !== hint?.topic) {
+    // Whoever went on without the button has had the time to read it, or will see it again another time.
+    if (hint && hint.topic !== "first" && !away && now - since > READING * 1000) learn(hint.topic);
+    since = now;
+  }
+  if (next && next.topic !== "first" && !game.state.wave) seen.opened = next.topic;
+  hint = next;
+  if (hint) telemetry.hinted(hint.id, game.state.wave);
+}
+
+function heed({ id, topic, step, of }: Hint) {
+  if (step === of) learn(topic);
+  else seen.read.push(id);
+}
+
+function skipHint({ id, topic }: Hint) {
+  telemetry.tell("hint.skip", { hint: id });
+  learn(topic);
+}
+
+/** The place of some cells on the screen. */
+function boxOf(cells: Point[]): Box {
+  const { map } = game.mission;
+  const corners = cells.flatMap(({ x, y }) => [-0.5, 0.5].flatMap((dx) => [-0.5, 0.5].map((dy) => view.project({ x: x + dx, y: y + dy }, cellHeight(map, x, y)))));
+  const [xs, ys] = [corners.map((p) => p.x), corners.map((p) => p.y)];
+  const [left, top] = [Math.min(...xs), Math.min(...ys)];
+  return { left, top, width: Math.max(...xs) - left, height: Math.max(...ys) - top };
+}
+
 /** Gives the board the room the interface leaves. */
 const fit = () => {
   view.resize(hud.insets());
@@ -306,7 +355,8 @@ function show() {
     next: finish,
     place: () => hover && place(hover),
     whole: () => view.camera.reset(),
-    hinted: (id) => telemetry.hinted(id, game.state.wave),
+    heed,
+    skip: skipHint,
     menu: title,
     sound: () => sound.toggle(),
     auto: toggleAuto,
@@ -352,10 +402,12 @@ function toggleAuto() {
 }
 
 /** The first wave of a mission waits for the player, and so does the first mission of all. */
-const starting = () => auto && !guided() && !paused && !screens.open && !document.hidden && !UPRIGHT.matches && game.state.status === "ready" && game.state.wave > 0;
+const starting = () => auto && !guided() && !hint?.next && !paused && !screens.open && !document.hidden && !UPRIGHT.matches && game.state.status === "ready" && game.state.wave > 0;
 
 function load(next: Game) {
   game = next;
+  seen = { selected: false, read: [] };
+  hint = undefined;
   tool = selected = undefined;
   paused = false;
   debt = 0;
@@ -428,6 +480,7 @@ addEventListener("keydown", (e) => {
   else if (key === "n") command({ type: "wave" });
   else if (key === "x") faster();
   else if (key === "t" && !guided()) toggleAuto();
+  else if (key === "enter" && hint?.next && !(e.target as Element).closest("button")) heed(hint);
   else if (key === "u" && selected) command({ type: "upgrade", id: selected });
   else if (key === "r") view.camera.reset();
   else if (key === "f") meter.hidden = !meter.hidden;
@@ -534,7 +587,8 @@ function draw(now: number) {
     ready = true;
     telemetry.tell("app.ready", { ms: Math.round(performance.now()), quality: level });
   }
-  hud.update({ tool, selected: selectedUnit(), paused, speed, quality: level, auto, countdown: waited ? Math.max(1, Math.ceil(AUTO_DELAY - waited)) : undefined, sound: sound.volume, labels: tool === "drill" ? depositLabels() : tool ? groundLabels(tool) : [], zoomed: view.camera.moved, spot: tool && hover && touching() && !refusal(tool, hover) ? view.project(hover) : undefined });
+  advise(now);
+  hud.update({ hint, spotlight: hint?.cells?.length ? boxOf(hint.cells) : undefined, tool, selected: selectedUnit(), paused, speed, quality: level, auto, countdown: waited ? Math.max(1, Math.ceil(AUTO_DELAY - waited)) : undefined, sound: sound.volume, labels: tool === "drill" ? depositLabels() : tool ? groundLabels(tool) : [], zoomed: view.camera.moved, spot: tool && hover && touching() && !refusal(tool, hover) ? view.project(hover) : undefined });
 }
 
 /** Says now and then that a shot was resisted: often enough to be seen, never a rain of words. */

@@ -1,4 +1,4 @@
-import { launch } from "./browser";
+import { experienced, launch } from "./browser";
 import { type Outcome, type Run, choose, finishMission, leaveCamp, meet, newRun, splice, takeRelic } from "../src/run/run";
 import { dayOf, settle } from "../src/run/record";
 import { onPaper, someRecord, wayInto, homeRun } from "../src/run/sample";
@@ -79,6 +79,7 @@ async function shoot(name: string, state: Run | undefined) {
   if (state) await context.addInitScript((text) => localStorage.setItem("xeno:run", text), JSON.stringify(state));
   if (name in PAGES || /level|daily/.test(name)) await context.addInitScript((text) => localStorage.setItem("xeno:record", text), JSON.stringify(record));
   const page = await context.newPage();
+  await experienced(page);
   page.on("pageerror", (e) => console.log("PAGE ERROR", name, e.message));
   await page.goto(`http://localhost:4180/?quality=${INJECT[name] ? "medium" : "low"}`, { timeout: 60000 });
   await page.waitForFunction("window.__xeno");

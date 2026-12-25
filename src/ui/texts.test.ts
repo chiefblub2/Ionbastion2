@@ -7,9 +7,10 @@ import { GENOMES, HYBRIDS, second } from "../content/genomes";
 import { MAX_MUTATION, MUTATIONS, MUTATION_KINDS } from "../content/mutations";
 import { RELICS } from "../content/relics";
 import { ALIENS } from "../content/aliens";
+import { BUILDERS } from "../content/builders";
 import { TOWERS, TOWER_KINDS } from "../content/towers";
 import { PART_IDS } from "../content/parts";
-import { alienTraits, graftShort, graftText, mutationName, mutationText, partText } from "./facts";
+import { alienTraits, bossTraits, graftShort, graftText, mutationName, mutationText, partText } from "./facts";
 import { bossText } from "./screens";
 import { verdictOf } from "./swarm";
 
@@ -23,7 +24,8 @@ const sentences = [
   ...Object.values(SPECIALS).map((s) => s.text),
   ...PART_IDS.map(partText),
   ...rulesTo(MAX_DIFFICULTY),
-  ...Object.values(ALIENS).flatMap(alienTraits),
+  ...Object.values(ALIENS).flatMap((a) => [...alienTraits(a), ...bossTraits(a)]),
+  ...Object.values(BUILDERS).map((b) => b.hint ?? ""),
   ...ACTS.flatMap((a, i) => [bossText({ act: i + 1, races: HOMES }), ...a.news]),
   ...Object.values(RACES).flatMap((r) => r.news),
   ...MUTATION_KINDS.flatMap((k) => Array.from({ length: MAX_MUTATION }, (_, i) => mutationText(k, i + 1))),

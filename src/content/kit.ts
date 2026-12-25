@@ -13,6 +13,8 @@ export interface Kit<T extends TowerKind = TowerKind, P extends PartId = PartId>
   name: string;
   /** How it plays, in one sentence. */
   text: string;
+  /** What somebody has to know who plays it for the first time; absent where the first mission says everything. */
+  hint?: string;
   /** Its towers in the order of the build menu; the first one is cheap and hits what the first waves bring. */
   towers: Record<T, TowerDef>;
   /** What each genome does in each tower. Slow single shots get strong values, towers that hit crowds weaker ones. */

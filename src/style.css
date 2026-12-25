@@ -148,6 +148,7 @@ kbd { font: 600 11px/1 "Chakra Petch", monospace; color: var(--dim); }
 @media (min-height: 541px) { .touch .controls button { height: 44px; } .touch .card-head button { padding: 10px 14px; margin: -8px -10px -8px auto; min-height: 44px; } }
 @media (max-width: 860px) { .show-mods .mods:not(:empty) { flex-wrap: wrap; } }
 @media (max-width: 1180px) and (min-height: 541px) { .controls { flex-wrap: wrap; justify-content: flex-end; width: 282px; } .mods { top: 112px; max-height: calc(100% - 128px); } }
+.guide.asks { display: flex; align-items: center; gap: 16px; text-align: left; } .hud .guide:not(.news) { z-index: 5; } .guide.asks[hidden] { display: none; } .guide .go { flex: none; pointer-events: auto; height: 44px; padding: 0 16px; font-size: 16px; } .news.later { display: none; }
 .guide.news { max-width: 620px; border-color: #ff62b4; } .news h3, .news p { margin: 0; } .news h3 { font-size: 16px; } .news p { font-size: 14px; }
 
 /* A narrow window, wider than a phone held upright: the tools share the whole width, starting the wave stands above them. */

@@ -89,6 +89,9 @@ test("a text of the tour stands beside its field and never leaves the screen", (
   const fields = { racks: { left: 16, top: 84, width: 172, height: 380 }, genes: { left: 880, top: 84, width: 384, height: 160 }, close: { left: 1160, top: 24, width: 92, height: 38 }, go: { left: 890, top: 573, width: 362, height: 48 } };
   const view = { width: 1280, height: 720 };
   expect(Object.values(fields).map((f) => placeBy(f, text, view).side)).toEqual(["right", "left", "below", "left"]);
+  // The towers at the foot of a mission stay in sight; phones held sideways have them at the side.
+  expect(placeBy({ left: 200, top: 610, width: 80, height: 90 }, text, view).side).toBe("above");
+  expect(placeBy({ left: 720, top: 330, width: 146, height: 44 }, text, { width: 874, height: 378 }).side).toBe("left");
   // Upright there is only room above and below.
   const upright = { width: 402, height: 740 };
   expect(placeBy({ left: 12, top: 78, width: 378, height: 64 }, text, upright).side).toBe("below");

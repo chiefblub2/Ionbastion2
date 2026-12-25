@@ -15,7 +15,7 @@ import { wavesOf } from "../run/waves";
 import { type Genes, genesOf } from "../sim/mutation";
 import type { AlienKind, BuilderId, GameMap, Genome, MutationKind, PartId, RaceId, RelicKind, Swarm, TowerKind } from "../sim/types";
 import { UNSAVED, alienTraits, mutationName, mutationParts, mutationText, roman, specialText } from "./facts";
-import { shopGuideOf } from "./guide";
+import { type Hint, type Topic, campGuideOf, mapGuideOf, shopGuideOf, twinGuideOf } from "./guide";
 import { Tour } from "./tour";
 import { byKeys } from "./keys";
 import { matchHtml, towersHtml } from "./swarm";
@@ -43,10 +43,14 @@ export interface ScreenActions {
   preview: (tower: TowerKind, option: PartId | Genome, affordable: boolean) => void;
   /** Shows a tower in the workshop; without one the board comes back. */
   exhibit: (what?: ReturnType<typeof exhibitOf>) => void;
-  /** Names the hint of the workshop on the screen. */
+  /** Names the hint on the screen. */
   hinted: (id: string) => void;
-  /** The player wants no tour of the workshop, now or later. */
-  untoured: () => void;
+  /** Something is explained and does not come again. */
+  learn: (topic: Topic) => void;
+  /** The player does not want to be told about it. */
+  skip: (hint: Hint) => void;
+  /** All hints come once more. */
+  again: () => void;
   /** Turns it, in radians. */
   turn: (by: number) => void;
   repair: () => void;
@@ -66,8 +70,10 @@ export interface Keep {
   /** Chosen last. */
   difficulty: number;
   builder: BuilderId;
-  /** Whether something was bought in the workshop on this device before, or its tour skipped. */
-  outfitted: boolean;
+  /** What the hints have explained on this device. */
+  knows: (topic: Topic) => boolean;
+  /** Whether there is anything they could explain again. */
+  hinted: boolean;
   /** Whether the player uses fingers. */
   touch: boolean;
 }
@@ -285,27 +291,42 @@ export class Screens {
   private builder?: BuilderId;
   /** Whether the missions on the map show everything about them; stays as the player left it. */
   private details = false;
+  /** What the hint on the screen explains, and which steps of it were read. */
+  private topic?: Topic;
+  private read: string[] = [];
+  /** The player has just asked for the hints again. */
+  private again = false;
   /** How far the player has looked through what a mission brought. */
   private step = 0;
 
   constructor(host: HTMLElement, private actions: ScreenActions, private icon: Icon, private keep: () => Keep) {
     this.root = host.appendChild(Object.assign(document.createElement("main"), { className: "screen", hidden: true }));
-    this.tour = new Tour(host, this.root, (id) => {
-      this.bench = { ...this.bench!, read: [...(this.bench!.read ?? []), id] };
-      this.draw();
-    }, () => {
-      this.bench = { ...this.bench!, guide: undefined };
-      actions.untoured();
-      this.draw();
-    });
+    this.tour = new Tour(host, this.root, {
+      next: ({ id, topic, step, of }) => {
+        if (topic === "shop") this.bench = { ...this.bench!, read: [...(this.bench!.read ?? []), id] };
+        else if (step === of) this.learned(topic);
+        else this.read.push(id);
+        this.draw();
+      },
+      skip: (hint) => {
+        if (this.bench) this.bench = { ...this.bench, guide: undefined };
+        actions.skip(hint);
+        this.draw();
+      },
+    }, true);
     this.root.addEventListener("click", (e) => {
       const b = (e.target as HTMLElement).closest<HTMLButtonElement>("button");
       if (!b || b.disabled) return;
       const { a, choose, relic, level, gather, rack, place, pick, grade, race, builder } = b.dataset;
-      if (choose) return actions.choose(Number(choose));
+      if (choose) {
+        this.learned("map");
+        return actions.choose(Number(choose));
+      }
       if (race) return actions.race(race as RaceId);
       if (relic) return actions.relic(relic as RelicKind);
+      if (gather || a === "repair" || a === "leave") this.learned("camp");
       if (gather) return actions.gather(gather as Genome);
+      if (a === "close-shop" || (pick && pick in GENOMES)) this.learned("twin");
       if (a === "shop" || a === "close-shop") {
         this.bench = a === "shop" ? this.enter(this.run!) : undefined;
         this.visited ||= a === "shop" && this.run!.phase === "camp";
@@ -332,6 +353,12 @@ export class Screens {
         return this.draw();
       }
       if (a === "start") return actions.start(this.chosen(), this.team());
+      if (a === "again") {
+        actions.again();
+        this.again = true;
+        this.read = [];
+        return this.draw();
+      }
       if (a === "new" || a === "daily" || a === "history") return this.turnTo(a);
       if (a === "daily-start") return actions.daily(this.team());
       if (a === "copy") {
@@ -363,18 +390,32 @@ export class Screens {
     });
   }
 
-  /** Lights the field the tour is at. It ends for good when it has nothing more to say. */
+  /** Lights the field the hint is about. The tour of the workshop ends for good when it has nothing more to say. */
   private lead() {
-    const { bench, run } = this;
-    const hint = bench?.guide && run ? shopGuideOf(run, bench, this.keep().touch) : undefined;
-    if (bench?.guide && !hint) this.bench = { ...bench, guide: undefined };
+    const hint = this.advise();
+    if (this.bench?.guide && hint?.topic !== "shop") this.bench = { ...this.bench, guide: undefined };
+    this.topic = hint?.topic;
     if (hint) this.actions.hinted(hint.id);
     this.tour.show(hint);
   }
 
+  /** What there is to explain where the player is. */
+  private advise(): Hint | undefined {
+    const { bench, run } = this;
+    const { knows, touch } = this.keep();
+    if (!run || this.screen !== "run" || this.page !== "title") return;
+    if (bench) return (bench.guide && shopGuideOf(run, bench, touch)) || (knows("twin") ? undefined : twinGuideOf(run, bench, touch));
+    return (!knows("map") && mapGuideOf(run, this.read)) || (knows("camp") ? undefined : campGuideOf(run));
+  }
+
+  /** Whoever does what a hint is about has understood it. */
+  private learned(topic: Topic) {
+    if (this.topic === topic) this.actions.learn(topic);
+  }
+
   /** Opens the workshop, with a tour until something was bought on this device for the first time. */
   private enter(run: Run): Bench {
-    return { ...openBench(run), ...(!this.keep().outfitted && untouched(run) && { guide: true }) };
+    return { ...openBench(run), ...(!this.keep().knows("shop") && untouched(run) && { guide: true }) };
   }
 
   /** Buys or fits what the player has tried on. It is on the model already, so nothing lights up again. */
@@ -394,6 +435,7 @@ export class Screens {
     this.screen = screen;
     this.run = run;
     this.page = "title";
+    this.again = false;
     this.difficulty = this.builder = undefined;
     this.root.hidden = false;
     this.draw();
@@ -402,6 +444,7 @@ export class Screens {
   hide() {
     this.root.hidden = true;
     this.bench = undefined;
+    this.topic = undefined;
     this.tour.show();
     this.actions.exhibit();
   }
@@ -475,7 +518,7 @@ export class Screens {
       this.root.innerHTML = `<div class="name"><p>Ion Bastion 2</p><h1>Xeno</h1><p class="pitch">Defend the core against aliens that adapt to your damage.</p>
         <div class="main-ways">${open ? `<button class="go" data-a="resume">Continue run</button>` : ""}
         <button class="go${open ? " plain" : ""}" data-a="new">${open ? "New run" : "Start run"}</button></div>
-        ${keep.record.runs.length ? `<div class="more-ways"><button class="go plain" data-a="daily">Daily run</button><button class="go plain" data-a="history">History</button></div><p class="best">Best result: ${resultText(keep.record.best!)}</p>` : ""}${keep.unsaved ? `<p class="best bad">${UNSAVED}</p>` : ""}</div><p class="imprint">Version ${versionText(version)} <a href="licenses.txt" target="_blank" rel="noopener">Licenses</a></p>`;
+        ${keep.record.runs.length ? `<div class="more-ways"><button class="go plain" data-a="daily">Daily run</button><button class="go plain" data-a="history">History</button></div><p class="best">Best result: ${resultText(keep.record.best!)}</p>` : ""}${keep.unsaved ? `<p class="best bad">${UNSAVED}</p>` : ""}${this.again ? '<p class="best" role="status">Hints are on again.</p>' : keep.hinted ? '<button class="again" data-a="again">Show hints again</button>' : ""}</div><p class="imprint">Version ${versionText(version)} <a href="licenses.txt" target="_blank" rel="noopener">Licenses</a></p>`;
       return;
     }
     if (this.bench) {

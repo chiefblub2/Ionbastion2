@@ -94,7 +94,9 @@ There is no ID for player or device, no name, no address and no name of the grap
 | Event | Details |
 | --- | --- |
 | `build.refused` | *moment*, `what` (a tower or drill, or an action such as `upgrade mortar`), `reason` (such as `no-ore`, `occupied`), `x`, `y` |
-| `hint.show` | A hint of the first mission or of the first visit to the Workshop (`shop-…`): `hint` (its id in `src/ui/guide.ts`), `wave` (only in a mission) |
+| `hint.show` | A hint is on the screen: `hint` (its id in `src/ui/guide.ts`, such as `shop-buy`, `map-match`, `boss-matriarch`), `wave` (only in a mission) |
+| `hint.skip` | The player wants no more hints of this kind: `hint` (the one on the screen) |
+| `hint.reset` | All hints were asked for again on the title |
 | `ui.click` | Any button: `button` (such as `menu`, `tool:mortar`), `screen` |
 | `game.pause` | *moment*, `paused`. After a reload a wave waits for the player: the first one is then `paused: false` |
 | `game.speed` | *moment*, `speed` |

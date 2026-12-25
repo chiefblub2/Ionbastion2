@@ -7,7 +7,7 @@ import type { Run } from "../src/run/run";
 import { homeRun } from "../src/run/sample";
 import type { Genes } from "../src/sim/mutation";
 import type { PartId, TowerKind } from "../src/sim/types";
-import { launch } from "./browser";
+import { experienced, launch } from "./browser";
 
 /** Pictures of towers with every part into `shots/parts-<tower>.png`, one row per level (`npm run dev` running): `-- mortar arc 1 3` picks towers and levels, `spore` adds that genome, `all` shows sets of three. */
 type Hook = { __xeno: { go: (run: Run) => void; exhibit: () => Showcase } };
@@ -21,6 +21,7 @@ mkdirSync("shots", { recursive: true });
 await Promise.all(
   (kinds.length ? kinds : TOWER_KINDS).map(async (kind: TowerKind) => {
     const page = await browser.newPage({ viewport: { width: W, height: H } });
+    await experienced(page);
     page.on("pageerror", (e) => console.log("page error", e.message));
     await page.goto("http://localhost:4180/?quality=medium", { timeout: 60000 });
     await page.waitForFunction("window.__xeno", null, { timeout: 60000 });

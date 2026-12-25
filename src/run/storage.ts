@@ -99,3 +99,25 @@ export function loadJournal(): Journal | undefined {
 }
 export const readFlag = (key: string) => quietly(() => localStorage.getItem(`xeno:${key}`)) ?? undefined;
 export const writeFlag = (key: string, value: string) => quietly(() => localStorage.setItem(`xeno:${key}`, value));
+
+/** What the hints have explained on this device. Kept here as well, so that without a storage nothing comes twice in a visit. */
+let told: Set<string> | undefined;
+const stored = () => (readFlag("told") ?? "").split(",").filter(Boolean);
+/** Before there was a list, `outfitted` alone said that the workshop was explained. */
+const learned = () => (told ??= new Set([...stored(), ...(readFlag("outfitted") ? ["shop"] : [])]));
+export const knows = (topic: string) => learned().has(topic);
+export function learn(topic: string) {
+  if (knows(topic)) return;
+  // Another tab may have explained something else meanwhile.
+  told = new Set([...learned(), ...stored(), topic]);
+  writeFlag("told", [...told].join(","));
+}
+/** Whether there is anything the hints could explain again. */
+export const hinted = () => learned().size > 0 || !!readFlag("trained");
+/** Everything is explained again. An empty `trained` makes the next run a first one, whatever was played before. */
+export function forget() {
+  told = new Set();
+  for (const flag of ["told", "outfitted", "trained"]) writeFlag(flag, "");
+}
+/** Whether a new run is the first on this device, or as good as that. */
+export const untrained = (run?: Run) => readFlag("trained") === "" || (!readFlag("trained") && !run?.log.length);
