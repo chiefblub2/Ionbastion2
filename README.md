@@ -10,7 +10,7 @@ A single-player roguelite tower defense in 3D, in the browser. Choose one of fiv
 | --- | --- |
 | ![The page for choosing a builder, with the six towers of the Gunner](docs/images/builders.webp) | ![Two alien races to choose from: Dune and Ember](docs/images/races.webp) |
 | **Trapper against Frost** | **Commander against Dune** |
-| ![Saw blades, mines and acid clouds on a frozen path](docs/images/frost.webp) | ![Robots block the path in the desert](docs/images/dune.webp) |
+| ![Mines and acid clouds on a frozen path](docs/images/frost.webp) | ![Robots block the path in the desert](docs/images/dune.webp) |
 | **Grid Engineer against the Hive** | **Drone Pilot against Ember** |
 | ![Linked towers between plates of bone](docs/images/hive.webp) | ![Drones attack aliens on a path of lava](docs/images/ember.webp) |
 
