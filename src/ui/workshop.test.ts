@@ -66,6 +66,10 @@ test("the first visit leads from a tower over a genome to the purchase, then on"
   const grown = splice(run, bench.tower, "chitin");
   expect(hint({ looked: true }, grown)).toMatchObject({ id: "shop-done", at: "close" });
   expect(hint({ looked: true }, { ...grown, genomes: run.genomes })).toMatchObject({ id: "shop-more", at: "slots" });
+  // Looking at what is fitted or cannot be paid for does not ask for another purchase.
+  for (const pick of ["chitin", "spore"]) expect(hint({ looked: true, pick }, grown).id).toBe("shop-done");
+  const part = partsFor(bench.tower, SLOTS[0])[0];
+  expect(hint({ looked: true, pick: part }, buyPart(run, bench.tower, part)).id).toBe("shop-done");
   expect(hint({}, poor(run)).at).toBe("close");
   expect(workshopHtml(run, bench, () => "", "", hint())).toContain("lesson");
   expect(workshopHtml(run, bench, () => "", "")).not.toMatch(/lesson|hinted/);

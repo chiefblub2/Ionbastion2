@@ -1,7 +1,7 @@
 import { TOWERS } from "../content/towers";
 import { GENOMES, GENOME_KINDS } from "../content/genomes";
-import type { Run } from "../run/run";
-import type { State, TowerKind } from "../sim/types";
+import { type Run, owns } from "../run/run";
+import type { PartId, State, TowerKind } from "../sim/types";
 import { type Bench, affordable, canSpend, untouched } from "./workshop";
 
 export interface Hint {
@@ -54,10 +54,11 @@ export function shopGuideOf(run: Run, { tower, pick, looked, auto }: Bench, touc
   const leave = `Press ${auto ? "Continue" : "Back"}`;
   const bought = !untouched(run);
   if (!bought && !canSpend(run)) return { id: "shop-empty", at: "close", text: "Genomes upgrade your towers here. You get them for every mission you win." };
-  if (pick) {
-    const genome = pick in GENOMES;
+  const genome = !!pick && pick in GENOMES;
+  // What the tower has already is not for sale, so the hints after the purchase stay.
+  if (pick && (genome || !owns(run, tower, pick as PartId))) {
     if (affordable(run, { tower, pick })) return { id: "shop-buy", at: "go", ...(!bought && { step: 3 }), text: `Green is what you gain. Press ${genome ? "Mutate" : "Install"} to buy it for every ${name} in this run.` };
-    return { id: "shop-price", at: "genes", ...(!bought && { step: 2 }), text: `You don't have enough genomes for this one. ${tap} ${mine} instead.` };
+    if (!bought) return { id: "shop-price", at: "genes", step: 2, text: `You don't have enough genomes for this one. ${tap} ${mine} instead.` };
   }
   if (!bought) {
     if (!looked) return { id: "shop-tower", at: "racks", step: 1, text: `You won ${count === 1 ? "a genome" : `${count} genomes`}. Use ${count === 1 ? "it" : "them"} to upgrade a tower. ${tap} the tower you build most.` };
