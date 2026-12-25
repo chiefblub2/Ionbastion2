@@ -22,6 +22,12 @@ export interface Bench {
   level: number;
   /** It opened by itself, on the way to the next mission. */
   auto?: boolean;
+  /** The first visit: a tour leads through it. */
+  guide?: boolean;
+  /** Hints of the tour the player has read and left with Next. */
+  read?: string[];
+  /** Whether the player has chosen a tower or an option since it opened, or since the last purchase. */
+  looked?: boolean;
 }
 /** The genome comes first: nothing else changes a tower as much. */
 const PLACES: Place[] = ["genome", ...SLOTS];
@@ -58,7 +64,7 @@ export const opensShop = (from: Run | undefined, to: Run) =>
   !!from && from.seed === to.seed && to.phase === "map" && (from.phase !== "map" || from.column !== to.column) && actOf(to)[to.column].some((s) => s.kind === "mission") && canSpend(to);
 
 /** Whether the player could pay for what is tried on, or has it already. */
-export const affordable = (run: Run, { tower, pick }: Bench) => !!pick && (isGenome(pick) ? canSplice(run, tower, pick) : owns(run, tower, pick) || !!billOf(run, tower));
+export const affordable = (run: Run, { tower, pick }: Pick<Bench, "tower" | "pick">) => !!pick && (isGenome(pick) ? canSplice(run, tower, pick) : owns(run, tower, pick) || !!billOf(run, tower));
 
 /** What the large model shows: the tower with the option on it, and which piece of it is new. */
 export function exhibitOf(run: Run, bench: Bench): { kind: TowerKind; level: number; genes: Genes; fresh?: PartId | "genome" | "twin" } {
@@ -137,7 +143,7 @@ function genesHtml(run: Run, { tower, pick }: Bench) {
 }
 
 /** Whether nothing was bought in this run yet. */
-const untouched = (run: Run) => !Object.keys(run.owned ?? {}).length && !Object.keys(run.hybrids).length;
+export const untouched = (run: Run) => !Object.keys(run.owned ?? {}).length && !Object.keys(run.hybrids).length;
 
 /** What the option does, for screens too small to say it on every one of them. */
 function aboutOf(run: Run, { tower, place, pick, auto }: Bench) {

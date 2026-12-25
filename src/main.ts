@@ -16,20 +16,23 @@ import { IDLE_RATE, PLAY_RATE, Pace } from "./render/pace";
 import { QUALITY, type QualityLevel, loadQuality, saveQuality } from "./render/quality";
 import { Showcase } from "./render/showcase";
 import { device } from "./render/stage";
+import { cellHeight } from "./render/space";
 import { BoardView } from "./render/view";
 import { drillPrice, drillRate } from "./sim/mining";
-import { UNSAVED, adaptText, earlyText, incomeText } from "./ui/facts";
+import { UNSAVED, adaptText, cellShort, earlyText, groundText, incomeText } from "./ui/facts";
 import { type Journal, newJournal, replay } from "./run/journal";
 import { type Run, actOf, buyPart, choose, chooseRace, finishMission, fitPart, gather, leaveCamp, missionOf, newRun, newsOf, repair, splice, stopOf, takeRelic } from "./run/run";
 import { dailySeed, dayOf, isOver, newRecord, settle } from "./run/record";
 import { JOURNAL_KEY, RECORD_KEY, RUN_KEY, dropJournal, loadJournal, loadRecord, loadRun, losing, readFlag, saveJournal, saveRecord, saveRun, writeFlag } from "./run/storage";
 import { Game, STEP } from "./sim/game";
 import { genesOf, towerFactor } from "./sim/mutation";
-import type { Command, Drill, Point, Tower } from "./sim/types";
+import { boostsFor, groundOf } from "./sim/ground";
+import { dist } from "./sim/path";
+import type { Command, Drill, Point, Tower, TowerKind } from "./sim/types";
 import { CALM, UPRIGHT, explainOnTap, touching, watchNotch } from "./ui/device";
 import { wayInto } from "./run/sample";
 import { Telemetry, harmless } from "./telemetry/telemetry";
-import { Hud, type Tool, toolsOf } from "./ui/hud";
+import { Hud, type Label, type Tool, toolsOf } from "./ui/hud";
 import { Screens } from "./ui/screens";
 
 const app = document.querySelector<HTMLElement>("#app")!;
@@ -116,8 +119,14 @@ const screens = new Screens(app, {
   },
   choose: (lane) => go(choose(run!, lane)),
   relic: (relic) => go(takeRelic(run!, relic)),
-  splice: (tower, genome) => go(splice(run!, tower, genome)),
-  buy: (tower, part) => go(buyPart(run!, tower, part)),
+  splice: (tower, genome) => {
+    writeFlag("outfitted", "yes");
+    go(splice(run!, tower, genome));
+  },
+  buy: (tower, part) => {
+    writeFlag("outfitted", "yes");
+    go(buyPart(run!, tower, part));
+  },
   fit: (tower, part) => go(fitPart(run!, tower, part)),
   gather: (genome) => go(gather(run!, genome)),
   preview: (tower, option, affordable) => telemetry.tell("workshop.preview", { tower, option, affordable }),
@@ -134,10 +143,12 @@ const screens = new Screens(app, {
     shown = next;
   },
   turn: (by) => showcase?.turn(by),
+  hinted: (id) => telemetry.hinted(id),
+  untoured: () => writeFlag("outfitted", "yes"),
   repair: () => go(repair(run!)),
   leave: () => go(leaveCamp(run!)),
   title: () => title(),
-}, (kind, genes) => modelIcons([[kind, genes]])(kind, genes), () => ({ record, unsaved: losing(), today: today(), difficulty: Number(readFlag("difficulty")) || 0, builder: BUILDER_IDS.find((b) => b === readFlag("builder")) ?? "gunner" }));
+}, (kind, genes) => modelIcons([[kind, genes]])(kind, genes), () => ({ record, unsaved: losing(), outfitted: !!readFlag("outfitted"), touch: touching(), today: today(), difficulty: Number(readFlag("difficulty")) || 0, builder: BUILDER_IDS.find((b) => b === readFlag("builder")) ?? "gunner" }));
 
 /** A daily run may be played again with the same seed, so nothing of the last mission may be left. */
 function begin(next: Run) {
@@ -295,7 +306,7 @@ function show() {
     next: finish,
     place: () => hover && place(hover),
     whole: () => view.camera.reset(),
-    hinted: (id) => telemetry.hinted(id),
+    hinted: (id) => telemetry.hinted(id, game.state.wave),
     menu: title,
     sound: () => sound.toggle(),
     auto: toggleAuto,
@@ -523,7 +534,7 @@ function draw(now: number) {
     ready = true;
     telemetry.tell("app.ready", { ms: Math.round(performance.now()), quality: level });
   }
-  hud.update({ tool, selected: selectedUnit(), paused, speed, quality: level, auto, countdown: waited ? Math.max(1, Math.ceil(AUTO_DELAY - waited)) : undefined, sound: sound.volume, labels: depositLabels(), zoomed: view.camera.moved, spot: tool && hover && touching() && !refusal(tool, hover) ? view.project(hover) : undefined });
+  hud.update({ tool, selected: selectedUnit(), paused, speed, quality: level, auto, countdown: waited ? Math.max(1, Math.ceil(AUTO_DELAY - waited)) : undefined, sound: sound.volume, labels: tool === "drill" ? depositLabels() : tool ? groundLabels(tool) : [], zoomed: view.camera.moved, spot: tool && hover && touching() && !refusal(tool, hover) ? view.project(hover) : undefined });
 }
 
 /** Says now and then that a shot was resisted: often enough to be seen, never a rain of words. */
@@ -535,8 +546,7 @@ function resisted(at: Point) {
 }
 
 /** While a drill is being placed, every free deposit says what it holds, and the chosen one how soon the drill has paid for itself. */
-function depositLabels() {
-  if (tool !== "drill") return [];
+function depositLabels(): Label[] {
   const price = drillPrice(game.state);
   const seconds = Math.round(price / drillRate(game.mission, 1));
   return game.state.deposits
@@ -547,6 +557,22 @@ function depositLabels() {
       const below = d.y < game.mission.map.height / 2;
       return { at: view.project({ x: d.x, y: d.y + (below ? 0.6 : 0) }, below ? 0 : 0.75), near, below, text: near ? `${d.left} ore · ${d.left > price ? `pays off after ${seconds} s` : "less than the drill costs"}` : `${d.left} ore` };
     });
+}
+
+/** While a tower is in hand, the cells that would make it better say how, and the one below the pointer says it in full. */
+function groundLabels(kind: TowerKind): Label[] {
+  const { map, mods } = game.mission;
+  const label = (p: Point, text: string, rest: Pick<Label, "near" | "boost">): Label => {
+    const below = p.y < map.height / 2;
+    return { at: view.project({ x: p.x, y: p.y + (below ? 0.6 : 0) }, cellHeight(map, p.x, p.y) + (below ? 0 : 0.5)), text, below, ...rest };
+  };
+  const under = hover && !refusal(kind, hover) ? groundOf(game.mission, { kind, ...hover }) : undefined;
+  const labels = boostsFor(game, kind).filter(({ at }) => !(under && at.some((p) => same(p, hover)))).map(({ cell, at }) => {
+    // One for all neighbours, at the cell in their middle.
+    const off = (p: Point) => at.reduce((sum, o) => sum + dist(p, o), 0);
+    return label(at.reduce((a, b) => (off(b) < off(a) ? b : a)), cellShort(cell, mods), { near: false, boost: "yes" });
+  });
+  return under ? [...labels, label(hover!, groundText(under, mods), { near: true, boost: under.helps ? "yes" : "no" })] : labels;
 }
 
 explainOnTap(app);

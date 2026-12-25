@@ -69,7 +69,7 @@ const flaws = (page: Page) =>
   page.evaluate(() => {
     const seen = (e: Element) => e.getClientRects().length && getComputedStyle(e).visibility !== "hidden";
     const name = (e: Element) => `${e.className || e.tagName} "${e.textContent!.trim().slice(0, 20)}"`;
-    const all = [...document.querySelectorAll(".hud *, .screen *")].filter(seen);
+    const all = [...document.querySelectorAll(".hud *, .screen *, .lesson, .lesson *")].filter(seen);
     return [
       ...all.filter((e) => e.matches("button")).filter((e) => { const r = e.getBoundingClientRect(); return r.width < 43.5 || r.height < 43.5; }).map((e) => `small: ${name(e)}`),
       ...all.filter((e) => { const r = e.getBoundingClientRect(); return r.right > innerWidth + 1 || r.left < -1; }).map((e) => `outside: ${name(e)}`),
@@ -272,7 +272,26 @@ async function menus(width: number, height: number, notch: number, angle?: numbe
       assert.deepEqual(await flaws(page), [], `${size} workshop by itself`);
       const on = (await page.locator('[data-a="close-shop"]').boundingBox())!;
       assert.ok(on.x >= 0 && on.x + on.width <= width && on.y >= 0 && on.height >= 44, `${size} workshop: the way on is out of sight`);
-      await page.tap('[data-a="close-shop"]');
+      // The tour lights one field after the other, and its text never covers it.
+      const tour = async (field: string, tap: string) => {
+        await page.waitForTimeout(350);
+        const step = await page.locator(".lesson b").innerText();
+        await picture(page, `${size}-tour-${step[0]}`);
+        assert.deepEqual(await flaws(page), [], `${size} tour ${step}`);
+        const [on, words] = (await Promise.all([field, ".lesson"].map((q) => page.locator(q).boundingBox()))) as { x: number; y: number; width: number; height: number }[];
+        const over = Math.min(Math.min(on.x + on.width, words.x + words.width) - Math.max(on.x, words.x), Math.min(on.y + on.height, words.y + words.height) - Math.max(on.y, words.y));
+        assert.ok(over <= 0, `${size} tour ${step}: the text covers ${Math.round(over)} px of ${field}`);
+        assert.ok(words.y >= 0 && words.y + words.height <= height, `${size} tour ${step}: the text leaves the screen`);
+        await page.tap(tap);
+      };
+      await tour(".strip .genomes", '[data-a="tour-next"]');
+      await tour(".racks", '[data-rack="railgun"]');
+      await tour(".genes", ".gene.can");
+      await tour(".details", '[data-a="tour-next"]');
+      await tour('[data-a="install"]', '[data-a="install"]');
+      await tour(".slots", '[data-a="tour-next"]');
+      await tour('[data-a="close-shop"]', '[data-a="close-shop"]');
+      await page.evaluate((run) => (window as never as Hook).__xeno.go(run), run!);
     }
     // Rewards come in steps; the last one offers the relics.
     for (let step = 0, more = true; more; step++) {

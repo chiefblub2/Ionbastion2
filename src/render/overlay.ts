@@ -31,7 +31,7 @@ export function barHeight({ size, layer, glide }: Pick<AlienDef, "size" | "layer
   return glide ? Math.max(standing, y + 0.25) : standing;
 }
 
-/** Rings around the cells a drill can stand on, one draw call. */
+/** Rings around the cells a drill can stand on, or those that make a tower better, one draw call. */
 export class SpotView {
   readonly mesh: InstancedMesh<PlaneGeometry, ShaderMaterial>;
 
@@ -48,7 +48,7 @@ export class SpotView {
           float ring = smoothstep(.1, .02, abs(r - .78 - .08 * beat)); float fill = smoothstep(.85, .2, r) * .28;
           gl_FragColor = vec4(.35, .94, .78, ring * (.65 + .35 * beat) + fill); }`,
     });
-    this.mesh = new InstancedMesh(new PlaneGeometry(1.35, 1.35).rotateX(-Math.PI / 2), material, Math.max(1, map.deposits.length));
+    this.mesh = new InstancedMesh(new PlaneGeometry(1.35, 1.35).rotateX(-Math.PI / 2), material, map.width * map.height);
     this.mesh.renderOrder = 3;
     this.mesh.frustumCulled = false;
     this.show([]);
@@ -56,7 +56,7 @@ export class SpotView {
 
   show(spots: Point[]) {
     const m = new Matrix4();
-    spots.forEach((p, i) => this.mesh.setMatrixAt(i, m.makeTranslation(worldX(this.map, p.x), 0.06, worldZ(this.map, p.y))));
+    spots.forEach((p, i) => this.mesh.setMatrixAt(i, m.makeTranslation(worldX(this.map, p.x), cellHeight(this.map, p.x, p.y) + 0.06, worldZ(this.map, p.y))));
     this.mesh.count = spots.length;
     this.mesh.visible = spots.length > 0;
     this.mesh.instanceMatrix.needsUpdate = true;

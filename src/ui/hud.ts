@@ -9,13 +9,14 @@ import { RELICS } from "../content/relics";
 import { hardshipOf, phaseOf } from "../sim/aliens";
 import { buildPrice, towerStats } from "../sim/combat";
 import { type Game, canCallEarly, earlyBonus, sellValue, topLevel } from "../sim/game";
+import { groundOf } from "../sim/ground";
 import { waveOf } from "../sim/mutation";
 import { depositAt, drillMaxHp, drillPrice, drillRate, repairPrice, opens } from "../sim/mining";
 import type { Mission, AlienKind, Command, Drill, Genome, Point, Priority, Refusal, RelicKind, Tower, TowerKind } from "../sim/types";
 import { PARTS } from "../content/parts";
 import { genesOf, graftsOf } from "../sim/mutation";
 import { genomeBadge, genomeSign } from "./genome";
-import { alienTraits, cellText, drillText, graftText, hardshipText, mutationName, mutationParts, mutationText, partText, perMinute, specialText, targetText, towerRows } from "./facts";
+import { alienTraits, drillText, graftText, groundText, hardshipText, mutationName, mutationParts, mutationText, partText, perMinute, specialText, targetText, towerRows } from "./facts";
 import { COMPACT, touching } from "./device";
 import { byKeys } from "./keys";
 import { patch } from "./patch";
@@ -65,6 +66,16 @@ export interface HudActions {
   hinted: (id: string) => void;
 }
 
+export interface Label {
+  at: Point;
+  text: string;
+  /** It speaks of the cell the player is on. */
+  near: boolean;
+  below: boolean;
+  /** About a cell for towers: whether it helps the one in hand. */
+  boost?: "yes" | "no";
+}
+
 export interface HudState {
   tool?: Tool;
   selected?: Tower | Drill;
@@ -77,8 +88,8 @@ export interface HudState {
   sound: "off" | "low" | "on";
   /** Screen place of the cell a finger chose and that can be built on. */
   spot?: Point;
-  /** What floats over the board: what each free deposit holds while a drill is being placed. */
-  labels: { at: Point; text: string; near: boolean; below: boolean }[];
+  /** What floats over the board: what each free deposit holds while a drill is being placed, and which cells make a tower better. */
+  labels: Label[];
   /** Whether the view shows only a part of the board. */
   zoomed: boolean;
 }
@@ -367,13 +378,13 @@ export class Hud {
     this.html("learning", bar, damageBar(sharesOf(dealt)));
   }
 
-  private labels(labels: HudState["labels"]) {
+  private labels(labels: Label[]) {
     const host = el(this.root, ".labels");
     while (host.children.length > labels.length) host.lastChild!.remove();
-    labels.forEach(({ at, text, near, below }, i) => {
+    labels.forEach(({ at, text, near, below, boost }, i) => {
       const label = (host.children[i] ?? host.appendChild(document.createElement("span"))) as HTMLElement;
       if (label.textContent !== text) label.textContent = text;
-      label.className = near ? "near" : "";
+      label.className = `${near ? "near" : ""}${boost ? ` boost ${boost}` : ""}`;
       label.style.transform = `translate(${Math.round(at.x)}px, ${Math.round(at.y)}px) translate(-50%, ${below ? 0 : -100}%)`;
     });
   }
@@ -407,8 +418,8 @@ export class Hud {
       if (graft) graftNote = note(genome!, `${second ? "Mutation II: " : ""}${graftText(graft)}`) + (other ? note(twin!, graftText(other)) : "");
       const fitted = mission.parts?.[unit.kind];
       if (fitted?.length) graftNote += `<p class="fitted">${fitted.map((p) => PARTS[p].name).join(", ")}</p>`;
-      const cell = cellText(mission.map.cells[unit.y * mission.map.width + unit.x], mission.mods);
-      if (cell) cellNote = `<p class="cell">${cell}</p>`;
+      const ground = groundOf(mission, unit);
+      if (ground) cellNote = `<p class="cell${ground.helps ? "" : " idle"}">${groundText(ground, mission.mods)}</p>`;
       cost = up?.cost;
       const verdict = verdictOf(mission, unit.kind, unit);
       if (verdict) verdictNote = `<p class="verdict ${verdict.factor < 1 ? "bad" : "good"}">${verdict.text}</p>`;

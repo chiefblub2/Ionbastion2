@@ -147,10 +147,11 @@ export class Telemetry {
   speed(speed: number) {
     this.tell("game.speed", { ...momentOf(this.page().game), speed });
   }
-  hinted(hint: string) {
+  /** `wave` only for hints of a mission. */
+  hinted(hint: string, wave?: number) {
     if (hint === this.hint) return;
     this.hint = hint;
-    this.tell("hint.show", { hint, wave: this.page().game.state.wave });
+    this.tell("hint.show", { hint, ...(wave !== undefined && { wave }) });
   }
 
   /** What broke and where, without addresses. */
