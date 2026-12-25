@@ -6,6 +6,7 @@ import { burrowOf, hardshipOf, callersOf, isBelow, phaseOf, veilOn } from "../si
 import { kindsIn } from "../content/race";
 import { dist, pointAt } from "../sim/path";
 import { towerStats } from "../sim/combat";
+import { boostsFor, groundOf } from "../sim/ground";
 import { STEP, type Game } from "../sim/game";
 import { linking, linksOf } from "../sim/links";
 import { type Squad, placeOf } from "../sim/troops";
@@ -196,7 +197,7 @@ export class BoardView {
   /** What the player is about to place, or nothing. */
   preview(kind: TowerKind | "drill" | undefined, at?: Point, ok = true) {
     this.terrain.setBuild(!!kind);
-    this.spots.show(kind === "drill" ? this.game.state.deposits.filter((d) => !this.game.drillBlocked(d.x, d.y)) : []);
+    this.spots.show(!kind ? [] : kind === "drill" ? this.game.state.deposits.filter((d) => !this.game.drillBlocked(d.x, d.y)) : boostsFor(this.game, kind).flatMap((b) => b.at));
     this.plan = kind && kind !== "drill" && at && ok ? { kind, at } : undefined;
     if (!kind || !at) {
       if (this.ghost) this.stage.scene.remove(this.ghost.model.root);
@@ -215,7 +216,8 @@ export class BoardView {
       this.ghost = { key: kind, model };
       this.stage.scene.add(model.root);
     }
-    this.ghostMaterial.color.set(ok ? 0x59d9ff : 0xff3b47);
+    const better = ok && kind !== "drill" && groundOf(this.game.mission, { kind, ...at })?.helps;
+    this.ghostMaterial.color.set(!ok ? 0xff3b47 : better ? 0x5affc4 : 0x59d9ff);
     this.ghost.model.root.position.copy(this.toWorld(at, cellHeight(this.map, at.x, at.y)));
     this.range.show(at, kind === "drill" ? 0 : towerStats(this.game.mission, { kind, level: 1, ...at }).range, ok);
   }

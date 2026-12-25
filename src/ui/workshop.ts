@@ -10,6 +10,7 @@ import { fitOf } from "../sim/fit";
 import { type Genes, genesOf, graftsOf, pierceOf } from "../sim/mutation";
 import type { Genome, PartId, Slot, TowerKind } from "../sim/types";
 import { genomeBadge, genomeSign } from "./genome";
+import type { ShopHint } from "./guide";
 import { change, graftShort, graftText, partEffects, partText, resistText, roman, shopRows, targetText } from "./facts";
 
 export type Place = Slot | "genome";
@@ -22,6 +23,10 @@ export interface Bench {
   level: number;
   /** It opened by itself, on the way to the next mission. */
   auto?: boolean;
+  /** The first visit: hints lead through it. */
+  guide?: boolean;
+  /** Whether the player has chosen a tower or an option since it opened. */
+  looked?: boolean;
 }
 /** The genome comes first: nothing else changes a tower as much. */
 const PLACES: Place[] = ["genome", ...SLOTS];
@@ -58,7 +63,7 @@ export const opensShop = (from: Run | undefined, to: Run) =>
   !!from && from.seed === to.seed && to.phase === "map" && (from.phase !== "map" || from.column !== to.column) && actOf(to)[to.column].some((s) => s.kind === "mission") && canSpend(to);
 
 /** Whether the player could pay for what is tried on, or has it already. */
-export const affordable = (run: Run, { tower, pick }: Bench) => !!pick && (isGenome(pick) ? canSplice(run, tower, pick) : owns(run, tower, pick) || !!billOf(run, tower));
+export const affordable = (run: Run, { tower, pick }: Pick<Bench, "tower" | "pick">) => !!pick && (isGenome(pick) ? canSplice(run, tower, pick) : owns(run, tower, pick) || !!billOf(run, tower));
 
 /** What the large model shows: the tower with the option on it, and which piece of it is new. */
 export function exhibitOf(run: Run, bench: Bench): { kind: TowerKind; level: number; genes: Genes; fresh?: PartId | "genome" | "twin" } {
@@ -125,19 +130,19 @@ function optionsHtml(run: Run, { tower, place, pick }: Bench) {
 }
 
 /** The three genomes, always in sight above the parts: what each would make of this tower. */
-function genesHtml(run: Run, { tower, pick }: Bench) {
+function genesHtml(run: Run, { tower, pick }: Bench, hinted: boolean) {
   const { genome, second: full, twin } = genesOf(run, tower);
   return `<section class="genes${genome ? " grown" : ""}"${genome ? ` style="--g:${GENOMES[genome].color}"` : ""}><header><h3>Genome</h3><b>${inside(run, tower, "genome") ?? "None yet"}</b></header>
     <div role="group" aria-label="Genome">${GENOME_KINDS.map((g) => {
       const first = g === genome;
       const on = first || g === twin;
       const graft = HYBRIDS[tower][g];
-      return `<button class="gene${g === pick ? " picked" : ""}${on ? " fitted" : canSplice(run, tower, g) ? " can" : ""}" data-pick="${g}" aria-pressed="${g === pick}" style="--g:${GENOMES[g].color}">${genomeSign(g)}<b>${GENOMES[g].name}</b><small>${graftShort(first && full ? second(graft) : graft)}</small></button>`;
+      return `<button class="gene${g === pick ? " picked" : ""}${on ? " fitted" : canSplice(run, tower, g) ? ` can${hinted ? " hinted" : ""}` : ""}" data-pick="${g}" aria-pressed="${g === pick}" style="--g:${GENOMES[g].color}">${genomeSign(g)}<b>${GENOMES[g].name}</b><small>${graftShort(first && full ? second(graft) : graft)}</small></button>`;
     }).join("")}</div></section>`;
 }
 
 /** Whether nothing was bought in this run yet. */
-const untouched = (run: Run) => !Object.keys(run.owned ?? {}).length && !Object.keys(run.hybrids).length;
+export const untouched = (run: Run) => !Object.keys(run.owned ?? {}).length && !Object.keys(run.hybrids).length;
 
 /** What the option does, for screens too small to say it on every one of them. */
 function aboutOf(run: Run, { tower, place, pick, auto }: Bench) {
@@ -160,10 +165,10 @@ function badges(run: Run, tower: TowerKind) {
 }
 
 /** The one button that acts, and why it may not. */
-function actHtml(run: Run, { tower, place, pick }: Bench) {
+function actHtml(run: Run, { tower, place, pick }: Bench, hinted: boolean) {
   const button = (text: string, off = false, plain = false) => {
     const gene = isGenome(pick) && !off;
-    return `<button class="go${plain ? " plain" : ""}${gene ? " mutate" : ""}" data-a="install"${gene ? ` style="--g:${GENOMES[pick].color}"` : ""}${off ? " disabled" : ""}>${gene ? genomeSign(pick) : ""}${text}</button>`;
+    return `<button class="go${plain ? " plain" : ""}${gene ? " mutate" : ""}${hinted ? " hinted" : ""}" data-a="install"${gene ? ` style="--g:${GENOMES[pick].color}"` : ""}${off ? " disabled" : ""}>${gene ? genomeSign(pick) : ""}${text}</button>`;
   };
   if (!pick) return button(place === "genome" ? "Choose a genome" : "Choose a part", true, true);
   if (isGenome(pick)) {
@@ -180,26 +185,28 @@ function actHtml(run: Run, { tower, place, pick }: Bench) {
   return bill ? button(`Install · ${billText(bill)}`) : button(`Needs ${price} genome${price > 1 ? "s" : ""}`, true);
 }
 
-export function workshopHtml(run: Run, bench: Bench, icon: (kind: TowerKind) => string, genomes: string) {
+export function workshopHtml(run: Run, bench: Bench, icon: (kind: TowerKind) => string, genomes: string, hint?: ShopHint) {
+  const at = (place: ShopHint["at"]) => (hint?.at === place ? " hinted" : "");
   const { tower, place, level } = bench;
   const def = TOWERS[tower];
   const name = graftsOf(run, tower)[0]?.name ?? def.name;
   const own = genesOf(run, tower).genome;
-  return `<div class="panel strip"><b class="game">Workshop</b><span class="genomes">${genomes}</span><button class="${bench.auto && !canSpend(run) ? "done" : ""}" data-a="close-shop">${bench.auto ? "Continue" : "Back"}</button></div>
-  <div class="shop">
-    <nav class="panel racks" aria-label="Towers">${towersOf(run).map((t) => `<button data-rack="${t}" class="${t === tower ? "on" : ""}" aria-pressed="${t === tower}" title="${TOWERS[t].name}"><img src="${icon(t)}" alt=""><span>${TOWERS[t].name}</span>${badges(run, t)}<i>${SLOTS.map((p) => `<u class="${inside(run, t, p) ? "on" : ""}"></u>`).join("")}</i></button>`).join("")}</nav>
+  return `<div class="panel strip"><b class="game">Workshop</b><span class="genomes">${genomes}</span><button class="${bench.auto && !canSpend(run) ? "done" : ""}${at("close")}" data-a="close-shop">${bench.auto ? "Continue" : "Back"}</button></div>
+  <div class="shop${hint ? " guided" : ""}">
+    <nav class="panel racks${at("racks")}" aria-label="Towers">${towersOf(run).map((t) => `<button data-rack="${t}" class="${t === tower ? "on" : ""}" aria-pressed="${t === tower}" title="${TOWERS[t].name}"><img src="${icon(t)}" alt=""><span>${TOWERS[t].name}</span>${badges(run, t)}<i>${SLOTS.map((p) => `<u class="${inside(run, t, p) ? "on" : ""}"></u>`).join("")}</i></button>`).join("")}</nav>
+    ${hint ? `<p class="panel lesson" role="status">${hint.step ? `<b>${hint.step}/3</b>` : ""}<span>${hint.text}</span></p>` : ""}
     <section class="stand"><div class="turntable" data-turn></div>
       <header><h1${own ? ` style="color:${GENOMES[own].color}"` : ""}>${name}</h1><p>${def.type ? `<span class="type ${def.type}">${def.type} damage</span> · ` : ""}${targetText(def)}</p></header>
       <div class="seg3 grades" role="group" aria-label="Level">${Array.from({ length: topOf(run) }, (_, i) => `<button data-grade="${i + 1}" class="${level === i + 1 ? "on" : ""}" aria-pressed="${level === i + 1}">${i ? "" : "<span>Level</span> "}${roman(i + 1)}</button>`).join("")}</div>
     </section>
     <section class="panel outfit">
-      ${genesHtml(run, bench)}
-      <div class="slots" role="group" aria-label="Slots">${SLOTS.map((p) => {
+      ${genesHtml(run, bench, !!at("genes"))}
+      <div class="slots${at("slots")}" role="group" aria-label="Slots">${SLOTS.map((p) => {
         const has = inside(run, tower, p);
         return `<button data-place="${p}" class="${p === place ? "on" : ""}${has ? " full" : ""}" aria-pressed="${p === place}"><small>${slotName(tower, p)}</small><b>${has ?? "Empty"}</b></button>`;
       }).join("")}</div>
       <div class="details">${optionsHtml(run, bench)}<p class="about${place === "genome" ? " of-genome" : ""}">${aboutOf(run, bench)}</p>${valuesHtml(run, bench)}</div>
-      ${actHtml(run, bench)}
+      ${actHtml(run, bench, !!at("go"))}
       <p class="dim all">Applies to all ${def.name === "Flak" ? "Flak towers" : `${def.name}s`} for the rest of the run.</p>
     </section>
   </div>`;

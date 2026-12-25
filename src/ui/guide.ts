@@ -1,5 +1,8 @@
 import { TOWERS } from "../content/towers";
+import { GENOMES, GENOME_KINDS } from "../content/genomes";
+import type { Run } from "../run/run";
 import type { State, TowerKind } from "../sim/types";
+import { type Bench, affordable, canSpend, untouched } from "./workshop";
 
 export interface Hint {
   /** Names it for the data layer, whatever the text says. */
@@ -31,4 +34,35 @@ export function guideOf(s: State, seen: Seen, touch = false, first: TowerKind = 
   if (s.wave <= 2) return s.status === "ready" ? { id: "next", at: "wave", text: "Drills only work during waves. Start the next wave." } : { id: "mining", text: "Your drill is mining ore. You can spend it right away." };
   if (!seen.selected) return { id: "upgrade", text: `${tap} a tower to upgrade it or change its target.` };
   if (s.kills) return { id: "adapt", text: "Aliens become resistant to the damage type you use most. Use different towers." };
+}
+
+export interface ShopHint {
+  id: string;
+  text: string;
+  /** Which of the three steps to the first purchase it is. */
+  step?: number;
+  /** What it speaks of. */
+  at: "racks" | "genes" | "go" | "slots" | "close";
+}
+
+/** The way through the first visit to the workshop: a tower, a genome, the purchase, and what comes after. */
+export function shopGuideOf(run: Run, { tower, pick, looked, auto }: Bench, touch = false): ShopHint {
+  const count = GENOME_KINDS.reduce((sum, g) => sum + run.genomes[g], 0);
+  const tap = touch ? "Tap" : "Click";
+  const name = TOWERS[tower].name;
+  const mine = GENOME_KINDS.filter((g) => run.genomes[g]).map((g) => GENOMES[g].name).join(" or ");
+  const leave = `Press ${auto ? "Continue" : "Back"}`;
+  const bought = !untouched(run);
+  if (!bought && !canSpend(run)) return { id: "shop-empty", at: "close", text: "Genomes upgrade your towers here. You get them for every mission you win." };
+  if (pick) {
+    const genome = pick in GENOMES;
+    if (affordable(run, { tower, pick })) return { id: "shop-buy", at: "go", ...(!bought && { step: 3 }), text: `Green is what you gain. Press ${genome ? "Mutate" : "Install"} to buy it for every ${name} in this run.` };
+    return { id: "shop-price", at: "genes", ...(!bought && { step: 2 }), text: `You don't have enough genomes for this one. ${tap} ${mine} instead.` };
+  }
+  if (!bought) {
+    if (!looked) return { id: "shop-tower", at: "racks", step: 1, text: `You won ${count === 1 ? "a genome" : `${count} genomes`}. Use ${count === 1 ? "it" : "them"} to upgrade a tower. ${tap} the tower you build most.` };
+    return { id: "shop-genome", at: "genes", step: 2, text: `${tap} ${mine} to see what it does to the ${name}. Trying is free.` };
+  }
+  if (canSpend(run)) return { id: "shop-more", at: "slots", text: `You have ${count} genome${count > 1 ? "s" : ""} left. Upgrade another tower, buy a weapon part here, or save ${count > 1 ? "them" : "it"}. ${leave} when you are done.` };
+  return { id: "shop-done", at: "close", text: `Upgrade complete. ${leave} when you are done. You can come back from the map.` };
 }

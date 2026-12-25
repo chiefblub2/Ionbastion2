@@ -136,6 +136,7 @@ kbd { font: 600 11px/1 "Chakra Petch", monospace; color: var(--dim); }
 .hinted { animation: hinted 1.4s ease-in-out infinite; } @keyframes hinted { 50% { box-shadow: 0 0 0 2px var(--ion), 0 0 22px rgb(89 217 255 / 0.55); } }
 @media (prefers-reduced-motion: reduce) { .hinted { animation: none; box-shadow: 0 0 0 2px var(--ion), 0 0 14px rgb(89 217 255 / 0.4); } .float { animation-name: fade; } @keyframes fade { 60% { opacity: 1; } to { opacity: 0; } } }
 .labels span { position: absolute; left: 0; top: 0; padding: 1px 7px; border-radius: 3px; font-size: 13px; font-weight: 600; white-space: nowrap; color: var(--ore); background: rgb(6 16 18 / 0.72); }
+.labels .boost { color: var(--good); } .labels .boost.near { outline-color: var(--good); color: var(--text); } .labels .boost.no { outline-color: var(--line); color: var(--dim); } .card .cell.idle { color: var(--dim); }
 .labels .near { z-index: 1; color: var(--text); background: #0b1a20; outline: 1px solid var(--ore); }
 .card .verdict { padding: 6px 10px; border-left: 2px solid currentColor; background: rgb(255 255 255 / 0.05); font-size: 14px; } .card .verdict.good { color: var(--good); } .card .verdict.bad { color: #ff8a92; }
 /* Everything that is active in this mission. */

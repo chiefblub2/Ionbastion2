@@ -2,9 +2,10 @@ import { expect, test } from "vitest";
 import { GENOME_KINDS } from "../content/genomes";
 import { SLOTS, partsFor } from "../content/parts";
 import { towersOf } from "../content/builders";
-import { type Run, buyPart, choose, leaveCamp, stopOf, takeRelic } from "../run/run";
+import { type Run, buyPart, choose, leaveCamp, splice, stopOf, takeRelic } from "../run/run";
 import { homeRun, onPaper, wayInto } from "../run/sample";
 import { rewardSteps } from "./screens";
+import { shopGuideOf } from "./guide";
 import { canSpend, openBench, opensShop, workshopHtml } from "./workshop";
 
 const poor = (run: Run): Run => ({ ...run, genomes: { chitin: 0, spore: 0, synapse: 0 } });
@@ -51,4 +52,21 @@ test("the three genomes are in sight whatever slot is open, and say what they do
     const html = workshopHtml(map, { tower: towersOf(map)[0], place, level: 1 }, () => "", "");
     for (const g of GENOME_KINDS) expect(html).toContain(`data-pick="${g}"`);
   }
+});
+
+test("the first visit leads from a tower over a genome to the purchase, then on", () => {
+  const run: Run = { ...map, hybrids: {}, owned: {}, parts: {}, genomes: { chitin: 1, spore: 0, synapse: 0 } };
+  const bench = { ...openBench(run), guide: true, auto: true };
+  const hint = (over = {}, r = run) => shopGuideOf(r, { ...bench, ...over });
+  expect(hint()).toMatchObject({ at: "racks", step: 1 });
+  expect(hint({ looked: true })).toMatchObject({ at: "genes", step: 2 });
+  expect(hint({ looked: true }).text).toContain("Chitin");
+  expect(hint({ looked: true, pick: "spore" })).toMatchObject({ id: "shop-price", at: "genes" });
+  expect(hint({ looked: true, pick: "chitin" })).toMatchObject({ at: "go", step: 3 });
+  const grown = splice(run, bench.tower, "chitin");
+  expect(hint({ looked: true }, grown)).toMatchObject({ id: "shop-done", at: "close" });
+  expect(hint({ looked: true }, { ...grown, genomes: run.genomes })).toMatchObject({ id: "shop-more", at: "slots" });
+  expect(hint({}, poor(run)).at).toBe("close");
+  expect(workshopHtml(run, bench, () => "", "", hint())).toContain("lesson");
+  expect(workshopHtml(run, bench, () => "", "")).not.toMatch(/lesson|hinted/);
 });

@@ -219,12 +219,28 @@ export const mutationName = (kind: MutationKind, level: number) => `${MUTATIONS[
 /** What aliens take from a tower at the moment. */
 export const hardshipText = ({ cold, dust }: Record<Hardship, number>) => [cold && `fires ${percent(cold)} slower`, dust && `${percent(dust)} less range`].flatMap((t) => t || []);
 
+/** The bonus of a cell in a few words, for the board. */
+export function cellShort(cell: CellKind, { ground = 1, bypass }: Partial<Mods> = {}) {
+  if (cell === "ice") return `Slows by ${percent((1 - ICE_SLOW.factor) * ground)}`;
+  if (cell === "ruin") return `+${percent(RUIN_BOUNTY * ground)} ore`;
+  if (cell === "nerve") return "Ignores resistances";
+  if (cell === "vent") return `+${ventRate(ground)}% fire rate`;
+  if (cell === "raised") return `+${num(RAISED_RANGE * ground)} range${bypass ? ", ignores resistances" : ""}`;
+  return "";
+}
+const ventRate = (ground: number) => num((1 / (1 - (1 - VENT_PACE) * ground) - 1) * 100);
+/** What a cell gives the tower on it, or that it gives this one nothing. */
+export function groundText({ cell, helps }: { cell: CellKind; helps: boolean }, mods?: Partial<Mods>) {
+  const text = cellText(cell, mods) ?? "";
+  return helps ? text : `${text.split(":")[0]}: no bonus for this tower`;
+}
+
 /** What the cell under a tower gives it. */
 export function cellText(cell: CellKind, { ground = 1, bypass }: Partial<Mods> = {}) {
   if (cell === "ice") return `Ice cell: hits slow the target by ${percent((1 - ICE_SLOW.factor) * ground)}`;
   if (cell === "ruin") return `Ruin: kills give ${percent(RUIN_BOUNTY * ground)} more ore`;
   if (cell === "nerve") return "Nerve cell: ignores all alien resistances";
-  if (cell === "vent") return `Heat vent: fires ${num((1 / (1 - (1 - VENT_PACE) * ground) - 1) * 100)}% faster`;
+  if (cell === "vent") return `Heat vent: fires ${ventRate(ground)}% faster`;
   if (cell === "raised") return `Raised cell: +${num(RAISED_RANGE * ground)} range${bypass ? ", ignores all alien resistances" : ""}`;
 }
 export const resistText = (pierce: number) => (pierce < 1 ? `Ignores ${percent(pierce)} of alien resistances` : "Ignores all alien resistances");

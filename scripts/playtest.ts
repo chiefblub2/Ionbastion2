@@ -70,11 +70,11 @@ async function open(run?: Run) {
     await settle(150);
   };
   /** A cell in the middle of the board, away from the panels, that satisfies a test. */
-  const find = (what: "free" | "path" | "ore") =>
+  const find = (what: "free" | "path" | "ore" | "raised") =>
     page.evaluate((what) => {
       const { game } = (window as never as Hook).__xeno;
       const { map } = game.mission;
-      const spots = what === "ore" ? [...map.deposits] : map.cells.map((_, i) => ({ x: i % map.width, y: Math.floor(i / map.width) })).filter((p) => (what === "free" ? !game.blocked(p.x, p.y) : map.cells[p.y * map.width + p.x] === "path"));
+      const spots = what === "ore" ? [...map.deposits] : map.cells.map((_, i) => ({ x: i % map.width, y: Math.floor(i / map.width) })).filter((p) => (what === "free" ? !game.blocked(p.x, p.y) : map.cells[p.y * map.width + p.x] === what));
       const off = (p: { x: number; y: number }) => Math.abs(p.x - 8) + Math.abs(p.y - 5) * 1.6;
       const { x, y } = spots.sort((a, b) => off(a) - off(b))[0];
       return { x, y };
@@ -223,11 +223,18 @@ async function colony({ recorded, page, errors, reload, settle, state, click, fi
   await toRelics();
   await page.click(".relic >> nth=0");
   assert.match(await page.locator(".about").innerText(), /Any genome adds an effect/);
+  const lesson = page.locator(".lesson");
+  assert.match(await lesson.innerText(), /^1\/3/);
+  assert.ok(await page.locator(".racks.hinted").count());
   await page.click('[data-rack="mortar"]');
+  assert.match(await lesson.innerText(), /^2\/3\s[^]*to the Mortar/);
+  assert.equal(await page.locator(".gene.hinted").count(), await page.locator(".gene.can").count());
   await page.click('[data-place="barrel"]');
   await page.click(".option >> nth=0");
+  assert.match(await lesson.innerText(), /^3\/3\s[^]*Press Install/);
   assert.equal(await page.locator('[data-a="close-shop"].done').count(), 0);
   await page.click('[data-a="install"]');
+  assert.match(await lesson.innerText(), /Press Continue/);
   assert.equal(await page.locator('[data-a="close-shop"].done').innerText(), "Continue");
   await page.click('[data-a="close-shop"]');
   step("the workshop opens by itself and leads on to the map");
@@ -247,8 +254,14 @@ async function colony({ recorded, page, errors, reload, settle, state, click, fi
   assert.ok(!(await visible(".news")));
   await page.keyboard.press("1");
   await settle(150);
+  assert.ok((await page.locator(".labels .boost.yes").count()) > 0, "the cells that help a tower are not marked");
+  const cell = await page.evaluate((p) => (window as never as Hook).__xeno.view.project(p), await find("raised"));
+  await page.mouse.move(cell.x, cell.y);
+  await settle(150);
+  assert.match(await page.locator(".labels .near").innerText(), /^Raised cell: \+[\d.]+ range$/);
   await page.keyboard.press("Escape");
   await settle(150);
+  assert.equal(await page.locator(".labels .boost").count(), 0);
   assert.ok(!(await visible(".news")), "the news come back after a tool was put away");
   await page.keyboard.press("n");
   await settle(150);
@@ -286,6 +299,7 @@ async function colony({ recorded, page, errors, reload, settle, state, click, fi
   assert.ok(await page.locator('[data-a="repair"]').isDisabled());
   step("a camp gives genomes instead of the repair");
   await page.click('[data-a="shop"]');
+  assert.equal(await page.locator(".lesson").count(), 0, "the hints of the workshop come back");
   const install = page.locator('[data-a="install"]');
   await page.click('[data-place="barrel"]');
   await page.click('[data-pick="long-rail"]');

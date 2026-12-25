@@ -15,11 +15,12 @@ import { wavesOf } from "../run/waves";
 import { type Genes, genesOf } from "../sim/mutation";
 import type { AlienKind, BuilderId, GameMap, Genome, MutationKind, PartId, RaceId, RelicKind, Swarm, TowerKind } from "../sim/types";
 import { UNSAVED, alienTraits, mutationName, mutationParts, mutationText, roman, specialText } from "./facts";
+import { shopGuideOf } from "./guide";
 import { byKeys } from "./keys";
 import { matchHtml, towersHtml } from "./swarm";
 import { genomeChip, genomeSign } from "./genome";
 import type { ScreenName } from "../telemetry/events";
-import { type Bench, type Place, affordable, canSpend, exhibitOf, openBench, opensShop, workshopHtml } from "./workshop";
+import { type Bench, type Place, affordable, canSpend, exhibitOf, openBench, opensShop, untouched, workshopHtml } from "./workshop";
 
 export interface ScreenActions {
   start: (difficulty: number, builder: BuilderId) => void;
@@ -41,6 +42,8 @@ export interface ScreenActions {
   preview: (tower: TowerKind, option: PartId | Genome, affordable: boolean) => void;
   /** Shows a tower in the workshop; without one the board comes back. */
   exhibit: (what?: ReturnType<typeof exhibitOf>) => void;
+  /** Names the hint of the workshop on the screen. */
+  hinted: (id: string) => void;
   /** Turns it, in radians. */
   turn: (by: number) => void;
   repair: () => void;
@@ -60,6 +63,10 @@ export interface Keep {
   /** Chosen last. */
   difficulty: number;
   builder: BuilderId;
+  /** Whether this device has bought something in the workshop before. */
+  outfitted: boolean;
+  /** Whether the player uses fingers. */
+  touch: boolean;
 }
 type Icon = (kind: TowerKind, genes?: Genes) => string;
 /** Pictures of the towers as this run has them. */
@@ -288,16 +295,16 @@ export class Screens {
       if (relic) return actions.relic(relic as RelicKind);
       if (gather) return actions.gather(gather as Genome);
       if (a === "shop" || a === "close-shop") {
-        this.bench = a === "shop" ? openBench(this.run!) : undefined;
+        this.bench = a === "shop" ? this.enter(this.run!) : undefined;
         this.visited ||= a === "shop" && this.run!.phase === "camp";
         this.root.scrollTop = 0;
         return this.draw();
       }
       if (this.bench) {
         const { bench } = this;
-        if (rack) this.bench = { ...bench, tower: rack as TowerKind, pick: undefined };
+        if (rack) this.bench = { ...bench, tower: rack as TowerKind, pick: undefined, looked: true };
         if (place) this.bench = { ...bench, place: place as Place, pick: undefined };
-        if (pick) this.bench = { ...bench, pick: pick === bench.pick ? undefined : (pick as Bench["pick"]) };
+        if (pick) this.bench = { ...bench, pick: pick === bench.pick ? undefined : (pick as Bench["pick"]), looked: true };
         if (grade) this.bench = { ...bench, level: Number(grade) };
         if (pick && this.bench.pick) actions.preview(this.bench.tower, this.bench.pick, affordable(this.run!, this.bench));
         if (rack || place || pick || grade) return this.draw();
@@ -344,6 +351,11 @@ export class Screens {
     });
   }
 
+  /** Opens the workshop, with hints until something was bought on this device for the first time. */
+  private enter(run: Run): Bench {
+    return { ...openBench(run), ...(!this.keep().outfitted && untouched(run) && { guide: true }) };
+  }
+
   /** Buys or fits what the player has tried on. It is on the model already, so nothing lights up again. */
   private install(tower: TowerKind, pick: PartId | Genome) {
     this.bench = { ...this.bench!, pick: undefined };
@@ -356,7 +368,7 @@ export class Screens {
     if (run?.phase !== this.run?.phase || run?.column !== this.run?.column || run?.act !== this.run?.act) this.step = 0;
     const same = screen === "run" && !!run && run.phase === this.run?.phase && run.column === this.run.column && run.act === this.run.act;
     if (!same || !inWorkshop(run)) this.bench = undefined;
-    if (screen === "run" && this.screen === "run" && run && opensShop(this.run, run) && !this.visited) this.bench = { ...openBench(run), auto: true };
+    if (screen === "run" && this.screen === "run" && run && opensShop(this.run, run) && !this.visited) this.bench = { ...this.enter(run), auto: true };
     if (!same) this.visited = false;
     this.screen = screen;
     this.run = run;
@@ -442,7 +454,9 @@ export class Screens {
     }
     if (this.bench) {
       this.root.className = "screen in-shop";
-      this.root.innerHTML = workshopHtml(run, this.bench, own(run, this.icon), GENOME_KINDS.map((g) => genomeChip(g, run.genomes[g])).join(""));
+      const hint = this.bench.guide ? shopGuideOf(run, this.bench, keep.touch) : undefined;
+      if (hint) this.actions.hinted(hint.id);
+      this.root.innerHTML = workshopHtml(run, this.bench, own(run, this.icon), GENOME_KINDS.map((g) => genomeChip(g, run.genomes[g])).join(""), hint);
       return;
     }
     const body =
