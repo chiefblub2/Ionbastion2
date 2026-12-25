@@ -9,9 +9,9 @@ import { type Finish, Parts, ball, gem, limb, ring, slab, turned } from "./surfa
 
 type Spot = [number, number, number];
 
-/** Lets a genome take over a tower: roots around its foot, organs on its back, and something that holds the barrel. More of it with every level. `guest`: a second genome, which finds the roots of the first. */
+/** Lets a genome take over a tower: roots around its foot, organs on its back, and something that holds the barrel. All of it stays close to the foot: what reaches further makes the whole foot smaller (`keepToCell`). More of it with every level. `guest`: a second genome, which finds the roots of the first. */
 export function grow({ base, head, barrel, headY, barrelAt, muzzle, docks }: Design, kind: TowerKind, genome: Genome, level: number, guest = false) {
-  const glow: Finish = { color: new Color(GENOMES[genome].color).getHex(), rough: 0.2, glow: genome === "spore" ? 0.8 : 1.4 };
+  const glow: Finish = { color: new Color(GENOMES[genome].color).getHex(), rough: 0.2, glow: genome === "spore" ? 0.5 : 1.2 };
   const skin: Finish = { ...FLESH, color: 0x52265a };
   const horn: Finish = { ...BONE, color: 0xd9c19c };
   const tall = kind === "arc" || kind === "cryo" || !!docks;
@@ -19,45 +19,45 @@ export function grow({ base, head, barrel, headY, barrelAt, muzzle, docks }: Des
   // Roots reach over the ground and grip the foot.
   if (!guest) for (let i = 0; i < 6 + level; i++) {
     const a = (i / (6 + level)) * 6.283 + 0.3;
-    base.add(limb([at(a + 0.35, 0.78, -0.03), at(a + 0.15, 0.6, 0.06), at(a, 0.46, 0.15), at(a - 0.3, 0.3, 0.22 + (i % 3) * 0.06)], 0.05, 0.022, 6, 9), skin);
+    base.add(limb([at(a + 0.35, 0.56, -0.03), at(a + 0.15, 0.5, 0.06), at(a, 0.43, 0.15), at(a - 0.3, 0.3, 0.22 + (i % 3) * 0.06)], 0.045, 0.022, 6, 9), skin);
   }
   if (genome === "chitin") {
     // Overlapping scales close around the foot, great horns stand over them.
     for (let i = 0; i < 9; i++) {
       const a = (i / 9) * 6.283;
-      base.add(slab([[-0.05, -0.04], [0.07, 0], [0.05, 0.2 + level * 0.03], [-0.06, 0.33 + level * 0.04]], 0.27, 0.025), i % 3 ? { color: 0x4b3129, rough: 0.28, skin: "chitin" } : horn, { at: at(a, 0.47, 0.03), rot: [0, -a, 0.3] });
+      base.add(slab([[-0.05, -0.04], [0.07, 0], [0.05, 0.2 + level * 0.03], [-0.06, 0.33 + level * 0.04]], 0.27, 0.025), i % 3 ? { color: 0x4b3129, rough: 0.28, skin: "chitin" } : horn, { at: at(a, 0.44, 0.03), rot: [0, -a, 0.3] });
     }
     const horns = 2 + level;
     for (let i = 0; i < horns; i++) {
       const a = (i / horns) * 6.283 + 0.5;
       const h = 0.5 + level * 0.1 + (tall ? 0.25 : 0);
-      base.add(limb([at(a, 0.46, 0.05), at(a, 0.66, h * 0.45), at(a, 0.6, h * 0.8), at(a, 0.42, h)], 0.075, 0.006, 7, 10), horn);
+      base.add(limb([at(a, 0.44, 0.05), at(a, 0.52, h * 0.45), at(a, 0.48, h * 0.8), at(a, 0.36, h)], 0.065, 0.006, 7, 10), horn);
     }
     if (tall) base.around(6, ball(0.05, 9), glow, { radius: 0.43, at: [0, 0.3, 0], start: 0.2 });
     else for (const side of [-1, 1]) {
       // Jaws hold the barrel.
-      const wide = kind === "mortar" || kind === "flak" ? 0.42 : 0.17;
+      const wide = kind === "mortar" || kind === "flak" ? 0.34 : 0.17;
       barrel.add(limb([[muzzle * 0.25, -0.05, side * wide * 0.8], [muzzle * 0.7, 0, side * (wide + 0.13)], [muzzle + 0.08, 0, side * (wide + 0.06)], [muzzle + 0.24, 0, side * wide * 0.45]], 0.062, 0.008, 7, 12), horn);
       for (let k = 0; k < 3; k++) barrel.add(limb([[muzzle * 0.72 + k * 0.11, 0, side * (wide + 0.11 - k * 0.02)], [muzzle * 0.76 + k * 0.12, 0, side * (wide + 0.0)]], 0.026, 0.003, 5, 3), horn);
       head.add(limb([[-0.2, 0.2, side * 0.12], [-0.42, 0.42, side * 0.2], [-0.34, 0.72 + level * 0.04, side * 0.24]], 0.065, 0.006, 7, 9), horn);
     }
   } else if (genome === "spore") {
-    // Swollen sacs crowd the foot; caps on stalks lean over it.
+    // Sacs sit around the foot, low enough to leave the weapon free; caps on stalks stand between them.
     for (let i = 0; i < 6 + level * 2; i++) {
       const a = i * 2.4;
-      const r = 0.075 + ((i * 5) % 4) * 0.02 + level * 0.006;
-      base.add(ball(r, 10), i % 3 === 1 ? skin : glow, { at: at(a, 0.45 + (i % 2) * 0.09, r * 0.8), scale: [1, 1.15, 1] });
+      const r = 0.05 + ((i * 5) % 4) * 0.011 + level * 0.004;
+      base.add(ball(r, 10), i % 2 ? skin : glow, { at: at(a, 0.45 + (i % 2) * 0.05, r * 0.8), scale: [1, 1.15, 1] });
     }
     for (let i = 0; i < 2 + level; i++) {
       const a = (i / (2 + level)) * 6.283 + 0.9;
       const h = 0.34 + (i % 2) * 0.16 + level * 0.05 + (tall ? 0.15 : 0);
-      base.add(limb([at(a, 0.42, 0.05), at(a, 0.56, h * 0.6), at(a, 0.6, h)], 0.035, 0.022, 6, 8), skin);
-      base.add(turned([[0, 0.09], [0.09, 0.06], [0.15, -0.02], [0.12, -0.03], [0, 0.01]], 14), { ...skin, color: 0x7a3f86 }, { at: at(a, 0.6, h) });
-      base.add(ring(0.115, 0.018, 16), glow, { at: at(a, 0.6, h - 0.02) });
+      base.add(limb([at(a, 0.4, 0.05), at(a, 0.46, h * 0.6), at(a, 0.46, h)], 0.03, 0.022, 6, 8), skin);
+      base.add(turned([[0, 0.09], [0.06, 0.06], [0.1, -0.02], [0.08, -0.03], [0, 0.01]], 14), { ...skin, color: 0x7a3f86 }, { at: at(a, 0.46, h) });
+      base.add(ring(0.077, 0.014, 16), glow, { at: at(a, 0.46, h - 0.02) });
     }
     if (!tall) {
-      for (let i = 0; i < 3 + level; i++) head.add(ball(0.12 - (i % 3) * 0.022, 12), i % 3 === 2 ? skin : glow, { at: [-0.3 - (i % 2) * 0.09, 0.2 + Math.floor(i / 2) * 0.1, ((i % 3) - 1) * 0.14] });
-      for (let k = 0; k < 3; k++) barrel.add(ball(0.075 - k * 0.012, 9), glow, { at: [muzzle * (0.35 + k * 0.2), 0.1 - k * 0.012, (k % 2 ? 1 : -1) * 0.06] });
+      for (let i = 0; i < 3 + level; i++) head.add(ball(0.095 - (i % 3) * 0.018, 12), i % 3 === 2 ? skin : glow, { at: [-0.28 - (i % 2) * 0.07, 0.2 + Math.floor(i / 2) * 0.1, ((i % 3) - 1) * 0.14] });
+      for (let k = 0; k < 3; k++) barrel.add(ball(0.055 - k * 0.009, 9), glow, { at: [muzzle * (0.35 + k * 0.2), 0.1 - k * 0.012, (k % 2 ? 1 : -1) * 0.06] });
     }
   } else {
     // Nerves rise high over the tower and bend inwards, each with a spark at its end.
@@ -66,9 +66,9 @@ export function grow({ base, head, barrel, headY, barrelAt, muzzle, docks }: Des
     for (let i = 0; i < count; i++) {
       const a = (i / count) * 6.283 + 0.5;
       const up = h * (i % 2 ? 0.84 : 1);
-      base.add(limb([at(a, 0.45, 0.03), at(a + 0.1, 0.62, up * 0.4), at(a + 0.3, 0.6, up * 0.8), at(a + 0.55, 0.44, up)], 0.045, 0.014, 6, 12), skin);
-      base.add(ball(0.062, 11), glow, { at: at(a + 0.55, 0.44, up) });
-      base.add(limb([at(a, 0.45, 0.06), at(a + 0.08, 0.66, up * 0.4), at(a + 0.3, 0.63, up * 0.78)], 0.012, 0.012, 4, 9), glow);
+      base.add(limb([at(a, 0.42, 0.03), at(a + 0.1, 0.5, up * 0.4), at(a + 0.3, 0.48, up * 0.8), at(a + 0.55, 0.38, up)], 0.038, 0.014, 6, 12), skin);
+      base.add(ball(0.052, 11), glow, { at: at(a + 0.55, 0.38, up) });
+      base.add(limb([at(a, 0.43, 0.06), at(a + 0.08, 0.53, up * 0.4), at(a + 0.3, 0.51, up * 0.78)], 0.012, 0.012, 4, 9), glow);
     }
     if (!tall) {
       // A folded brain sits behind the breech and holds the barrel by a coiled nerve.

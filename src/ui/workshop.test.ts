@@ -5,7 +5,7 @@ import { towersOf } from "../content/builders";
 import { type Run, buyPart, choose, leaveCamp, stopOf, takeRelic } from "../run/run";
 import { homeRun, onPaper, wayInto } from "../run/sample";
 import { rewardSteps } from "./screens";
-import { canSpend, openBench, opensShop } from "./workshop";
+import { canSpend, openBench, opensShop, workshopHtml } from "./workshop";
 
 const poor = (run: Run): Run => ({ ...run, genomes: { chitin: 0, spore: 0, synapse: 0 } });
 const won = onPaper(homeRun(5), (r) => r.phase === "reward");
@@ -35,11 +35,20 @@ test("it waits until after a camp", () => {
   expect(opensShop(camp, leaveCamp(camp))).toBe(true);
 });
 
-test("it starts at a tower and a place the player can pay for", () => {
+test("it starts at a tower without a genome when the player can pay for one, then at a part", () => {
   const [first, second] = towersOf(map);
   const one: Run = { ...map, hybrids: {}, genomes: { chitin: 1, spore: 0, synapse: 0 } };
-  expect(openBench(one)).toMatchObject({ tower: first, place: SLOTS[0] });
-  const paid = { ...buyPart(one, first, partsFor(first, SLOTS[0])[0]), hybrids: { [first]: GENOME_KINDS[0] }, genomes: one.genomes };
-  expect(openBench(paid).tower).toBe(second);
-  expect(openBench(poor(map)).tower).toBe(first);
+  expect(openBench(one)).toMatchObject({ tower: first, place: "genome" });
+  expect(openBench({ ...one, hybrids: { [first]: GENOME_KINDS[0] } })).toMatchObject({ tower: second, place: "genome" });
+  const grown = { ...one, hybrids: Object.fromEntries(towersOf(map).map((t) => [t, GENOME_KINDS[0]])) };
+  expect(openBench(grown)).toMatchObject({ tower: first, place: SLOTS[0] });
+  expect(openBench({ ...buyPart(grown, first, partsFor(first, SLOTS[0])[0]), genomes: one.genomes }).tower).toBe(second);
+  expect(openBench(poor(map))).toMatchObject({ tower: first, place: "genome" });
+});
+
+test("the three genomes are in sight whatever slot is open, and say what they do", () => {
+  for (const place of ["genome", ...SLOTS] as const) {
+    const html = workshopHtml(map, { tower: towersOf(map)[0], place, level: 1 }, () => "", "");
+    for (const g of GENOME_KINDS) expect(html).toContain(`data-pick="${g}"`);
+  }
 });

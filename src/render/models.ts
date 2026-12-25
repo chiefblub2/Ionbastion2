@@ -1,10 +1,10 @@
-import { type BufferGeometry, Color, Group, Mesh, Vector3 } from "three";
+import { type BufferGeometry, Color, Group, Mesh } from "three";
 import { GENOMES } from "../content/genomes";
 import type { Genes } from "../sim/mutation";
 import type { BuilderId, Genome, PartId, TowerKind } from "../sim/types";
-import { type Gear, chosenDrill, drillName } from "./drills";
+import { type Gear, drill } from "./drill";
 import { fit } from "./fittings";
-import { ACID, COPPER, DARK, EMBER, FROST, ION, LAMP, ORANGE, STEEL, VOLT } from "./palette";
+import { ACID, COPPER, DARK, EMBER, FROST, ION, ORANGE, STEEL, VOLT } from "./palette";
 import { shared } from "./shared";
 import { AHEAD, CERAMIC, GILT, HAZARD, type Look, PI, SIDES, rank } from "./towers/kit";
 import { COMMANDER_LOOKS } from "./towers/commander";
@@ -17,6 +17,8 @@ import { grow } from "./xeno";
 /** A tower or drill in the scene. `head` turns, `barrel` pitches and recoils, `muzzle` is the tip in barrel space. */
 export interface Model {
   root: Group;
+  /** What stands on the ground, pulled in to fit the cell. */
+  base: Group;
   head: Group;
   barrel: Group;
   /** Distance of the muzzle from the barrel's pivot, and the resting pitch. */
@@ -45,6 +47,7 @@ export interface Design {
   /** Size of the main piece: radius of the barrel, widest ring, glass or height of the crystal. */
   bulk: number;
   docks?: [number, number, number][];
+  /** What the drill has instead of a head and a barrel. */
   gears?: Gear[];
 }
 
@@ -53,7 +56,16 @@ const CORE_ICE: Finish = { color: 0x5cc8f5, rough: 0.05, glow: 0.5 };
 const BREW: Finish = { color: 0x7fd62a, rough: 0.06, glow: 0.75 };
 
 /** A weapon grows with its level as a whole, beside everything it gains. */
-const SIZE = [0.94, 1.02, 1.13, 1.2];
+const SIZE = [0.88, 0.94, 1.02, 1.08];
+/**
+ * A tower keeps to its cell, whatever a level, parts or a genome put on it, so that neighbours never grow into each
+ * other: how far its foot reaches from the middle, and how far what turns above it reaches to the side and back.
+ */
+export const FOOT = 0.46;
+export const WIDE = 0.5;
+/** Barrels may reach over the edge; what is longer than this counts for less than half. */
+const LONG = 0.75;
+const GIVE = 0.4;
 
 /** A marksman: lean, on three spread legs, with rails longer than everything else on the field. */
 function railgun(level: number, coat: Finish): Design {
@@ -306,48 +318,6 @@ function cryo(level: number, coat: Finish): Design {
   return { base, head, barrel: new Parts().add(ball(0.01, 6), FROST), headY: 0.34 + level * 0.06, barrelAt: [0, 0, 0], muzzle: 0, pitch: 0, recoil: 0, bores: [], bulk: tall };
 }
 
-/** A derrick over the deposit; bins, a second engine and armoured legs come with the levels. */
-function drill(level: number, coat: Finish): Design {
-  const base = new Parts();
-  const wide = level > 2 ? 0.095 : 0.06;
-  base.around(4, slab([[0.42, 0.02], [0.49, 0.02], [0.24, 0.66], [0.17, 0.66], [0.17, 0.6]], wide, 0.012), level > 2 ? coat : CERAMIC, { radius: 0, start: PI / 4 });
-  base.around(4, plate(0.075 + level * 0.008, 0.045, 6, 0.012), DARK, { radius: 0.45, start: PI / 4 });
-  base.add(ring(0.22, 0.03, 24), DARK, { at: [0, 0.62, 0] });
-  base.add(ring(0.33, 0.016, 28), STEEL, { at: [0, 0.38, 0] });
-  // Bins full of ore between the legs.
-  const bins = [0, 1, 2, 4][level - 1];
-  for (let i = 0; i < bins; i++) {
-    base.around(1, box(0.17, 0.19, 0.26, 0.025), coat, { radius: 0.41, at: [0, 0.095, 0], start: (i * PI) / (bins > 2 ? 2 : 1) });
-    for (const z of [-0.075, 0, 0.075]) base.around(1, ball(0.055, 6), { color: 0x59f0c8, rough: 0.3, glow: 0.7 }, { radius: 0.41, at: [0, 0.195, z], start: (i * PI) / (bins > 2 ? 2 : 1) });
-  }
-  if (level > 2) base.around(4, slab([[0.3, 0], [0.56, 0], [0.54, 0.09], [0.4, 0.28]], 0.05, 0.012), STEEL, { radius: 0, start: PI / 4 });
-  if (level > 3) base.add(ring(0.33, 0.018, 32), ION, { at: [0, 0.43, 0] });
-
-  const head = new Parts();
-  const tall = 0.2 + level * 0.03;
-  head.add(turned([[0.16, 0], [0.2, 0.04], [0.2, tall], [0.13, tall + 0.07], [0, tall + 0.08]], 20), coat);
-  head.add(ring(0.202, 0.014, 26), LAMP, { at: [0, 0.07, 0] });
-  head.add(box(0.14, 0.1, 0.13, 0.02), DARK, { at: [0.2, 0.14, 0] });
-  head.add(cyl(0.028, 0.028, 0.2, 10), STEEL, { at: [-0.07, tall + 0.12, 0.05] });
-  if (level > 1) for (const side of SIDES) head.add(cyl(0.075, 0.075, 0.28, 14), CERAMIC, { at: [-0.03, 0.14, side * 0.26] }).add(cyl(0.08, 0.08, 0.03, 14), LAMP, { at: [-0.03, 0.2, side * 0.26] });
-  if (level > 2) {
-    head.add(turned([[0.13, 0], [0.15, 0.05], [0.13, 0.16], [0.06, 0.2], [0, 0.2]], 16), DARK, { at: [0, tall + 0.05, 0] });
-    head.add(ring(0.145, 0.016, 24), ION, { at: [0, tall + 0.13, 0] });
-  }
-  if (level > 3) head.around(4, slab([[0.18, 0.02], [0.29, 0.06], [0.29, 0.22], [0.18, 0.3]], 0.06, 0.012), GILT, { radius: 0, start: PI / 4 });
-
-  // The auger: a cone with a spiral of cutting blades.
-  const auger = new Parts();
-  const bite = 0.1 + level * 0.022;
-  auger.add(cyl(0.05, 0.05, 0.5, 12), STEEL, { at: [0, -0.1, 0] });
-  auger.add(cyl(bite, 0.005, 0.24, 14), DARK, { at: [0, -0.46, 0] });
-  for (let i = 0; i < 16; i++) {
-    const t = i / 16;
-    auger.add(box(bite * 1.3 - t * 0.05, 0.02, 0.05, 0.005), level > 2 ? GILT : COPPER, { at: [Math.cos(i * 0.8) * bite * 0.55, -0.22 - t * 0.28, -Math.sin(i * 0.8) * bite * 0.55], rot: [0.35, i * 0.8, 0] });
-  }
-  return { base, head, barrel: auger, headY: 0.6, barrelAt: [0, 0, 0], muzzle: 0, pitch: 0, recoil: 0, bores: [], bulk: 0 };
-}
-
 /** How slowed aliens look, by builder. */
 export const SLOW: Record<BuilderId, [number, number, number]> = { gunner: [0.55, 0.8, 0.95], trapper: TRAPPER_LOOKS.slow, pilot: PILOT_LOOKS.slow, engineer: ENGINEER_LOOKS.slow, commander: COMMANDER_LOOKS.slow };
 export const LOOKS: Record<TowerKind | "drill", Look> = {
@@ -357,17 +327,32 @@ export const LOOKS: Record<TowerKind | "drill", Look> = {
   acid: { coat: { color: 0x5b7a34, metal: 0.15, rough: 0.5 }, gleam: 0x9dff2e, foot: 0.52, design: acid },
   flak: { coat: { color: 0xd2a021, metal: 0.15, rough: 0.5 }, gleam: 0xffb050, foot: 0.52, design: flak },
   cryo: { coat: { color: 0x7fa9c4, metal: 0.15, rough: 0.35 }, gleam: 0x7fdcff, foot: 0.5, design: cryo },
-  drill: { coat: ORANGE, gleam: 0, foot: 0.5, design: (level, coat) => (chosenDrill() ?? drill)(level, coat) },
+  drill: { coat: ORANGE, gleam: 0, foot: 0.5, design: drill },
   ...TRAPPER_LOOKS.towers,
   ...PILOT_LOOKS.towers,
   ...ENGINEER_LOOKS.towers,
   ...COMMANDER_LOOKS.towers,
 };
-const cache = new Map<string, Omit<Design, "base" | "head" | "barrel"> & Record<"base" | "head" | "barrel", ReturnType<Parts["build"]>> & { turning?: ReturnType<Parts["build"]>[] }>();
+/** Factors that keep a tower in its cell: for the width of its foot, for its head, for the length of its barrel. */
+interface Fitted {
+  foot: number;
+  top: number;
+  length: number;
+}
+const cache = new Map<string, Omit<Design, "base" | "head" | "barrel"> & Record<"base" | "head" | "barrel", ReturnType<Parts["build"]>> & Fitted & { turning?: ReturnType<Parts["build"]>[] }>();
 
-/** What becomes of the paint once a genome has taken hold. */
+function keepToCell({ base, head, barrel, barrelAt, pitch }: Design, size: number): Fitted {
+  const most = (parts: Parts, of: (x: number, y: number, z: number) => number) => parts.reach(of) * size;
+  const back = Math.max(most(head, (x) => -x), most(barrel, (x, y) => -(barrelAt[0] + x * Math.cos(pitch) - y * Math.sin(pitch))));
+  const side = Math.max(most(head, (_, __, z) => Math.abs(z)), most(barrel, (_, __, z) => Math.abs(z + barrelAt[2])));
+  const top = Math.min(1, WIDE / Math.max(side, back, 0.01));
+  const front = most(barrel, (x) => x * Math.cos(pitch)) * top;
+  return { foot: Math.min(1, FOOT / most(base, (x, _, z) => Math.hypot(x, z))), top, length: front > LONG ? (LONG + (front - LONG) * GIVE) / front : 1 };
+}
+
+/** What becomes of the paint once a genome has taken hold: it turns to hide, but keeps the colour that tells the towers apart. */
 function overgrown(coat: Finish, genome: Genome): Finish {
-  const color = new Color(coat.color).lerp(new Color(GENOMES[genome].color), 0.3).lerp(new Color(0x3a1c44), 0.42);
+  const color = new Color(coat.color).lerp(new Color(GENOMES[genome].color), 0.12).lerp(new Color(0x3a1c44), 0.14);
   return { color: color.getHex(), rough: genome === "chitin" ? 0.4 : 0.28, skin: genome === "chitin" ? "chitin" : "flesh" };
 }
 
@@ -406,11 +391,11 @@ export function pieceOf(kind: TowerKind, level: number, genes: Genes, wanted: Pi
 
 export function createModel(kind: TowerKind | "drill", level: number, genes: Genes = {}): Model {
   const { genome } = genes;
-  const key = `${kind}-${level}-${kind === "drill" ? drillName() : lookKey(genes)}`;
+  const key = `${kind}-${level}-${lookKey(genes)}`;
   let d = cache.get(key);
   if (!d) {
     const design = assemble(kind, level, genes);
-    d = { ...design, base: shared(design.base.build()), head: shared(design.head.build()), barrel: shared(design.barrel.build()), turning: design.gears?.map((g) => shared(g.parts.build())) };
+    d = { ...design, base: shared(design.base.build()), head: shared(design.head.build()), barrel: shared(design.barrel.build()), ...(kind === "drill" ? { foot: 1, top: 1, length: 1 } : keepToCell(design, SIZE[level - 1])), turning: design.gears?.map((g) => shared(g.parts.build())) };
     cache.set(key, d);
   }
   const mesh = (g: ReturnType<Parts["build"]>) => {
@@ -419,25 +404,31 @@ export function createModel(kind: TowerKind | "drill", level: number, genes: Gen
     return m;
   };
   const root = new Group();
+  const base = new Group();
   const head = new Group();
   const barrel = new Group();
   root.scale.setScalar(SIZE[level - 1]);
+  base.scale.set(d.foot, 1, d.foot);
   head.position.y = d.headY;
+  head.scale.setScalar(d.top);
+  barrel.scale.x = d.length;
   barrel.position.set(...d.barrelAt);
   barrel.rotation.z = d.pitch;
-  barrel.add(mesh(d.barrel));
-  head.add(mesh(d.head), barrel);
-  root.add(mesh(d.base), head);
-  const gears: Model["gears"] = d.gears && [];
-  d.gears?.forEach(({ at, axis, on, move }, i) => {
+  base.add(mesh(d.base));
+  root.add(base, head);
+  head.add(barrel);
+  // The drill has gears instead of a head and a barrel.
+  if (!d.gears) {
+    barrel.add(mesh(d.barrel));
+    head.add(mesh(d.head));
+  }
+  const gears = d.gears?.map(({ at, move }, i) => {
     const seat = new Group();
-    const piece = new Group();
+    const piece = new Group().add(mesh(d.turning![i]));
     seat.position.set(...at);
-    if (axis) seat.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), new Vector3(...axis));
-    piece.add(mesh(d.turning![i]));
-    (on === undefined ? root : gears![on].piece).add(seat.add(piece));
-    move(piece, 0, false);
-    gears!.push({ piece, move });
+    root.add(seat.add(piece));
+    move(piece, 0, 0, 1);
+    return { piece, move };
   });
-  return { gears, root, head, barrel, muzzle: d.muzzle, pitch: d.pitch, recoil: d.recoil, docks: d.docks };
+  return { root, base, head, barrel, gears, muzzle: d.muzzle, pitch: d.pitch, recoil: d.recoil, docks: d.docks };
 }

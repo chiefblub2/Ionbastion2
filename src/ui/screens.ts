@@ -7,17 +7,17 @@ import { MAX_DIFFICULTY, difficultyName, ruleText, rulesTo } from "../content/di
 import { GENOMES, GENOME_KINDS } from "../content/genomes";
 import { MAX_MUTATION, MUTATIONS, MUTATION_KINDS } from "../content/mutations";
 import { RELICS, modsOf } from "../content/relics";
-import { BUILDERS, BUILDER_IDS, towersOf } from "../content/builders";
+import { BUILDERS, BUILDER_IDS } from "../content/builders";
 import { TOWERS } from "../content/towers";
 import { type Run, type Stop, actOf, canGather, canRepair, forecast, inWorkshop, newsOf, raceOf, racesFor, owns, repairOf, supplyOf } from "../run/run";
 import { MISSION_COUNT, type Result, type RunRecord, isOver, openTo, resultOf } from "../run/record";
 import { wavesOf } from "../run/waves";
-import { PARTS } from "../content/parts";
-import { type Genes, genesOf, graftsOf } from "../sim/mutation";
+import { type Genes, genesOf } from "../sim/mutation";
 import type { AlienKind, BuilderId, GameMap, Genome, MutationKind, PartId, RaceId, RelicKind, Swarm, TowerKind } from "../sim/types";
-import { alienTraits, graftText, mutationName, mutationParts, mutationText, partText, roman, specialText } from "./facts";
+import { alienTraits, mutationName, mutationParts, mutationText, roman, specialText } from "./facts";
 import { byKeys } from "./keys";
-import { towersHtml } from "./swarm";
+import { matchHtml, towersHtml } from "./swarm";
+import { genomeChip, genomeSign } from "./genome";
 import type { ScreenName } from "../telemetry/events";
 import { type Bench, type Place, affordable, canSpend, exhibitOf, openBench, opensShop, workshopHtml } from "./workshop";
 
@@ -87,25 +87,15 @@ function swarmList(swarm: Swarm, { learned, wild }: ReturnType<typeof newsOf> = 
     .join("")}</ul>`;
 }
 
-const chip = (g: Genome, n: number) => `<span class="genome" style="--g:${GENOMES[g].color}" title="${GENOMES[g].role}">${n} ${GENOMES[g].name}</span>`;
-
-/** The head of every page of a run. `plain` leaves out what the player has, where the page itself tells what is new. */
-function status(run: Run, icon: Icon, plain = false) {
-  const changed = plain ? [] : towersOf(run).filter((t) => run.hybrids[t] || run.parts?.[t]?.length);
+/** The head of every page of a run. `plain` leaves out what the player has, where the page itself tells what is new. What the towers have is told by the workshop. */
+function status(run: Run, plain = false) {
+  const count = run.relics.length;
   return `<div class="panel strip">
     <span class="core">Core <b>${run.core}/${run.maxCore}</b></span>
-    ${plain ? "" : `<span class="genomes">${GENOME_KINDS.map((g) => chip(g, run.genomes[g])).join("")}</span>`}
+    ${plain ? "" : `<span class="genomes">${GENOME_KINDS.map((g) => genomeChip(g, run.genomes[g])).join("")}</span>`}
     ${tags(run)}
-    ${changed.length ? `<span class="hybrids">${changed.map((t) => `<img src="${own(run, icon)(t)}" alt="${TOWERS[t].name}" title="${outfitText(run, t)}">`).join("")}</span>` : ""}
-    ${run.relics.length && !plain ? `<span class="relics">${run.relics.map((r) => `<i title="${RELICS[r].text}">${RELICS[r].name}</i>`).join("")}</span>` : ""}
+    ${count && !plain ? `<span class="relics"><i title="${run.relics.map((r) => `${RELICS[r].name}: ${RELICS[r].text}`).join("\n")}">${count} relic${count > 1 ? "s" : ""}</i></span>` : ""}
     <span class="ends-strip">${inWorkshop(run) ? `<button class="to-shop${canSpend(run) ? " new" : ""}" data-a="shop">Workshop</button>` : ""}<button data-a="title">Menu</button></span></div>`;
-}
-
-/** A tower with everything on it, in one sentence. */
-function outfitText(run: Run, t: TowerKind) {
-  const grafts = graftsOf(run, t);
-  const what = [...grafts.map(graftText), ...(run.parts?.[t] ?? []).map((p) => `${PARTS[p].name}: ${partText(p)}`)];
-  return `${grafts[0]?.name ?? TOWERS[t].name}${run.potent?.includes(t) ? ", mutation II" : ""}. ${what.join(". ")}`;
 }
 
 /** What makes a run different from a normal one. */
@@ -135,24 +125,29 @@ const stopName = (stop: Stop) => (stop.kind === "camp" ? "Camp" : stop.map.name)
 const isBoss = (run: Run, stop: Stop) => stop.kind === "mission" && stop.stage === raceOf(run).stages.length - 1;
 
 function track(run: Run) {
-  return `<h1 class="act-name"><small>Act ${roman(run.act)}</small> ${raceOf(run).name}</h1><ol class="track">${actOf(run)
+  return `<div class="way"><h1 class="act-name"><small>Act ${roman(run.act)}</small> ${raceOf(run).name}</h1><ol class="track">${actOf(run)
     .map((lanes, i) => {
       const state = i < run.column ? "done" : i === run.column ? "here" : "ahead";
       const lost = i < run.column;
-      return `<li class="${state}">${lanes.map((s) => `<span class="${s.kind}${isBoss(run, s) ? " boss-stop" : ""}${s.kind === "mission" && s.elite ? " elite" : ""}">${isBoss(run, s) ? "Boss" : stopName(s)}</span>`).join(lost ? "" : "<small>or</small>")}</li>`;
+      return `<li class="${state}">${lanes.map((s) => `<span class="${isBoss(run, s) ? "boss-stop" : s.kind === "mission" && s.elite ? "elite" : ""}">${isBoss(run, s) ? "Boss" : stopName(s)}</span>`).join(lost ? "" : "<small>or</small>")}</li>`;
     })
-    .join("")}</ol>`;
+    .join("")}</ol></div>`;
 }
 
-function stopCard(run: Run, stop: Stop, lane: number, icon: Icon) {
+/** What decides between two missions; the mutations in words and the aliens only when asked for (`details`). */
+function stopCard(run: Run, stop: Stop, lane: number, icon: Icon, details: boolean) {
   if (stop.kind === "camp") return `<article class="panel stop"><h2>Camp</h2><p>${run.relics.includes("crew") ? `Repair the core (+${repairOf(run)} HP) and take ${genomes(run)}.` : `Choose one: repair the core (+${repairOf(run)} HP) or take ${genomes(run)}.`}</p><button class="go" data-choose="${lane}">Enter camp</button></article>`;
   const { waves, specials } = wavesOf(run, stop.stage, lane);
   const kinds = [...new Set(waves.flat().map((g) => g.alien))] as AlienKind[];
+  const swarm = forecast(run, stop);
+  const match = matchHtml({ builder: run.builder, swarm, hybrids: run.hybrids, mods: modsOf(run.relics) }, own(run, icon));
+  const facts = isBoss(run, stop) ? [bossText(run)] : [`${waves.length} waves`, ...(stop.elite ? [`<em>Elite: +${Math.round((RUN.elite.toughness - 1) * 100)}% alien HP</em>`, "Double genomes"] : [])];
   return `<article class="panel stop${stop.elite ? " elite" : ""}">
-    <header><div><h2>${stop.map.name}</h2><p>${stop.elite ? `Elite: aliens have +${Math.round((RUN.elite.toughness - 1) * 100)}% HP. Double genome reward.` : isBoss(run, stop) ? bossText(run) : `${waves.length} waves`}</p>${specials.map((s) => `<p class="special">${specialText(s)}</p>`).join("")}</div>${sketch(stop.map)}</header>
-    <div class="stop-body"><section><h3>Alien mutations</h3>${towersHtml({ builder: run.builder, swarm: forecast(run, stop), hybrids: run.hybrids, mods: modsOf(run.relics) }, own(run, icon))}${swarmList(forecast(run, stop), newsOf(run, stop))}</section>
-    <section><h3>Aliens</h3><p class="aliens">${kinds.map((k) => `<span class="alien ${k}" title="${alienTraits(ALIENS[k]).join(", ") || "no special abilities"}">${ALIENS[k].name}</span>`).join("")}</p></section></div>
-    <button class="go" data-choose="${lane}">Start mission</button></article>`;
+    <header><div><h2>${stop.map.name}</h2><p class="facts">${facts.map((f) => `<span>${f}</span>`).join("")}${specials.map((s) => `<span class="special">${specialText(s)}</span>`).join("")}</p></div>${sketch(stop.map)}</header>
+    ${match && `<section><h3>Damage of your towers</h3>${match}</section>`}
+    <div class="stop-acts"><button class="go" data-choose="${lane}">Start mission</button><button class="go plain" data-a="details" data-lane="${lane}" aria-expanded="${details}">${details ? "Less" : "Details"}</button></div>
+    ${details ? `<div class="stop-body"><section><h3>Alien mutations</h3>${swarmList(swarm, newsOf(run, stop))}</section>
+    <section><h3>Aliens</h3><p class="aliens">${kinds.map((k) => `<span class="alien ${k}" title="${alienTraits(ALIENS[k]).join(", ") || "no special abilities"}">${ALIENS[k].name}</span>`).join("")}</p></section></div>` : ""}</article>`;
 }
 
 /** Pictures of the landscapes, made by `scripts/land.ts`. */
@@ -188,7 +183,7 @@ const REWARD: Record<RewardStep, (run: Run, icon: Icon) => string> = {
     const before = run.log.at(-1)!.core;
     const row = (label: string, value: string) => `<dt>${label}</dt><dd>${value}</dd>`;
     return `<h1>${run.phase === "act" ? `${bossOf(run)} defeated` : "Victory"}</h1>
-    <section class="panel note gains"><dl>${row("Reward", GENOME_KINDS.filter((g) => run.harvest[g]).map((g) => chip(g, run.harvest[g]!)).join(""))}${before < run.core ? row("Core", `Repaired to ${run.core}/${run.maxCore}`) : ""}${row("Aliens", `<span>${mutationParts(kind, swarm[kind]!)[0].replace(type, `<span class="dmg ${type}">${type}</span>`)}</span>`)}</dl>
+    <section class="panel note gains"><dl>${row("Reward", GENOME_KINDS.filter((g) => run.harvest[g]).map((g) => genomeChip(g, run.harvest[g]!)).join(""))}${before < run.core ? row("Core", `Repaired to ${run.core}/${run.maxCore}`) : ""}${row("Aliens", `<span>${mutationParts(kind, swarm[kind]!)[0].replace(type, `<span class="dmg ${type}">${type}</span>`)}</span>`)}</dl>
       ${towersHtml({ builder: run.builder, swarm, hybrids: run.hybrids, mods: modsOf(run.relics) }, own(run, icon))}</section>`;
   },
   act: (run) => `<h1>New in Act ${roman(run.act + 1)}</h1>
@@ -210,7 +205,7 @@ function campHtml(run: Run) {
     <div class="camp"><section class="panel note${gathered && !crew ? " spent" : ""}"><h3>Repair</h3><p>${repaired ? `Core repaired: ${run.core}/${run.maxCore}` : full ? "The core is at full HP." : `Core: ${run.core} → ${Math.min(run.maxCore, run.core + repairOf(run))}/${run.maxCore}`}</p>
       <button class="act" data-a="repair"${canRepair(run) ? "" : " disabled"}>Repair +${repairOf(run)} HP</button></section>
     <section class="panel note${repaired && !crew ? " spent" : ""}"><h3>Genomes</h3><p>${gathered ? "Taken. Use them in the Workshop." : `Take ${genomes(run)}${supplyOf(run) > 1 ? " of one type" : ""} for the Workshop.`}</p>
-      <div class="gather">${GENOME_KINDS.map((g) => `<button class="act" data-gather="${g}" style="--g:${GENOMES[g].color}"${canGather(run) ? "" : " disabled"}>+${supplyOf(run)} ${GENOMES[g].name}</button>`).join("")}</div></section></div>
+      <div class="gather">${GENOME_KINDS.map((g) => `<button class="act" data-gather="${g}" style="--g:${GENOMES[g].color}"${canGather(run) ? "" : " disabled"}>${genomeSign(g)}+${supplyOf(run)} ${GENOMES[g].name}</button>`).join("")}</div></section></div>
     <button class="go" data-a="leave">Leave camp</button>`;
 }
 
@@ -275,6 +270,8 @@ export class Screens {
   /** Chosen on the page for a new run. */
   private difficulty?: number;
   private builder?: BuilderId;
+  /** Whether the missions on the map show everything about them; stays as the player left it. */
+  private details = false;
   /** How far the player has looked through what a mission brought. */
   private step = 0;
 
@@ -320,6 +317,10 @@ export class Screens {
         const { record, today } = this.keep();
         const result = this.screen === "run" ? resultOf(this.run!, today) : record.daily!;
         return void actions.copy(shareText(result)).then((ok) => (b.textContent = ok ? "Copied" : "Copying is blocked by the browser"));
+      }
+      if (a === "details") {
+        this.details = !this.details;
+        return this.draw();
       }
       if (a === "step") {
         this.step++;
@@ -439,19 +440,19 @@ export class Screens {
     }
     if (this.bench) {
       this.root.className = "screen in-shop";
-      this.root.innerHTML = workshopHtml(run, this.bench, own(run, this.icon), GENOME_KINDS.map((g) => chip(g, run.genomes[g])).join(""));
+      this.root.innerHTML = workshopHtml(run, this.bench, own(run, this.icon), GENOME_KINDS.map((g) => genomeChip(g, run.genomes[g])).join(""));
       return;
     }
     const body =
       run.phase === "race"
         ? raceHtml(run)
         : run.phase === "map"
-        ? `${track(run)}<div class="stops">${actOf(run)[run.column].map((s, i) => stopCard(run, s, i, this.icon)).join("")}</div>`
+        ? `${track(run)}<div class="stops">${actOf(run)[run.column].map((s, i) => stopCard(run, s, i, this.icon, this.details)).join("")}</div>`
         : run.phase === "reward" || run.phase === "act"
           ? rewardHtml(run, this.step, this.icon)
           : run.phase === "camp"
             ? campHtml(run)
             : resultHtml(run);
-    this.root.innerHTML = `${status(run, this.icon, (run.phase === "reward" || run.phase === "act") && rewardStep(run, this.step) !== "relic")}<div class="page">${body}</div>`;
+    this.root.innerHTML = `${status(run, (run.phase === "reward" || run.phase === "act") && rewardStep(run, this.step) !== "relic")}<div class="page">${body}</div>`;
   }
 }

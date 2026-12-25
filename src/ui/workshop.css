@@ -3,8 +3,10 @@
 .shop { flex: 1; min-height: 0; margin-top: 12px; display: grid; grid-template-columns: 172px minmax(0, 1fr) 384px; gap: 14px; }
 .racks { align-self: start; padding: 6px; display: grid; gap: 2px; max-height: 100%; overflow: auto; }
 .racks button { display: grid; grid-template-columns: 52px 1fr; align-items: center; column-gap: 10px; padding: 4px 8px 4px 4px; border-radius: 3px; text-align: left; font-weight: 600; }
-.racks img { width: 52px; height: 52px; grid-row: 1 / 3; } .racks span { align-self: end; line-height: 1.1; } .racks i { align-self: start; margin-top: 5px; display: flex; gap: 4px; }
-.racks u { width: 10px; height: 4px; background: var(--line); } .racks u.on { background: var(--warm); } .racks u.on:last-child { background: #c58bff; }
+.racks button { position: relative; } .racks img { width: 52px; height: 52px; grid-row: 1 / 3; }
+.badges { position: absolute; left: 60px; top: 2px; translate: -100% 0; display: flex; } .badges .badge + .badge { margin-left: -7px; }
+.racks span:not(.badges) { align-self: end; line-height: 1.1; } .racks i { align-self: start; margin-top: 5px; display: flex; gap: 4px; }
+.racks u { width: 10px; height: 4px; background: var(--line); } .racks u.on { background: var(--warm); }
 .racks button:hover { background: rgb(89 217 255 / 0.08); } .racks .on { background: rgb(89 217 255 / 0.16); }
 
 .stand { position: relative; min-width: 0; display: flex; flex-direction: column; justify-content: space-between; align-items: center; }
@@ -13,8 +15,17 @@
 .grades { z-index: 1; background: var(--panel); } .grades button { min-width: 46px; } .grades .on { color: var(--text); background: rgb(89 217 255 / 0.2); } .grades span { font-size: 13px; }
 
 .outfit { padding: 10px; display: flex; flex-direction: column; gap: 10px; min-height: 0; align-self: start; max-height: 100%; }
-.slots { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-.slots button { display: grid; padding: 7px 12px; text-align: left; border: 1px solid var(--line); border-radius: 3px; min-width: 0; } .slots small { color: var(--dim); font-size: 13px; } .slots b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* The genome: the largest choice of a tower, in the colours nothing else in the workshop has. */
+.genes { --g: #c58bff; display: grid; gap: 8px; padding: 10px; margin: -10px -10px 0; border-bottom: 1px solid var(--line); background: linear-gradient(color-mix(in srgb, var(--g) 20%, transparent), transparent); }
+.genes header { display: flex; align-items: baseline; gap: 10px; } .screen .genes h3 { margin: 0; font-size: 17px; color: var(--text); } .genes header b { color: var(--dim); font-weight: 500; } .genes.grown header b { color: var(--g); font-weight: 600; }
+.genes > div { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.gene { display: grid; justify-items: center; align-content: start; gap: 1px; padding: 10px 6px 9px; text-align: center; border-radius: 4px; border: 1px solid color-mix(in srgb, var(--g) 34%, transparent); background: color-mix(in srgb, var(--g) 7%, #0a1418); }
+.gene .sign { width: 34px; height: 34px; color: var(--g); opacity: 0.6; } .gene b { color: var(--g); font-size: 16px; } .gene small { color: var(--dim); font-size: 13px; line-height: 1.2; }
+.gene:is(.can, .fitted, .picked) .sign { opacity: 1; } .gene:is(.can, .fitted, .picked) small { color: var(--text); } .gene.can { border-color: color-mix(in srgb, var(--g) 70%, transparent); }
+.gene:hover { border-color: var(--g); } .gene.fitted { background: color-mix(in srgb, var(--g) 22%, #0a1418); } .gene.picked { border-color: var(--g); box-shadow: inset 0 0 0 1px var(--g), 0 0 16px color-mix(in srgb, var(--g) 40%, transparent); background: color-mix(in srgb, var(--g) 26%, #0a1418); }
+.outfit .go.mutate { background: var(--g); gap: 8px; } .outfit .go.mutate:hover { background: color-mix(in srgb, var(--g) 85%, white); } .go.mutate .sign { width: 22px; height: 22px; } .go.mutate .cut { stroke: var(--g); }
+.slots { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.slots button { display: grid; padding: 6px 10px; text-align: left; border: 1px solid var(--line); border-radius: 3px; min-width: 0; } .slots small { color: var(--dim); font-size: 13px; } .slots b { font-weight: 600; font-size: 14px; line-height: 1.15; }
 .slots button:not(.full) b { color: var(--dim); font-weight: 500; } .slots button:hover { border-color: var(--ion); } .slots .on { border-color: var(--ion); background: rgb(89 217 255 / 0.14); }
 .details { min-height: 0; overflow: auto; display: grid; gap: 10px; align-content: start; }
 .options { display: grid; gap: 6px; }
@@ -26,31 +37,35 @@
 .rows em { font-style: normal; font-weight: 700; } .rows em::before { content: "→ "; color: var(--dim); font-weight: 400; } .better { color: var(--good); } .worse { color: var(--bad); }
 .effects { display: grid; gap: 4px; font-size: 14px; line-height: 1.3; } .effects .gone { color: var(--bad); text-decoration: line-through; }
 .outfit .go { flex: none; width: 100%; height: 48px; justify-content: center; font-size: 17px; } .outfit .go:disabled { opacity: 0.5; cursor: default; }
-.all { font-size: 13px; text-align: center; } .about { display: none; } .about.intro { display: block; }
+.all { font-size: 13px; text-align: center; } .about { display: none; } .about.of-genome { display: block; }
 .in-shop .strip button { border: 1px solid var(--line); font-weight: 600; } .in-shop .strip .done { color: #1c0d02; background: var(--warm); border-color: var(--warm); } .in-shop .strip .done:hover { background: #ffb06f; }
 
 .ends-strip { margin-left: auto; display: flex; gap: 8px; } .to-shop { border: 1px solid var(--line); font-weight: 600; } .to-shop.new { border-color: var(--warm); color: var(--warm); } .to-shop.new::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 8px; rotate: 45deg; background: var(--warm); vertical-align: 1px; }
 .gather { display: grid; gap: 8px; grid-template-columns: repeat(3, 1fr); } .gather .act { color: var(--g); font-weight: 600; } .spent { opacity: 0.6; }
 .camp { grid-template-columns: 1fr 1.5fr; max-width: 760px; } .camp .note { height: 100%; align-content: space-between; }
-@media (max-width: 1000px) { .shop { grid-template-columns: 64px minmax(0, 1fr) 320px; } .racks button { grid-template-columns: 52px; padding: 2px; } .racks span { display: none; } .racks i { margin: 0 0 3px; justify-content: center; } .racks img { grid-row: auto; } }
+@media (max-width: 1000px) { .shop { grid-template-columns: 64px minmax(0, 1fr) 320px; } .racks button { grid-template-columns: 52px; padding: 2px; } .racks span:not(.badges) { display: none; } .racks i { margin: 0 0 3px; justify-content: center; } .racks img { grid-row: auto; } }
 
 @media (orientation: landscape) and (max-height: 540px) {
   .screen.in-shop { padding-bottom: calc(6px + var(--sb)); }
   .shop { margin-top: 6px; gap: 8px; grid-template-columns: 100px minmax(0, 1fr) 330px; }
-  .racks { grid-template-columns: 1fr 1fr; padding: 3px; } .racks button { min-height: 58px; grid-template-columns: 1fr; justify-items: center; padding: 2px 0; } .racks img { width: 42px; height: 42px; } .racks span { display: none; } .racks i { margin: 0; gap: 3px; } .racks u { width: 7px; height: 3px; }
+  .racks { grid-template-columns: 1fr 1fr; padding: 3px; } .racks button { min-height: 58px; grid-template-columns: 1fr; justify-items: center; padding: 2px 0; } .racks img { width: 42px; height: 42px; } .racks span:not(.badges) { display: none; } .badges { left: auto; right: 1px; top: 1px; translate: none; } .badge { width: 18px; height: 18px; font-size: 10px; } .racks i { margin: 0; gap: 3px; } .racks u { width: 7px; height: 3px; }
   .stand h1 { font-size: 18px; } .stand header p { font-size: 12px; } .turntable { inset: 40px 0 46px; } .grades button { min-height: 44px; min-width: 44px; padding: 0 10px; } .grades span { display: none; }
-  .outfit { padding: 6px; gap: 6px; height: 100%; align-self: stretch; } .slots { grid-template-columns: repeat(4, 1fr); gap: 4px; } .slots button { padding: 3px 6px; min-height: 44px; align-content: center; } .slots small { font-size: 11px; } .slots b { font-size: 12px; line-height: 1.08; white-space: normal; }
+  .outfit { padding: 6px; gap: 6px; height: 100%; align-self: stretch; } .genes { padding: 4px 6px 5px; margin: -6px -6px 0; gap: 3px; } .screen .genes h3 { font-size: 13px; } .genes header { line-height: 1.15; } .genes header b { font-size: 12px; } .genes > div { gap: 4px; }
+  .gene { display: block; padding: 3px 3px 4px; min-height: 56px; line-height: 1.2; } .gene .sign { width: 17px; height: 17px; margin-right: 4px; vertical-align: -3px; } .gene b { font-size: 14px; } .gene small { display: block; font-size: 11.5px; line-height: 1.12; } .go.mutate .sign { width: 19px; height: 19px; }
+  .slots { grid-template-columns: repeat(3, 1fr); gap: 4px; } .slots button { padding: 3px 6px; min-height: 44px; align-content: center; } .slots small { font-size: 11px; } .slots b { font-size: 12px; line-height: 1.08; white-space: normal; }
   .details { flex: 1; gap: 6px; }
   .options { grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; } .option { padding: 3px 8px; min-height: 44px; grid-template-columns: 1fr; align-content: center; line-height: 1.15; } .option b { font-size: 13px; } .option small { font-size: 11px; } .option small:empty, .option span { display: none; }
   .about { display: block; font-size: 13px; line-height: 1.25; } .rows li { padding: 0; line-height: 1.45; font-size: 13px; } .effects { font-size: 12.5px; gap: 2px; }
   .outfit .go { height: 44px; font-size: 15px; } .all { display: none; }
 }
 @media (orientation: portrait) and (max-width: 600px) {
-  .in-shop .genomes { font-size: 13px; gap: 9px; white-space: nowrap; }
+  .in-shop .genomes { font-size: 13px; gap: 9px; white-space: nowrap; } .in-shop .genomes .sign { display: none; }
   .shop { margin-top: 8px; gap: 8px; grid-template-columns: 1fr; grid-template-rows: auto minmax(180px, 1fr) auto; }
-  .racks { grid-template-columns: repeat(6, 1fr); padding: 3px; align-self: auto; } .racks button { min-height: 56px; justify-items: center; grid-template-columns: 1fr; padding: 2px 0; } .racks img { width: 44px; height: 44px; } .racks span { display: none; } .racks i { margin: 0; gap: 3px; } .racks u { width: 7px; height: 3px; }
+  .racks { grid-template-columns: repeat(6, 1fr); padding: 3px; align-self: auto; } .racks button { min-height: 56px; justify-items: center; grid-template-columns: 1fr; padding: 2px 0; } .racks img { width: 44px; height: 44px; } .racks span:not(.badges) { display: none; } .badges { left: auto; right: 1px; top: 1px; translate: none; } .badge { width: 18px; height: 18px; font-size: 10px; } .racks i { margin: 0; gap: 3px; } .racks u { width: 7px; height: 3px; }
   .stand h1 { font-size: 20px; } .stand header p { font-size: 13px; } .turntable { inset: 40px 0 46px; } .grades button { min-height: 44px; min-width: 44px; padding: 0 12px; }
-  .outfit { padding: 6px; gap: 6px; max-height: 372px; } .slots { grid-template-columns: repeat(4, 1fr); gap: 4px; } .slots button { padding: 3px 6px; min-height: 48px; align-content: center; } .slots small { font-size: 12px; } .slots b { font-size: 12px; line-height: 1.08; white-space: normal; }
+  .outfit { padding: 6px; gap: 6px; max-height: 372px; } .genes { padding: 4px 6px 5px; margin: -6px -6px 0; gap: 3px; } .screen .genes h3 { font-size: 13px; } .genes header { line-height: 1.15; } .genes header b { font-size: 12px; } .genes > div { gap: 4px; }
+  .gene { display: block; padding: 3px 3px 4px; min-height: 56px; line-height: 1.2; } .gene .sign { width: 17px; height: 17px; margin-right: 4px; vertical-align: -3px; } .gene b { font-size: 14px; } .gene small { display: block; font-size: 11.5px; line-height: 1.12; } .go.mutate .sign { width: 19px; height: 19px; }
+  .slots { grid-template-columns: repeat(3, 1fr); gap: 4px; } .slots button { padding: 3px 6px; min-height: 48px; align-content: center; } .slots small { font-size: 12px; } .slots b { font-size: 12px; line-height: 1.08; white-space: normal; }
   .options { grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; } .option { padding: 3px 8px; min-height: 44px; grid-template-columns: 1fr; align-content: center; line-height: 1.15; } .option b { font-size: 13px; } .option small { font-size: 11px; } .option small:empty, .option span { display: none; }
   .about { display: block; font-size: 13px; line-height: 1.25; } .rows li { padding: 0; line-height: 1.45; font-size: 13px; } .effects { font-size: 12.5px; gap: 2px; }
   .all { display: none; }

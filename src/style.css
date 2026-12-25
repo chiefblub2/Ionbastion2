@@ -107,7 +107,7 @@ kbd { font: 600 11px/1 "Chakra Petch", monospace; color: var(--dim); }
 .end-acts { display: flex; gap: 12px; justify-content: center; } .end .end-acts .go { margin: 0; }
 .go.plain { background: none; color: var(--text); border: 1px solid var(--line); } .go.plain:hover { border-color: var(--ion); }
 /* The picture leaves a line free for the key and what the aliens resist. */
-@media (max-width: 1180px) { .tool { width: 78px; padding-top: 20px; } .tool span { font-size: 12.5px; } .tool kbd { top: 6px; left: 6px; } .tool .mark { top: 6px; right: 6px; } .tool img { width: 54px; height: 54px; } .go { padding: 0 14px; } }
+@media (max-width: 1180px) { .tool { width: 78px; padding-top: 20px; } .tool span { font-size: 12.5px; } .tool kbd { top: 6px; left: 6px; } .tool .mark { top: 6px; right: 6px; } .tool img { width: 54px; height: 54px; } .tool .badge { left: calc(50% - 32px); top: 52px; } .go { padding: 0 14px; } }
 
 /* Parts that only touch or small screens show; phone.css lays them out. */
 .extras { display: contents; }
@@ -116,7 +116,12 @@ kbd { font: 600 11px/1 "Chakra Petch", monospace; color: var(--dim); }
 .confirm { position: absolute; translate: -50% -50%; width: 54px; height: 54px; border-radius: 50%; pointer-events: auto; font-size: 26px; font-weight: 700; color: #052028; background: var(--ion); box-shadow: 0 2px 14px rgb(0 0 0 / 0.6); }
 .confirm[hidden] { display: none; }
 .tip { position: absolute; z-index: 5; max-width: 260px; padding: 8px 12px; font-size: 14px; border-color: var(--ion); background: #0b1a20; pointer-events: none; }
-.tip[hidden] { display: none; }
+.tip[hidden] { display: none; } .tip { white-space: pre-line; }
+
+/* The sign of a genome, and the mark it leaves on the picture of a mutated tower. */
+.sign { width: 1.15em; height: 1.15em; flex: none; vertical-align: -0.2em; fill: currentColor; } .sign .cut { fill: none; stroke: #0a1418; stroke-width: 1.8; } .sign .arm { fill: none; stroke: currentColor; stroke-width: 1.6; } .graft .sign, .genome .sign, .gather .sign { margin-right: 5px; }
+.badge { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; font-style: normal; font-size: 12px; color: var(--g); background: #0a1418; box-shadow: inset 0 0 0 1.5px var(--g); }
+.tool .badge { position: absolute; left: calc(50% - 40px); top: 54px; }
 
 /* What the swarm makes of the damage types: one colour per type, green and red for better and worse. */
 .dmg { --c: var(--ion); color: var(--c); font-weight: 600; } .dmg.thermal { --c: var(--warm); } .dmg.shock { --c: var(--shock); } .dmg.acid { --c: var(--acid); }
