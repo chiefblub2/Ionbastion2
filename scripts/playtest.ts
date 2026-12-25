@@ -514,11 +514,15 @@ async function rifts({ recorded, page, errors, reload, settle, state, click, fin
   assert.deepEqual(errors, []);
 }
 
-async function hive({ recorded, page, errors, reload, state, click, find, step, visible, toRelics, toMap, end }: Awaited<ReturnType<typeof open>>) {
+async function hive({ recorded, page, errors, reload, settle, state, click, find, step, visible, toRelics, toMap, end }: Awaited<ReturnType<typeof open>>) {
   await page.click('[data-a="resume"]');
   await toRelics();
   await page.click(".relic >> nth=0");
   await page.click('[data-race="hive"]');
+  await settle(150);
+  // The workshop opens by itself, the first one in which a tower takes a second genome.
+  assert.match(await page.locator(".lesson:visible").innerText(), /two genomes/);
+  step("the second genome is explained at the start of the third act");
   await toMap();
   await page.click('[data-choose="0"]');
   await page.keyboard.press("1");
@@ -551,9 +555,8 @@ async function hive({ recorded, page, errors, reload, state, click, find, step, 
   await reload();
   await page.click('[data-a="resume"]');
   await page.click('[data-a="shop"]');
-  assert.match(await page.locator(".lesson:visible").innerText(), /two genomes/);
+  assert.equal(await page.locator(".lesson:visible").count(), 0, "the second genome is explained twice");
   await page.click('[data-pick="spore"]');
-  assert.equal(await page.locator(".lesson:visible").count(), 0);
   assert.match(await page.locator('[data-a="install"]').innerText(), /^Add/);
   await page.click('[data-a="install"]');
   assert.match(await page.locator(".genes header").innerText(), /Chitin \+ Spore/);
