@@ -4,6 +4,7 @@ import { type Kit, crack, spores, stun } from "../kit";
 export const ENGINEER: Kit<EngineerTower, EngineerPart> = {
   name: "Grid Engineer",
   text: "Towers link to others nearby and get stronger with every link",
+  hint: "Build your towers close to each other. Linked towers get stronger, and lines on the board show the links.",
   towers: {
     pulse: {
       name: "Pulse Node",

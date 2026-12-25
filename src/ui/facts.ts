@@ -3,7 +3,7 @@ import { MUTATIONS, RESIST, WEAKNESS } from "../content/mutations";
 import { ICE_SLOW, RAISED_RANGE, RUIN_BOUNTY, VENT_PACE } from "../content/economy";
 import { PARTS, PLAIN } from "../content/parts";
 import { TOWERS } from "../content/towers";
-import type { AlienDef, Attack, CellKind, DamageType, Fit, Graft, Hardship, Mission, Mods, MutationKind, PartId, TowerDef, TowerKind, TowerLevel } from "../sim/types";
+import type { AlienDef, Attack, BossPhase, CellKind, DamageType, Fit, Graft, Hardship, Mission, Mods, MutationKind, PartId, TowerDef, TowerKind, TowerLevel } from "../sim/types";
 
 /** Every text about values comes from the data, so it can never promise something else. */
 export const num = (v: number) => String(Math.round(v * 10) / 10);
@@ -150,6 +150,21 @@ export function partText(id: PartId) {
 export const partEffects = (fit: Fit) => [fit.armor && FIT.armor(fit.armor, "railgun"), fit.stun < 1 && FIT.stun(fit.stun, "railgun")].flatMap((t) => (t ? [t[0].toUpperCase() + t.slice(1)] : []));
 
 export const targetText = (def: TowerDef) => def.targets.length === 2 ? "Ground and air" : def.targets[0] === "air" ? "Air only" : "Ground only";
+
+/** What a boss does, over all its phases. */
+export function bossTraits({ phases = [] }: AlienDef): string[] {
+  const any = <K extends keyof BossPhase>(key: K) => phases.map((p) => p[key]).find((v) => v !== undefined);
+  const out: string[] = [];
+  if (phases[0]?.armor) out.push(`armor ${phases[0].armor} that breaks as it loses HP`);
+  if (any("brood")) out.push("calls other aliens");
+  if (any("crust")) out.push(`blocks ${any("crust")!.hits} hits again and again`);
+  if (any("screech") || any("heat")) out.push("stuns nearby towers");
+  if (any("adapt")) out.push("becomes resistant to the damage type it takes most");
+  if (any("burrow")) out.push("burrows");
+  if (any("leap")) out.push("leaps forward");
+  if (any("storm")) out.push(any("storm")!.what === "cold" ? "nearby towers fire slower" : "nearby towers have less range");
+  return out;
+}
 
 export function alienTraits(def: AlienDef): string[] {
   const out: string[] = [];

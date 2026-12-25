@@ -20,7 +20,8 @@ import { alienTraits, drillText, graftText, groundText, hardshipText, mutationNa
 import { COMPACT, touching } from "./device";
 import { byKeys } from "./keys";
 import { patch } from "./patch";
-import { type Hint, type Seen, guideOf } from "./guide";
+import type { Hint } from "./guide";
+import { type Box, Tour } from "./tour";
 import { damageBar, sharesOf, towersHtml, verdictOf } from "./swarm";
 import { type newsOf, mostDealt } from "../run/run";
 
@@ -62,8 +63,9 @@ export interface HudActions {
   place: () => void;
   /** Shows the whole board again. */
   whole: () => void;
-  /** Names the hint on the screen, with every picture. */
-  hinted: (id: string) => void;
+  /** The player has read a hint, or wants none about this. */
+  heed: (hint: Hint) => void;
+  skip: (hint: Hint) => void;
 }
 
 export interface Label {
@@ -90,13 +92,16 @@ export interface HudState {
   spot?: Point;
   /** What floats over the board: what each free deposit holds while a drill is being placed, and which cells make a tower better. */
   labels: Label[];
+  /** What to explain now, and the place on the board it speaks of. */
+  hint?: Hint;
+  spotlight?: Box;
   /** Whether the view shows only a part of the board. */
   zoomed: boolean;
 }
 
 /** What the run tells the interface about a mission. */
 export interface HudRun {
-  /** The first mission: hints lead through it. */
+  /** The first mission: hints lead through it, and no wave starts by itself. */
   guide?: boolean;
   /** Whether another mission follows in which the swarm answers. */
   learns?: boolean;
@@ -115,8 +120,10 @@ export class Hud {
   private root: HTMLElement;
   private cache = new Map<string, string>();
   private toastTimer = 0;
+  private tour: Tour;
+  private hint?: Hint;
 
-  constructor(host: HTMLElement, private game: Game, private actions: HudActions, private icon: (tool: Tool) => string, private run: HudRun) {
+  constructor(host: HTMLElement, private game: Game, actions: HudActions, private icon: (tool: Tool) => string, private run: HudRun) {
     this.root = document.createElement("div");
     const mods = this.modsHtml();
     this.root.className = "hud";
@@ -177,6 +184,7 @@ export class Hud {
     host.append(this.root);
     const news = el(this.root, ".news");
     news.hidden = !news.innerHTML;
+    this.tour = new Tour(this.root, this.root, { next: actions.heed, skip: actions.skip });
     addEventListener("pointerdown", this.read, true);
     this.root.addEventListener("click", (e) => {
       const b = (e.target as HTMLElement).closest<HTMLElement>("button, .wave");
@@ -191,6 +199,7 @@ export class Hud {
       }
       if (a === "wave") return actions.command({ type: "wave" });
       if (a === "pause" || a === "speed" || a === "next" || a === "quality" || a === "auto" || a === "sound" || a === "menu" || a === "place" || a === "whole") return actions[a]();
+      if (a === "heed") return actions.heed(this.hint!);
       if (a === "close") return actions.deselect();
       if (a === "upgrade" || a === "sell" || a === "repair") return actions.command({ type: a, id: Number(id) });
       // Pressing the current one steps on: phones show only that button.
@@ -200,11 +209,12 @@ export class Hud {
   }
 
   /** The news go with the first thing the player does and stay away, so they never cover the board while building. */
-  private read = () => {
+  private read = (e?: Event) => {
+    // A press on a hint is about the hint.
+    if ((e?.target as Element | undefined)?.closest?.(".lesson, .guide:not(.news)")) return;
     el(this.root, ".news").hidden = true;
   };
   private tool: Tool | undefined;
-  private seen: Seen = { selected: false };
   /** When the result appears: the last death may be watched first. A mission loaded after its end shows it at once. */
   private endAt?: number;
 
@@ -313,16 +323,7 @@ export class Hud {
     this.html("speed", el(this.root, '[data-a="speed"]'), `${v.speed}×`);
     this.html("quality", el(this.root, '[data-a="quality"]'), `Graphics ${v.quality}`);
     this.html("sound", el(this.root, '[data-a="sound"]'), `Sound ${v.sound}`);
-    if (v.selected && "kind" in v.selected) this.seen.selected = true;
-    this.seen.tool = v.tool;
-    const hint: Hint | undefined = this.run.guide ? guideOf(s, this.seen, touching(), towersOf(this.game.mission)[0]) : undefined;
-    el(this.root, ".guide").hidden = !hint;
-    if (hint) {
-      this.html("guide", el(this.root, ".guide"), hint.text);
-      this.actions.hinted(hint.id);
-    }
-    for (const t of toolsOf(this.game.mission)) el(this.root, `[data-tool="${t}"]`).classList.toggle("hinted", hint?.at === t && !v.tool);
-    go.classList.toggle("hinted", hint?.at === "wave");
+    this.advise(v);
     if (v.tool || v.selected || s.wave || s.towers.length || s.drills.length) this.read();
     this.learning();
     this.labels(v.labels);
@@ -361,6 +362,24 @@ export class Hud {
       this.text("end-text", `${s.kills} aliens killed · ${s.mined} ore mined`);
       if (opens && byKeys()) el(end, ".go").focus();
     }
+  }
+
+  /** The text stands next to a field while there is time to read; on the board and during a wave it stays at its place, so it covers nothing. */
+  private advise({ hint, spotlight, tool, selected }: HudState) {
+    this.hint = hint;
+    // Whoever holds a tool, looks at a tower or has opened a window is busy with that.
+    const busy = !!selected || WINDOWS.some((w) => this.root.classList.contains(`show-${w}`)) || (!!tool && !!hint?.at);
+    const calm = this.game.state.status === "ready" && !busy;
+    const field = !!hint?.at;
+    const beside = this.tour.show(hint, { spot: spotlight, beside: field && calm, dark: !calm ? "none" : field ? "full" : "half" });
+    const text = el(this.root, ".guide");
+    text.hidden = !hint || beside;
+    if (hint) this.html("guide", text, `${hint.text}${hint.next ? '<button class="go" data-a="heed">${hint.step === hint.of ? "Got it" : "Next"}</button>' : ""}`);
+    text.classList.toggle("asks", !!hint?.next);
+    // The same news twice, or two texts at once, are one too many.
+    const news = el(this.root, ".news");
+    if (hint?.topic === "resist") news.hidden = true;
+    news.classList.toggle("later", !!hint);
   }
 
   /** Which damage the swarm is learning to resist. */
@@ -483,6 +502,7 @@ export class Hud {
 
   dispose() {
     removeEventListener("pointerdown", this.read, true);
+    this.tour.dispose();
     this.root.remove();
   }
 }

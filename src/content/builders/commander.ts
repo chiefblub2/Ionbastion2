@@ -4,6 +4,7 @@ import { type Kit, crack, spores, stun } from "../kit";
 export const COMMANDER: Kit<CommanderTower, CommanderPart> = {
   name: "Commander",
   text: "Towers build robots that block the path and fight",
+  hint: "Robots stand on the path and block aliens. Build several towers around the same part of the path, so some robots block while others shoot.",
   towers: {
     trooper: {
       name: "Trooper Bay",

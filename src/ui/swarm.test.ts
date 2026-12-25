@@ -5,9 +5,8 @@ import { modsOf } from "../content/relics";
 import { TOWERS, TOWER_KINDS } from "../content/towers";
 import { spawn } from "../sim/aliens";
 import { damage } from "../sim/combat";
-import { Game, initialState } from "../sim/game";
-import type { Mission, State } from "../sim/types";
-import { type Seen, guideOf } from "./guide";
+import { Game } from "../sim/game";
+import type { Mission } from "../sim/types";
 import { matchHtml, towersHtml, verdictOf } from "./swarm";
 
 const REACH = PLACES["hollow-reach"].map;
@@ -28,24 +27,6 @@ test("the factor shown at a tower is the one its damage really gets", () => {
       expect((1e6 - alien.hp) / 100, kind).toBeCloseTo(verdictOf(game.mission, kind)?.factor ?? 1);
     }
   }
-});
-
-test("hints lead from the first tower over the drill to the swarm, one at a time", () => {
-  const seen: Seen = { selected: false };
-  const s: State = initialState(mission({}));
-  const hint = (over: Partial<State>) => guideOf(Object.assign(s, over), seen);
-  expect(hint({})?.at).toBe("railgun");
-  expect(hint({ towers: [{}] as never })?.at).toBe("wave");
-  expect(hint({ wave: 1, status: "wave" })?.text).toMatch(/kill/);
-  expect(hint({ status: "ready" })?.at).toBe("drill");
-  seen.tool = "drill";
-  expect(hint({})?.text).toMatch(/crystal/);
-  expect(hint({ drills: [{}] as never })?.at).toBe("wave");
-  expect(hint({ wave: 2, status: "wave" })?.text).toMatch(/mining/);
-  expect(hint({ wave: 3 })?.text).toMatch(/upgrade/);
-  seen.selected = true;
-  expect(hint({ kills: 5, dealt: { kinetic: 1, thermal: 9, shock: 0, acid: 0 } })?.text).toMatch(/resistant/);
-  expect(hint({ wave: 5 })).toBeUndefined();
 });
 
 test("every builder reads about its own towers", () => {

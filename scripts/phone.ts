@@ -126,6 +126,34 @@ async function mission(width: number, height: number, notch: number, angle: numb
   });
   const state = () => page.evaluate(() => (window as never as Hook).__xeno.game.state);
   const at = (p: { x: number; y: number }) => page.evaluate((p) => (window as never as Hook).__xeno.view.project(p), p);
+  /** The text of a hint stands beside its field, whole on the screen. */
+  const told = async (name: string) => {
+    await page.waitForTimeout(300);
+    assert.deepEqual(await flaws(page), [], `${size} hint ${name}`);
+    const lesson = page.locator(".lesson:visible");
+    if (!(await lesson.count())) return;
+    const [lit, words] = (await Promise.all([page.locator(".lit:visible"), lesson].map((l) => l.boundingBox()))) as { x: number; y: number; width: number; height: number }[];
+    // The frame stands a little outside its field.
+    const over = Math.min(Math.min(lit.x + lit.width, words.x + words.width) - Math.max(lit.x, words.x), Math.min(lit.y + lit.height, words.y + words.height) - Math.max(lit.y, words.y));
+    assert.ok(over <= 7, `${size} hint ${name}: the text covers its field`);
+    assert.ok(words.y >= 0 && words.y + words.height <= height, `${size} hint ${name}: the text leaves the screen`);
+  };
+  /** Reads all hints before the first wave, mission after mission (another seed makes another one), until nothing is new. */
+  const learnAll = async (run: Run) => {
+    for (let i = 0; ; i++) {
+      await page.evaluate((run) => (window as never as Hook).__xeno.go(run), { ...run, seed: run.seed + i });
+      await page.waitForTimeout(500);
+      const button = page.locator('.hud [data-a="tour-next"]:visible, .guide [data-a="heed"]:visible');
+      if (!(await button.count())) return;
+      assert.ok(i < 5, "a hint comes back");
+      for (let step = 1; await button.count(); step++) {
+        await told(`${i}-${step}`);
+        await shot(`hint-${i}-${step}`);
+        await button.tap();
+        await page.waitForTimeout(150);
+      }
+    }
+  };
   const tap = async (p: { x: number; y: number }) => {
     const { x, y } = await at(p);
     await page.touchscreen.tap(x, y);
@@ -150,7 +178,7 @@ async function mission(width: number, height: number, notch: number, angle: numb
   }
   assert.deepEqual(await tiles(page), []);
   await shot("start");
-  assert.deepEqual(await flaws(page), []);
+  await told("build");
 
   await page.tap('[data-tool="railgun"]');
   await tap(spots[0]);
@@ -163,6 +191,7 @@ async function mission(width: number, height: number, notch: number, angle: numb
   await tap({ x: spots[1].x + 0.3, y: spots[1].y - 0.3 });
   await page.tap(".confirm");
   assert.equal((await state()).towers.length, 2, "the check mark does not build");
+  await told("start");
   await page.evaluate(() => ((window as never as Hook).__xeno.game.state.ore += 500));
 
   // Two fingers zoom, one pans; neither builds.
@@ -230,8 +259,8 @@ async function mission(width: number, height: number, notch: number, angle: numb
   await page.waitForFunction((t) => (window as never as Hook).__xeno.game.state.tick > t, tick);
 
   // Against a changed swarm: the news leave the columns free, and the fullest card still shows its buttons.
-  await page.evaluate((run) => (window as never as Hook).__xeno.go(run), { ...choose(screens().elite!, 0), swarm: { mucus: 2, plating: 1, frenzy: 1 }, hybrids: { acid: "chitin" as const } });
-  await page.waitForTimeout(500);
+  await learnAll({ ...choose(screens().elite!, 0), swarm: { mucus: 2 }, hybrids: {} });
+  await learnAll({ ...choose(screens().elite!, 0), swarm: { mucus: 2, plating: 1, frenzy: 1 }, hybrids: { acid: "chitin" as const } });
   const news = (await page.locator(".news").boundingBox())!;
   const between = await page.evaluate(() => [document.querySelector(".top")!.getBoundingClientRect().right, document.querySelector(".bottom")!.getBoundingClientRect().left]);
   assert.ok(news.x >= between[0] && news.x + news.width <= between[1] && news.height < height * 0.25, "the news cover the columns or a quarter of the board");
@@ -273,16 +302,16 @@ async function menus(width: number, height: number, notch: number, angle?: numbe
       const on = (await page.locator('[data-a="close-shop"]').boundingBox())!;
       assert.ok(on.x >= 0 && on.x + on.width <= width && on.y >= 0 && on.height >= 44, `${size} workshop: the way on is out of sight`);
       // The tour lights one field after the other, and its text never covers it.
-      const tour = async (field: string, tap: string) => {
+      const tour = async (field: string, tap: string, of = "") => {
         await page.waitForTimeout(350);
-        const step = await page.locator(".lesson b").innerText();
-        await picture(page, `${size}-tour-${step[0]}`);
+        const step = await page.locator(".lesson:visible b").first().innerText();
+        await picture(page, `${size}-tour-${of.trim()}${step[0]}`);
         assert.deepEqual(await flaws(page), [], `${size} tour ${step}`);
-        const [on, words] = (await Promise.all([field, ".lesson"].map((q) => page.locator(q).boundingBox()))) as { x: number; y: number; width: number; height: number }[];
+        const [on, words] = (await Promise.all([field, ".lesson"].map((q) => page.locator(`${q}:visible`).first().boundingBox()))) as { x: number; y: number; width: number; height: number }[];
         const over = Math.min(Math.min(on.x + on.width, words.x + words.width) - Math.max(on.x, words.x), Math.min(on.y + on.height, words.y + words.height) - Math.max(on.y, words.y));
         assert.ok(over <= 0, `${size} tour ${step}: the text covers ${Math.round(over)} px of ${field}`);
         assert.ok(words.y >= 0 && words.y + words.height <= height, `${size} tour ${step}: the text leaves the screen`);
-        await page.tap(tap);
+        await page.locator(`${tap}:visible`).first().tap();
       };
       await tour(".strip .genomes", '[data-a="tour-next"]');
       await tour(".racks", '[data-rack="railgun"]');
@@ -291,7 +320,17 @@ async function menus(width: number, height: number, notch: number, angle?: numbe
       await tour('[data-a="install"]', '[data-a="install"]');
       await tour(".slots", '[data-a="tour-next"]');
       await tour('[data-a="close-shop"]', '[data-a="close-shop"]');
+      await tour(".stop .special", '[data-a="tour-next"]', "map ");
+      await tour(".stop .match", '[data-a="tour-next"]', "map ");
+      await tour('[data-a="details"]', '[data-a="tour-next"]', "map ");
       await page.evaluate((run) => (window as never as Hook).__xeno.go(run), run!);
+    }
+    if (name === "camp") {
+      await page.waitForTimeout(350);
+      assert.ok(await page.locator(".lesson:visible").count(), `${size}: the first camp is not explained`);
+      await picture(page, `${size}-camp-hint`);
+      assert.deepEqual(await flaws(page), [], `${size} camp hint`);
+      await page.locator('[data-a="tour-skip"]:visible').tap();
     }
     // Rewards come in steps; the last one offers the relics.
     for (let step = 0, more = true; more; step++) {
@@ -384,6 +423,6 @@ const failed: unknown[] = [];
 // Three at a time: software WebGL is hungry.
 await Promise.all([0, 1, 2].map(async () => { for (let job = jobs.shift(); job; job = jobs.shift()) await job().catch((e) => failed.push(e)); }));
 await browser.close();
-for (const e of failed) console.error((e as Error).message.split("\n").slice(0, 24).join("\n"));
+for (const e of failed) console.error((e as Error).stack!.split("\n").slice(0, 24).join("\n"));
 assert.deepEqual(errors, []);
 process.exit(failed.length ? 1 : 0);

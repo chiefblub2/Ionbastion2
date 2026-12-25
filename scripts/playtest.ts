@@ -86,7 +86,7 @@ async function open(run?: Run) {
   };
   const visible = (q: string) => page.locator(q).isVisible();
   /** Waits for a hint; it follows the next picture, which may take a while with three windows at work. */
-  const hint = (text: RegExp) => page.waitForFunction((t) => new RegExp(t).test((document.querySelector(".guide:not(.news)") as HTMLElement | null)?.innerText ?? ""), text.source);
+  const hint = (text: RegExp) => page.waitForFunction((t) => [...document.querySelectorAll<HTMLElement>(".hud .lesson, .guide:not(.news)")].some((e) => e.checkVisibility() && new RegExp(t).test(e.innerText)), text.source);
   /** Looks through what a mission brought, one step after the other, up to the relics. */
   const toRelics = async () => {
     while (await visible('[data-a="step"]')) await page.click('[data-a="step"]');
@@ -130,10 +130,17 @@ async function colony({ recorded, page, errors, reload, settle, state, click, fi
   await hint(/Railgun/);
   step("a run starts with a hint");
   await page.click('[data-tool="railgun"]');
-  const spot = await find("free");
+  await hint(/marked cell/);
+  const spot = await page.evaluate(() => {
+    const { view, game } = (window as never as Hook).__xeno;
+    const lit = document.querySelector(".hud .lit")!.getBoundingClientRect();
+    const { width, height } = game.mission.map;
+    const off = (p: { x: number; y: number }) => Math.hypot(view.project(p).x - lit.x - lit.width / 2, view.project(p).y - lit.y - lit.height / 2);
+    return Array.from({ length: width * height }, (_, i) => ({ x: i % width, y: Math.floor(i / width) })).sort((a, b) => off(a) - off(b))[0];
+  });
   await click(spot);
   assert.equal((await state()).towers.length, 1);
-  step("build with the mouse");
+  step("the marked cell takes the first tower");
   await page.keyboard.press("2");
   await click(await find("path"));
   assert.equal((await state()).towers.length, 1);
@@ -224,20 +231,20 @@ async function colony({ recorded, page, errors, reload, settle, state, click, fi
   await page.click(".relic >> nth=0");
   assert.match(await page.locator(".about").innerText(), /Any genome adds an effect/);
   /** The step of the tour, and that the lit field is the one it speaks of. */
-  const lesson = async (step: number, text: RegExp, field: string) => {
+  const lesson = async (step: number, text: RegExp, field: string, of = 7) => {
     await settle(400);
-    assert.match(await page.locator(".lesson").innerText(), new RegExp(`^${step}/7\\s[^]*${text.source}`));
-    const [lit, on, words] = (await Promise.all([".lit", field, ".lesson"].map((q) => page.locator(q).boundingBox()))) as { x: number; y: number; width: number; height: number }[];
+    assert.match(await page.locator(".lesson:visible").innerText(), new RegExp(`^${step}/${of}\\s[^]*${text.source}`));
+    const [lit, on, words] = (await Promise.all([".lit", field, ".lesson"].map((q) => page.locator(`${q}:visible`).first().boundingBox()))) as { x: number; y: number; width: number; height: number }[];
     assert.ok(Math.abs(lit.x - on.x) < 8 && Math.abs(lit.y - on.y) < 8 && Math.abs(lit.width - on.width) < 14 && Math.abs(lit.height - on.height) < 14, `step ${step} does not light ${field}`);
     assert.ok(words.x >= on.x + on.width || words.x + words.width <= on.x || words.y >= on.y + on.height || words.y + words.height <= on.y, `step ${step} covers ${field}`);
   };
-  const onward = () => page.click('[data-a="tour-next"]');
+  const onward = () => page.click('[data-a="tour-next"]:visible');
   await lesson(1, /genomes/, ".strip .genomes");
   await onward();
   await lesson(2, /Click a tower/, ".racks");
   await page.click('[data-rack="mortar"]');
   await lesson(3, /Mortar/, ".genes");
-  assert.ok(!(await visible('[data-a="tour-next"]')));
+  assert.ok(!(await visible('[data-a="tour-next"]:visible')));
   assert.equal(await page.locator(".gene.hinted").count(), await page.locator(".gene.can").count());
   await page.click('[data-place="barrel"]');
   await page.click(".option >> nth=0");
@@ -253,6 +260,14 @@ async function colony({ recorded, page, errors, reload, settle, state, click, fi
   await page.click('[data-a="close-shop"]');
   step("the workshop opens by itself and leads on to the map");
   assert.equal(await page.locator(".stop-body").count(), 0);
+  await lesson(1, /special wave/, ".stop .special", 3);
+  await onward();
+  await lesson(2, /damage your towers deal/, ".stop .match", 3);
+  await onward();
+  await lesson(3, /Details/, '[data-a="details"]', 3);
+  await onward();
+  assert.equal(await page.locator(".lesson:visible").count(), 0);
+  step("the first choice between two missions is explained");
   await page.click('[data-a="details"] >> nth=0');
   assert.equal(await page.locator(".stop-body").count(), 2);
   assert.match(await page.locator(".stop >> nth=0").innerText(), /kinetic resistance[^]*Plating I+ · from your kinetic damage/);
@@ -264,8 +279,13 @@ async function colony({ recorded, page, errors, reload, settle, state, click, fi
   await page.waitForFunction(() => document.querySelector(".coming")?.textContent);
   assert.equal(await page.locator(".coming").innerText(), special);
   assert.match(await page.locator(".swarm-now").innerText(), /kinetic resistance/);
-  assert.match(await page.locator(".news").innerText(), /New alien mutations\s+\+\d+% kinetic resistance/);
+  await lesson(1, /resist kinetic damage/, '[data-tool="railgun"]', 2);
   assert.match(await page.locator('[data-tool="railgun"] .mark').innerText(), /−\d+%/);
+  await onward();
+  await hint(/^2\/2/);
+  await onward();
+  await settle(150);
+  assert.equal(await page.locator(".lesson:visible").count(), 0);
   await click(await find("path"));
   assert.ok(!(await visible(".news")));
   await page.keyboard.press("1");
@@ -288,6 +308,11 @@ async function colony({ recorded, page, errors, reload, settle, state, click, fi
   await page.waitForFunction(() => (window as never as Hook).__xeno.game.state.spawns.length === 0);
   await settle(150);
   assert.match(await go.innerText(), /Next wave \+\d+ ore/);
+  await page.evaluate(() => void ((window as never as Hook).__xeno.game.state.aliens.length = 1));
+  await hint(/Only a few aliens are left/);
+  await page.click('.guide [data-a="heed"]');
+  await settle(150);
+  assert.ok(!(await visible(".guide:not(.news)")));
   const { ore } = await state();
   await go.click();
   await settle(150);
@@ -311,11 +336,14 @@ async function colony({ recorded, page, errors, reload, settle, state, click, fi
   await page.click(".relic >> nth=1");
   await toMap();
   await page.click('[data-choose="0"]');
+  await settle(150);
+  assert.match(await page.locator(".lesson:visible").innerText(), /You can do one thing here/);
   await page.click('[data-gather="chitin"]');
+  assert.equal(await page.locator(".lesson:visible").count(), 0);
   assert.ok(await page.locator('[data-a="repair"]').isDisabled());
   step("a camp gives genomes instead of the repair");
   await page.click('[data-a="shop"]');
-  assert.ok(!(await visible(".tour")), "the tour of the workshop comes back");
+  assert.ok(!(await visible(".tour:visible")), "the tour of the workshop comes back");
   const install = page.locator('[data-a="install"]');
   await page.click('[data-place="barrel"]');
   await page.click('[data-pick="long-rail"]');
@@ -340,7 +368,14 @@ async function colony({ recorded, page, errors, reload, settle, state, click, fi
   await page.click('[data-choose="1"]');
   const mutant = await page.locator('[data-tool="railgun"] span').innerText();
   assert.notEqual(mutant, "Railgun");
+  // Special cells come first, then the news.
+  await hint(/Select a tower to see all cells/);
+  assert.ok(!(await visible(".news")));
+  await page.click('.guide [data-a="heed"]');
+  await settle(150);
+  assert.match(await page.locator(".news").innerText(), /New alien mutations\s+\+\d+%/);
   await page.click('[data-a="mods"]');
+  assert.ok(!(await visible(".news")));
   assert.deepEqual(await page.locator(".mods h3").allInnerTexts(), ["Aliens", "Special waves", "Towers", "Relics"]);
   assert.match(await page.locator(".mods").innerText(), new RegExp(`kinetic resistance[^]*${mutant}`));
   assert.equal(await page.locator(".mods > section:last-child li").count(), 2);
@@ -362,6 +397,15 @@ async function colony({ recorded, page, errors, reload, settle, state, click, fi
   await page.click('[data-a="leave"]');
   await toMap();
   await page.click('[data-choose="0"]');
+  await page.evaluate(() => {
+    const { game } = (window as never as Hook).__xeno;
+    game.state.wave = game.mission.waves.length - 1;
+  });
+  await hint(/Hive Matriarch/);
+  await page.keyboard.press("Enter");
+  await settle(150);
+  assert.equal(await page.locator(".lesson:visible").count(), 0);
+  step("the boss is announced once");
   await end("won");
   assert.match(await page.locator("main h1").innerText(), /matriarch defeated/i);
   await toRelics();
@@ -391,7 +435,7 @@ async function colony({ recorded, page, errors, reload, settle, state, click, fi
   assert.equal(of("wave.early").length, 1);
   assert.deepEqual(of("wave.start").map((e) => [e.wave, e.early, e.auto]), [[1, false, false], [1, false, false], [2, true, false], [3, false, true]]);
   assert.deepEqual([of("workshop.preview").length, of("workshop.close").slice(0, 2).map((e) => [e.previews, e.bought])], [3, [[1, 1], [2, 2]]]);
-  assert.deepEqual(of("hint.show").slice(0, 3).map((e) => e.hint), ["build", "start", "mining"]);
+  assert.deepEqual(of("hint.show").slice(0, 4).map((e) => e.hint), ["build", "place", "start", "mining"]);
   assert.ok(["title", "mission", "reward", "map", "camp", "workshop"].every((s) => of("screen.view").some((e) => e.screen === s)));
   step("the data layer tells all of it once, also across the reload");
   assert.deepEqual(errors, []);
@@ -507,7 +551,9 @@ async function hive({ recorded, page, errors, reload, state, click, find, step, 
   await reload();
   await page.click('[data-a="resume"]');
   await page.click('[data-a="shop"]');
+  assert.match(await page.locator(".lesson:visible").innerText(), /two genomes/);
   await page.click('[data-pick="spore"]');
+  assert.equal(await page.locator(".lesson:visible").count(), 0);
   assert.match(await page.locator('[data-a="install"]').innerText(), /^Add/);
   await page.click('[data-a="install"]');
   assert.match(await page.locator(".genes header").innerText(), /Chitin \+ Spore/);
@@ -560,6 +606,8 @@ async function hive({ recorded, page, errors, reload, state, click, find, step, 
   assert.ok(!(await visible('[data-a="resume"]')));
   step("a loss ends the run for good");
   assert.match(await page.locator(".best").innerText(), /Best result: Victory with/);
+  await page.click('[data-a="again"]');
+  assert.match(await page.locator(".name").innerText(), /Hints are on again/);
   await page.click('[data-a="daily"]');
   await page.click('[data-builder="trapper"]');
   await page.click('[data-a="daily-start"]');

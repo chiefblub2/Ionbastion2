@@ -4,6 +4,7 @@ import { type Kit, crack, spores, stun } from "../kit";
 export const PILOT: Kit<PilotTower, PilotPart> = {
   name: "Drone Pilot",
   text: "Towers send drones that follow their targets",
+  hint: "Drones only attack inside the range of their tower. Build your towers where a lot of path is in range.",
   towers: {
     fighter: {
       name: "Fighter Bay",
