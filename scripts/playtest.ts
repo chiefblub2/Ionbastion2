@@ -514,7 +514,7 @@ async function rifts({ recorded, page, errors, reload, settle, state, click, fin
   assert.deepEqual(errors, []);
 }
 
-async function hive({ recorded, page, errors, reload, settle, state, click, find, step, visible, toRelics, toMap, end }: Awaited<ReturnType<typeof open>>) {
+async function hive({ recorded, page, errors, reload, settle, state, click, find, step, visible, hint, toRelics, toMap, end }: Awaited<ReturnType<typeof open>>) {
   await page.click('[data-a="resume"]');
   await toRelics();
   await page.click(".relic >> nth=0");
@@ -598,7 +598,9 @@ async function hive({ recorded, page, errors, reload, settle, state, click, find
   await page.click('[data-a="start"]');
   // Only the first run on a device starts without the choice.
   await page.click(".race >> nth=0");
-  assert.ok(!(await visible(".guide:not(.news)")));
+  // Special cells may be new to the player, the first tower is not.
+  await settle(300);
+  assert.ok(!(await page.getByText("Build your first tower").isVisible()));
   await page.keyboard.press("i");
   assert.match(await page.locator(".mods").innerText(), /Difficulty 1[^]*\d+% more HP/);
   await page.keyboard.press("Escape");
@@ -615,6 +617,7 @@ async function hive({ recorded, page, errors, reload, settle, state, click, find
   await page.click('[data-builder="trapper"]');
   await page.click('[data-a="daily-start"]');
   await page.click(".race >> nth=0");
+  await hint(/Traps lie on the path/);
   await page.keyboard.press("1");
   const spot = await find("free");
   await click(spot);
