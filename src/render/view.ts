@@ -2,7 +2,7 @@ import { Mesh, MeshLambertMaterial, Vector2, Vector3 } from "three";
 import { ALIENS } from "../content/aliens";
 import { GENOMES } from "../content/genomes";
 import { TOWERS } from "../content/towers";
-import { burrowOf, hardshipOf, callersOf, isBelow, layerOf, phaseOf, veilOn } from "../sim/aliens";
+import { burrowOf, hardshipOf, callersOf, isBelow, phaseOf, veilOn } from "../sim/aliens";
 import { kindsIn } from "../content/race";
 import { dist, pointAt } from "../sim/path";
 import { towerStats } from "../sim/combat";
@@ -14,13 +14,14 @@ import { drillMaxHp } from "../sim/mining";
 import { genesOf } from "../sim/mutation";
 import type { Alien, AlienKind, Drill, GameEvent, GameMap, Point, Tower, TowerKind } from "../sim/types";
 import { FLIGHT, type Pose, STRIDE, Swarm } from "./aliens";
+import { Beats } from "./beats";
 import { type BiomeLook, lookOf } from "./biome";
 import { BoardCamera } from "./camera";
 import type { Insets } from "./frame";
 import { Effects } from "./fx";
 import { LOOKS, type Model, SLOW, createModel } from "./models";
 import { hash01 } from "./noise";
-import { Bars, CellView, RangeView, SpotView } from "./overlay";
+import { Bars, CellView, RangeView, SpotView, barHeight } from "./overlay";
 import { FX } from "./palette";
 import type { Quality } from "./quality";
 import { createCore, createDeposits, createNest, createScenery } from "./scenery";
@@ -93,6 +94,11 @@ export class BoardView {
   /** Who stands frozen, to show how it breaks out. */
   private frozen = new Set<number>();
   private time = 0;
+  /** Beats of the fight, which stop with it, and of the air, which never stop. */
+  private beats = new Beats();
+  private airs = new Beats();
+  /** The last time held aliens hit back. */
+  private round = 0;
   private wall = 0;
 
   constructor(private host: HTMLElement, private game: Game, quality: Quality) {
@@ -627,7 +633,7 @@ export class BoardView {
       if (trap.kind === "cloud") {
         const at = this.toWorld(pointAt(this.map, trap.distance), -PATH_DEPTH + 0.08);
         this.fx.lamp(at, FX.acid, 0.35 * Math.min(1, trap.left), trap.radius * 1.5);
-        if (dt && hash01(s.tick, trap.id) < 0.75) this.fx.fume(at, trap.radius);
+        this.beats.each(0.75, trap.id, 0, () => this.fx.fume(at, trap.radius));
         continue;
       }
       const blade = trap.kind === "blade";
@@ -642,7 +648,11 @@ export class BoardView {
         const t = 1 - Math.max(0, trap.arm - alpha * STEP) / THROW;
         if (from) at.lerpVectors(from.clone().setY(from.y + 0.6), at, t);
         at.y += Math.sin(t * Math.PI) * 0.45;
-      } else if (blade && dt) this.fx.grind(at.clone().setY(-PATH_DEPTH + 0.03));
+      } else if (blade && dt) {
+        const foot = at.clone().setY(-PATH_DEPTH + 0.03);
+        this.fx.glow(foot);
+        this.beats.each(0.5, trap.id, 1, () => this.fx.grind(foot));
+      }
       this.traps.put(trap.kind, at, -Math.atan2(b.y - a.y, b.x - a.x), blade ? this.time * 22 : 0);
     }
     this.traps.end();
@@ -703,14 +713,16 @@ export class BoardView {
         const look = foe ?? this.toWorld(front);
         this.robots.put({ kind: t.kind as never, key, to, yaw: -Math.atan2(look.z - to.z, look.x - to.x), scale: scale * 1.14 }, real);
         if (r.hurt) this.bars.put(to.x, to.y + (t.kind === "crawler" ? 0.55 : 0.9) * scale, to.z, 0.42, 1 - r.hurt / max, "drill");
-        if (moving && air && hash01(s.tick, r.id) < 0.5) this.fx.falling(new Vector3(to.x, to.y - 0.02, to.z));
+        if (air) this.beats.each(0.5, r.id, 0, () => this.fx.falling(new Vector3(to.x, to.y - 0.02, to.z)));
       });
     }
     this.robots.end();
-    if (!moving) return;
+    const round = Math.floor(s.tick / 14);
+    if (!moving || round === this.round) return;
+    this.round = round;
     // Aliens that are held hit back.
     for (const a of s.aliens) {
-      if (!a.held || a.stun?.left || hash01(Math.floor(s.tick / 14), a.id) > 0.55 || s.tick % 14) continue;
+      if (!a.held || a.stun?.left || hash01(round, a.id) > 0.55) continue;
       this.bites.set(a.id, 1);
       const r = this.robots.at(this.robotKey(a.held.by));
       if (r) this.fx.struck(r);
@@ -753,7 +765,7 @@ export class BoardView {
         if (!moving) return;
         const at = this.drones.at(key)!;
         this.fx.lamp(at, LOOKS[t.kind].gleam, 0.3, 0.8);
-        if (t.kind === "tractor" && target && hash01(s.tick, out.id) < 0.5) this.fx.towing(at, new Vector3(target.x, Math.max(target.y, 0), target.z));
+        if (t.kind === "tractor" && target) this.beats.each(0.5, out.id, 0, () => this.fx.towing(at, new Vector3(target.x, Math.max(target.y, 0), target.z)));
       });
     }
     this.drones.end();
@@ -765,6 +777,8 @@ export class BoardView {
     const after = dt || (s.status === "wave" ? 0 : real);
     this.time += dt;
     this.wall += real;
+    this.beats.advance(dt);
+    this.airs.advance(real);
     TIME.value = this.wall;
 
     this.swarm.begin();
@@ -776,21 +790,21 @@ export class BoardView {
       this.poses.set(alien.id, pose);
       // Unheld, a Shade is only half there.
       this.swarm.put(alien.kind, veilOn(alien) ? { ...pose, death: -0.3 } : pose);
-      if (dt && (alien.crack || alien.stun) && hash01(s.tick, alien.id) < 0.12) {
-        const at = this.body(alien.id);
-        if (at) this.fx.mark(at, alien.stun && alien.stun.left > 0 ? 0xc58bff : 0xffb35a);
-      }
+      if (alien.crack || alien.stun) this.beats.each(0.12, alien.id, 0, () => this.fx.mark(this.body(alien.id)!, alien.stun && alien.stun.left > 0 ? 0xc58bff : 0xffb35a));
       const def = ALIENS[alien.kind];
-      if (alien.guard && dt && hash01(s.tick, alien.id, 7) < 0.6) this.fx.guard(new Vector3(pose.x, -PATH_DEPTH + 0.1, pose.z), FX[alien.guard]);
+      const foot = (height: number) => new Vector3(pose.x, -PATH_DEPTH + height, pose.z);
+      const { guard } = alien;
+      if (guard) this.beats.each(0.6, alien.id, 7, () => this.fx.guard(foot(0.1), FX[guard]));
       const hidden = isBelow(alien);
-      if (hidden && dt && hash01(s.tick, alien.id) < 0.35) this.fx.dirt(new Vector3(pose.x, -PATH_DEPTH + 0.05, pose.z));
+      if (hidden) this.beats.each(0.35, alien.id, 1, () => this.fx.dirt(foot(0.05)));
       const crust = alien.crust && alien.crust / (def.crust ?? phaseOf(alien)?.crust?.hits ?? alien.crust);
-      if ((crust || alien.hp < alien.maxHp) && !hidden && !def.phases) this.bars.put(pose.x, (layerOf(alien) === "air" ? FLIGHT + 0.25 : def.layer === "air" ? FLIGHT * (1 - pose.low) + 0.25 : def.size * 1.5 + 0.12), pose.z, 0.24 + def.size * 0.75, crust || alien.hp / alien.maxHp, crust ? "crust" : "alien");
-      if (def.shield && dt && hash01(s.tick, alien.id) < 0.3) this.fx.veil(new Vector3(pose.x, -PATH_DEPTH + 0.1, pose.z), def.shield.radius);
-      if (def.aura && dt && !alien.ice && !hidden && hash01(s.tick, alien.id, 3) < 0.55) this.fx.gust(new Vector3(pose.x, -PATH_DEPTH + 0.1, pose.z), def.aura.radius, def.aura.what);
+      if ((crust || alien.hp < alien.maxHp) && !hidden && !def.phases) this.bars.put(pose.x, barHeight(def, pose, !!alien.leap), pose.z, 0.24 + def.size * 0.75, crust || alien.hp / alien.maxHp, crust ? "crust" : "alien");
+      const { shield, aura } = def;
+      if (shield) this.beats.each(0.3, alien.id, 2, () => this.fx.veil(foot(0.1), shield.radius));
+      if (aura && !alien.ice && !hidden) this.beats.each(0.55, alien.id, 3, () => this.fx.gust(foot(0.1), aura.radius, aura.what));
       if (alien.ice) this.ice.put(pose, def.size);
       else if (this.frozen.delete(alien.id)) this.fx.ice(new Vector3(pose.x, pose.y + def.size, pose.z), def.size);
-      if (def.phases && def.warm && dt && hash01(s.tick, alien.id, 5) < 0.4) this.fx.furnace(new Vector3(pose.x, pose.y + 1.4, pose.z));
+      if (def.phases && def.warm) this.beats.each(0.4, alien.id, 5, () => this.fx.furnace(new Vector3(pose.x, pose.y + 1.4, pose.z)));
     }
     if (dt) for (const alien of s.aliens) if (ALIENS[alien.kind].link) this.tether(alien, dt);
     for (const id of this.flashes.keys()) if (!this.poses.has(id)) this.flashes.delete(id);
@@ -814,11 +828,11 @@ export class BoardView {
       const { genome } = genesOf(this.game.mission, t.kind);
       this.cells.put(t, LOOKS[t.kind].gleam, genome && GENOMES[genome].color);
       const u = this.unit(t.id, t.kind, t.level, t);
-      if (t.stunned && dt && hash01(s.tick, t.id) < 0.2) this.fx.spark(u.model.root.position.clone().setY(u.model.root.position.y + 0.6));
-      if (dt && hash01(s.tick, t.id, 5) < 0.22) {
+      if (t.stunned) this.beats.each(0.2, t.id, 0, () => this.fx.spark(u.model.root.position.clone().setY(u.model.root.position.y + 0.6)));
+      this.beats.each(0.22, t.id, 5, () => {
         const worst = hardshipOf(this.game, t, callers);
         for (const what of ["cold", "dust"] as const) if (worst[what]) this.fx.hampered(u.model.root.position, what);
-      }
+      });
       // Coils and crystals have no aim; the crystal idles round.
       if (TOWERS[t.kind].levels[0].attack.kind === "frost" || TOWERS[t.kind].levels[0].attack.kind === "pull" || t.kind === "stasis") u.yaw += dt * (t.stunned ? 0 : 0.9) + real * 0.15;
       const target = u.follow === undefined ? undefined : this.poses.get(u.follow);
@@ -847,12 +861,12 @@ export class BoardView {
       u.pace += (Number(busy) - u.pace) * (1 - Math.exp(-flow * 3));
       u.kick += flow * u.pace;
       for (const g of u.model.gears ?? []) g.move(g.piece, u.kick, u.pace, deposit.left / deposit.total);
-      if (busy && dt && hash01(s.tick, d.id) < dt * 14) {
+      if (busy) this.beats.each(14 / 60, d.id, 0, (_, beat) => {
         // Splinters come from under the teeth, all around.
         const at = this.toWorld(d, 0.12);
-        const a = hash01(d.id, s.tick) * Math.PI * 2;
+        const a = hash01(d.id, beat) * Math.PI * 2;
         this.fx.dig(at.set(at.x + Math.cos(a) * 0.36, at.y, at.z + Math.sin(a) * 0.36), FX.ore);
-      }
+      });
       const max = drillMaxHp(this.game.mission, d);
       if (d.hp < max) this.bars.put(worldX(this.map, d.x), 0.98, worldZ(this.map, d.y), 0.62, d.hp / max, "drill");
     }
@@ -867,30 +881,27 @@ export class BoardView {
 
     if (dt) {
       for (const shell of s.shells) {
-        const t = Math.min(1, (shell.time + alpha * STEP) / shell.flight);
-        if (shell.bomb) {
-          this.fx.falling(this.toWorld(shell.from, 1).lerp(this.toWorld(shell.to, -PATH_DEPTH), t * t));
-          continue;
-        }
-        const from = this.toWorld(shell.from, 0.75);
-        const to = this.toWorld(shell.to, -PATH_DEPTH);
-        const p = from.lerp(to, t);
-        p.y += Math.sin(t * Math.PI) * (0.9 + shell.flight * 0.8);
-        this.fx.trail(p);
+        /** Where it was a moment ago. */
+        const place = (ago: number) => {
+          const t = Math.min(1, Math.max(0, shell.time + alpha * STEP - ago) / shell.flight);
+          const to = this.toWorld(shell.to, -PATH_DEPTH);
+          if (shell.bomb) return this.toWorld(shell.from, 1).lerp(to, t * t);
+          const p = this.toWorld(shell.from, 0.75).lerp(to, t);
+          p.y += Math.sin(t * Math.PI) * (0.9 + shell.flight * 0.8);
+          return p;
+        };
+        this.beats.each(1, 0, 0, (ago) => (shell.bomb ? this.fx.falling(place(ago)) : this.fx.trail(place(ago))));
+        if (!shell.bomb) this.fx.shine(place(0));
       }
     }
     this.drawTraps(alpha, dt);
     this.drawLinks();
     this.drawDrones(dt || (s.status === "wave" ? 0 : real), dt > 0);
-    const beat = Math.floor(this.wall * 60);
-    const over = (height: number, a: number, b: number) => new Vector3((hash01(beat, a) - 0.5) * (this.map.width + 6), height, (hash01(beat, b) - 0.5) * (this.map.height + 4));
+    const over = (beat: number, height: number, a: number, b: number) => new Vector3((hash01(beat, a) - 0.5) * (this.map.width + 6), height, (hash01(beat, b) - 0.5) * (this.map.height + 4));
     const { air } = this.look;
-    if (hash01(beat, 5) < air.rate) this.fx.drift(over(0.1, 6, 7), air);
-    if (hash01(beat, 8) < air.ash) this.fx.ash(over(4.5, 9, 10), air.fall);
-    if (this.vents.length && hash01(beat, 11) < 0.3) {
-      const v = this.vents[Math.floor(hash01(beat, 12) * this.vents.length)];
-      this.fx.steam(this.toWorld(v, 0.12));
-    }
+    this.airs.each(air.rate, 5, 0, (_, beat) => this.fx.drift(over(beat, 0.1, 6, 7), air));
+    this.airs.each(air.ash, 8, 0, (_, beat) => this.fx.ash(over(beat, 4.5, 9, 10), air.fall));
+    if (this.vents.length) this.airs.each(0.3, 11, 0, (_, beat) => this.fx.steam(this.toWorld(this.vents[Math.floor(hash01(beat, 12) * this.vents.length)], 0.12)));
     this.core.update(this.wall, real);
     for (const { at, color, power, radius } of [this.nest.light(this.wall), this.core.light(this.wall)]) this.fx.lamp(at, color, power, radius);
     for (const t of s.towers) if (!t.stunned) this.fx.lamp(this.units.get(t.id)!.model.root.position, LOOKS[t.kind].gleam, 0.16 + t.level * 0.05, 0.85 + t.level * 0.08);

@@ -126,6 +126,7 @@ Run `npm test` and `npm run build` before every push. Every push to `main` deplo
 - Ore is drawn with `GLASS` (`surface.ts`), glass with light inside; `matrix` in `scenery.ts` is what it grows from in each landscape. It must stay easy to find at the normal zoom.
 - There are no point lights. `render/fx.ts` paints every short light (shots, blasts, deaths) and the lamps of towers, nest and core into a small picture seen from above (`Glare`, `WORLD.uFlash`), and every material reads it. A new light is `flash` or `lamp`.
 - Effects are pools of instances, one draw call each: `light` (sparks, streaks, fire), `smoke` (also splinters), stains, shock rings, beams. Blood, haze and the glow in which bodies dissolve come from `ichor` in `biome.ts`.
+- What an effect does now and then goes through `Beats` (`render/beats.ts`: 60 beats a second of game time, `airs` for the air), never through a chance per picture or tick, so the board looks the same at 30 and 60 pictures a second and at every speed. Only `lamp` is called for every picture.
 - Alien legs go through `jointed` (hip, knee, foot) in `aliens.ts`. The view rolls heavy kinds from foot to foot and calls `fx.step` for every footfall. Glowing skin of aliens is an organ: the shader gives it veins, depth and a slow beat.
 - `Parts.build` welds equal corners into an indexed mesh; `build(true)` makes hard faces. Do not compute normals on a finished model.
 - `render/view.ts` maps state and events to all of it. Interpolation steps back from the current tick by `speed * pace`, so no snapshots are kept.
