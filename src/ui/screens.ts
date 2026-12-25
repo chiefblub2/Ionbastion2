@@ -16,6 +16,7 @@ import { type Genes, genesOf } from "../sim/mutation";
 import type { AlienKind, BuilderId, GameMap, Genome, MutationKind, PartId, RaceId, RelicKind, Swarm, TowerKind } from "../sim/types";
 import { UNSAVED, alienTraits, mutationName, mutationParts, mutationText, roman, specialText } from "./facts";
 import { shopGuideOf } from "./guide";
+import { Tour } from "./tour";
 import { byKeys } from "./keys";
 import { matchHtml, towersHtml } from "./swarm";
 import { genomeChip, genomeSign } from "./genome";
@@ -44,6 +45,8 @@ export interface ScreenActions {
   exhibit: (what?: ReturnType<typeof exhibitOf>) => void;
   /** Names the hint of the workshop on the screen. */
   hinted: (id: string) => void;
+  /** The player wants no tour of the workshop, now or later. */
+  untoured: () => void;
   /** Turns it, in radians. */
   turn: (by: number) => void;
   repair: () => void;
@@ -63,7 +66,7 @@ export interface Keep {
   /** Chosen last. */
   difficulty: number;
   builder: BuilderId;
-  /** Whether this device has bought something in the workshop before. */
+  /** Whether something was bought in the workshop on this device before, or its tour skipped. */
   outfitted: boolean;
   /** Whether the player uses fingers. */
   touch: boolean;
@@ -269,6 +272,7 @@ function historyHtml({ record }: Keep) {
 /** Everything outside a mission: title, act map, rewards, camp and result. Pictures the run, never changes it. */
 export class Screens {
   private root: HTMLElement;
+  private tour: Tour;
   /** Open while the player is in the workshop. */
   private bench?: Bench;
   /** Whether the player has opened the workshop in the camp they are in. */
@@ -286,6 +290,14 @@ export class Screens {
 
   constructor(host: HTMLElement, private actions: ScreenActions, private icon: Icon, private keep: () => Keep) {
     this.root = host.appendChild(Object.assign(document.createElement("main"), { className: "screen", hidden: true }));
+    this.tour = new Tour(host, this.root, (id) => {
+      this.bench = { ...this.bench!, read: [...(this.bench!.read ?? []), id] };
+      this.draw();
+    }, () => {
+      this.bench = { ...this.bench!, guide: undefined };
+      actions.untoured();
+      this.draw();
+    });
     this.root.addEventListener("click", (e) => {
       const b = (e.target as HTMLElement).closest<HTMLButtonElement>("button");
       if (!b || b.disabled) return;
@@ -303,7 +315,7 @@ export class Screens {
       if (this.bench) {
         const { bench } = this;
         if (rack) this.bench = { ...bench, tower: rack as TowerKind, pick: undefined, looked: true };
-        if (place) this.bench = { ...bench, place: place as Place, pick: undefined };
+        if (place) this.bench = { ...bench, place: place as Place, pick: undefined, looked: true };
         if (pick) this.bench = { ...bench, pick: pick === bench.pick ? undefined : (pick as Bench["pick"]), looked: true };
         if (grade) this.bench = { ...bench, level: Number(grade) };
         if (pick && this.bench.pick) actions.preview(this.bench.tower, this.bench.pick, affordable(this.run!, this.bench));
@@ -351,14 +363,23 @@ export class Screens {
     });
   }
 
-  /** Opens the workshop, with hints until something was bought on this device for the first time. */
+  /** Lights the field the tour is at. It ends for good when it has nothing more to say. */
+  private lead() {
+    const { bench, run } = this;
+    const hint = bench?.guide && run ? shopGuideOf(run, bench, this.keep().touch) : undefined;
+    if (bench?.guide && !hint) this.bench = { ...bench, guide: undefined };
+    if (hint) this.actions.hinted(hint.id);
+    this.tour.show(hint);
+  }
+
+  /** Opens the workshop, with a tour until something was bought on this device for the first time. */
   private enter(run: Run): Bench {
     return { ...openBench(run), ...(!this.keep().outfitted && untouched(run) && { guide: true }) };
   }
 
   /** Buys or fits what the player has tried on. It is on the model already, so nothing lights up again. */
   private install(tower: TowerKind, pick: PartId | Genome) {
-    this.bench = { ...this.bench!, pick: undefined };
+    this.bench = { ...this.bench!, pick: undefined, looked: undefined };
     if (pick in GENOMES) return this.actions.splice(tower, pick as Genome);
     return this.actions[owns(this.run!, tower, pick as PartId) ? "fit" : "buy"](tower, pick as PartId);
   }
@@ -381,6 +402,7 @@ export class Screens {
   hide() {
     this.root.hidden = true;
     this.bench = undefined;
+    this.tour.show();
     this.actions.exhibit();
   }
 
@@ -430,7 +452,11 @@ export class Screens {
     this.write();
     for (const [s, top] of lists) this.root.querySelector(s)?.scrollTo(0, top);
     this.actions.exhibit(this.bench && this.run && exhibitOf(this.run, this.bench));
-    if (!byKeys()) return;
+    if (byKeys()) this.refocus(had);
+    this.lead();
+  }
+
+  private refocus(had: string) {
     const same = had ? this.root.querySelector<HTMLButtonElement>(`button${had}`) : null;
     (same && !same.disabled ? same : this.root.querySelector<HTMLElement>(".page .relic, .go:not(:disabled), [data-a=close-shop]"))?.focus({ preventScroll: !same });
   }
@@ -454,9 +480,7 @@ export class Screens {
     }
     if (this.bench) {
       this.root.className = "screen in-shop";
-      const hint = this.bench.guide ? shopGuideOf(run, this.bench, keep.touch) : undefined;
-      if (hint) this.actions.hinted(hint.id);
-      this.root.innerHTML = workshopHtml(run, this.bench, own(run, this.icon), GENOME_KINDS.map((g) => genomeChip(g, run.genomes[g])).join(""), hint);
+      this.root.innerHTML = workshopHtml(run, this.bench, own(run, this.icon), GENOME_KINDS.map((g) => genomeChip(g, run.genomes[g])).join(""));
       return;
     }
     const body =

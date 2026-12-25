@@ -144,6 +144,7 @@ const screens = new Screens(app, {
   },
   turn: (by) => showcase?.turn(by),
   hinted: (id) => telemetry.hinted(id),
+  untoured: () => writeFlag("outfitted", "yes"),
   repair: () => go(repair(run!)),
   leave: () => go(leaveCamp(run!)),
   title: () => title(),

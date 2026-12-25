@@ -1,7 +1,7 @@
 import { TOWERS } from "../content/towers";
 import { GENOMES, GENOME_KINDS } from "../content/genomes";
-import { type Run, owns } from "../run/run";
-import type { PartId, State, TowerKind } from "../sim/types";
+import type { Run } from "../run/run";
+import type { State, TowerKind } from "../sim/types";
 import { type Bench, affordable, canSpend, untouched } from "./workshop";
 
 export interface Hint {
@@ -39,31 +39,34 @@ export function guideOf(s: State, seen: Seen, touch = false, first: TowerKind = 
 export interface ShopHint {
   id: string;
   text: string;
-  /** Which of the three steps to the first purchase it is. */
-  step?: number;
-  /** What it speaks of. */
-  at: "racks" | "genes" | "go" | "slots" | "close";
+  /** Which of all steps it is. */
+  step: number;
+  of: number;
+  /** The field it speaks of. */
+  at: "genomes" | "racks" | "genes" | "values" | "go" | "slots" | "close";
+  /** It only explains: the player reads it and goes on. Without it the step is done by doing it. */
+  next?: boolean;
 }
+const SHOP_STEPS = 7;
 
-/** The way through the first visit to the workshop: a tower, a genome, the purchase, and what comes after. */
-export function shopGuideOf(run: Run, { tower, pick, looked, auto }: Bench, touch = false): ShopHint {
+/** The tour through the first visit to the workshop, field by field. Nothing once the player goes on alone after the first purchase. */
+export function shopGuideOf(run: Run, { tower, pick, looked, auto, read = [] }: Bench, touch = false): ShopHint | undefined {
   const count = GENOME_KINDS.reduce((sum, g) => sum + run.genomes[g], 0);
   const tap = touch ? "Tap" : "Click";
   const name = TOWERS[tower].name;
   const mine = GENOME_KINDS.filter((g) => run.genomes[g]).map((g) => GENOMES[g].name).join(" or ");
-  const leave = `Press ${auto ? "Continue" : "Back"}`;
-  const bought = !untouched(run);
-  if (!bought && !canSpend(run)) return { id: "shop-empty", at: "close", text: "Genomes upgrade your towers here. You get them for every mission you win." };
-  const genome = !!pick && pick in GENOMES;
-  // What the tower has already is not for sale, so the hints after the purchase stay.
-  if (pick && (genome || !owns(run, tower, pick as PartId))) {
-    if (affordable(run, { tower, pick })) return { id: "shop-buy", at: "go", ...(!bought && { step: 3 }), text: `Green is what you gain. Press ${genome ? "Mutate" : "Install"} to buy it for every ${name} in this run.` };
-    if (!bought) return { id: "shop-price", at: "genes", step: 2, text: `You don't have enough genomes for this one. ${tap} ${mine} instead.` };
+  const hint = (step: number, at: ShopHint["at"], id: string, text: string, next = false): ShopHint => ({ id: `shop-${id}`, step, of: SHOP_STEPS, at, text, ...(next && { next }) });
+  if (untouched(run)) {
+    if (!canSpend(run)) return read.includes("shop-empty") ? undefined : { ...hint(1, "genomes", "empty", "Genomes pay for upgrades here. You get them for every mission you win.", true), of: 1 };
+    if (!looked && !read.includes("shop-genomes")) return hint(1, "genomes", "genomes", "These are your genomes. You win them in missions and spend them here to upgrade your towers.", true);
+    if (!looked) return hint(2, "racks", "tower", `${tap} a tower you build often. An upgrade counts for all towers of its type.`);
+    if (!pick) return hint(3, "genes", "genome", `Each genome gives the ${name} a different effect. ${tap} ${mine} to try it. Trying is free.`);
+    if (!affordable(run, { tower, pick })) return hint(3, "genes", "price", `You don't have enough genomes for this one. ${tap} ${mine} instead.`);
+    if (!read.includes("shop-values")) return hint(4, "values", "values", `This is how the ${name} changes. Green is what you gain.`, true);
+    return hint(5, "go", "buy", `Press ${pick in GENOMES ? "Mutate" : "Install"} to buy it. Every ${name} has it for the rest of the run.`);
   }
-  if (!bought) {
-    if (!looked) return { id: "shop-tower", at: "racks", step: 1, text: `You won ${count === 1 ? "a genome" : `${count} genomes`}. Use ${count === 1 ? "it" : "them"} to upgrade a tower. ${tap} the tower you build most.` };
-    return { id: "shop-genome", at: "genes", step: 2, text: `${tap} ${mine} to see what it does to the ${name}. Trying is free.` };
-  }
-  if (canSpend(run)) return { id: "shop-more", at: "slots", text: `You have ${count} genome${count > 1 ? "s" : ""} left. Upgrade another tower, buy a weapon part here, or save ${count > 1 ? "them" : "it"}. ${leave} when you are done.` };
-  return { id: "shop-done", at: "close", text: `Upgrade complete. ${leave} when you are done. You can come back from the map.` };
+  if (looked) return;
+  if (!read.includes("shop-parts")) return hint(6, "slots", "parts", "Weapon parts are smaller upgrades. Every tower has three slots for them, and they cost genomes too.", true);
+  const rest = canSpend(run) ? `You have ${count} genome${count > 1 ? "s" : ""} left. Spend ${count > 1 ? "them" : "it"} here or save ${count > 1 ? "them" : "it"} for later. ` : "Upgrade complete. ";
+  return hint(7, "close", "done", `${rest}Press ${auto ? "Continue to choose your next mission" : "Back when you are done"}. You can come back from the map.`);
 }

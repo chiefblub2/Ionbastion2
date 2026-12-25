@@ -10,7 +10,6 @@ import { fitOf } from "../sim/fit";
 import { type Genes, genesOf, graftsOf, pierceOf } from "../sim/mutation";
 import type { Genome, PartId, Slot, TowerKind } from "../sim/types";
 import { genomeBadge, genomeSign } from "./genome";
-import type { ShopHint } from "./guide";
 import { change, graftShort, graftText, partEffects, partText, resistText, roman, shopRows, targetText } from "./facts";
 
 export type Place = Slot | "genome";
@@ -23,9 +22,11 @@ export interface Bench {
   level: number;
   /** It opened by itself, on the way to the next mission. */
   auto?: boolean;
-  /** The first visit: hints lead through it. */
+  /** The first visit: a tour leads through it. */
   guide?: boolean;
-  /** Whether the player has chosen a tower or an option since it opened. */
+  /** Hints of the tour the player has read and left with Next. */
+  read?: string[];
+  /** Whether the player has chosen a tower or an option since it opened, or since the last purchase. */
   looked?: boolean;
 }
 /** The genome comes first: nothing else changes a tower as much. */
@@ -130,14 +131,14 @@ function optionsHtml(run: Run, { tower, place, pick }: Bench) {
 }
 
 /** The three genomes, always in sight above the parts: what each would make of this tower. */
-function genesHtml(run: Run, { tower, pick }: Bench, hinted: boolean) {
+function genesHtml(run: Run, { tower, pick }: Bench) {
   const { genome, second: full, twin } = genesOf(run, tower);
   return `<section class="genes${genome ? " grown" : ""}"${genome ? ` style="--g:${GENOMES[genome].color}"` : ""}><header><h3>Genome</h3><b>${inside(run, tower, "genome") ?? "None yet"}</b></header>
     <div role="group" aria-label="Genome">${GENOME_KINDS.map((g) => {
       const first = g === genome;
       const on = first || g === twin;
       const graft = HYBRIDS[tower][g];
-      return `<button class="gene${g === pick ? " picked" : ""}${on ? " fitted" : canSplice(run, tower, g) ? ` can${hinted ? " hinted" : ""}` : ""}" data-pick="${g}" aria-pressed="${g === pick}" style="--g:${GENOMES[g].color}">${genomeSign(g)}<b>${GENOMES[g].name}</b><small>${graftShort(first && full ? second(graft) : graft)}</small></button>`;
+      return `<button class="gene${g === pick ? " picked" : ""}${on ? " fitted" : canSplice(run, tower, g) ? " can" : ""}" data-pick="${g}" aria-pressed="${g === pick}" style="--g:${GENOMES[g].color}">${genomeSign(g)}<b>${GENOMES[g].name}</b><small>${graftShort(first && full ? second(graft) : graft)}</small></button>`;
     }).join("")}</div></section>`;
 }
 
@@ -165,10 +166,10 @@ function badges(run: Run, tower: TowerKind) {
 }
 
 /** The one button that acts, and why it may not. */
-function actHtml(run: Run, { tower, place, pick }: Bench, hinted: boolean) {
+function actHtml(run: Run, { tower, place, pick }: Bench) {
   const button = (text: string, off = false, plain = false) => {
     const gene = isGenome(pick) && !off;
-    return `<button class="go${plain ? " plain" : ""}${gene ? " mutate" : ""}${hinted ? " hinted" : ""}" data-a="install"${gene ? ` style="--g:${GENOMES[pick].color}"` : ""}${off ? " disabled" : ""}>${gene ? genomeSign(pick) : ""}${text}</button>`;
+    return `<button class="go${plain ? " plain" : ""}${gene ? " mutate" : ""}" data-a="install"${gene ? ` style="--g:${GENOMES[pick].color}"` : ""}${off ? " disabled" : ""}>${gene ? genomeSign(pick) : ""}${text}</button>`;
   };
   if (!pick) return button(place === "genome" ? "Choose a genome" : "Choose a part", true, true);
   if (isGenome(pick)) {
@@ -185,28 +186,26 @@ function actHtml(run: Run, { tower, place, pick }: Bench, hinted: boolean) {
   return bill ? button(`Install · ${billText(bill)}`) : button(`Needs ${price} genome${price > 1 ? "s" : ""}`, true);
 }
 
-export function workshopHtml(run: Run, bench: Bench, icon: (kind: TowerKind) => string, genomes: string, hint?: ShopHint) {
-  const at = (place: ShopHint["at"]) => (hint?.at === place ? " hinted" : "");
+export function workshopHtml(run: Run, bench: Bench, icon: (kind: TowerKind) => string, genomes: string) {
   const { tower, place, level } = bench;
   const def = TOWERS[tower];
   const name = graftsOf(run, tower)[0]?.name ?? def.name;
   const own = genesOf(run, tower).genome;
-  return `<div class="panel strip"><b class="game">Workshop</b><span class="genomes">${genomes}</span><button class="${bench.auto && !canSpend(run) ? "done" : ""}${at("close")}" data-a="close-shop">${bench.auto ? "Continue" : "Back"}</button></div>
-  <div class="shop${hint ? " guided" : ""}">
-    <nav class="panel racks${at("racks")}" aria-label="Towers">${towersOf(run).map((t) => `<button data-rack="${t}" class="${t === tower ? "on" : ""}" aria-pressed="${t === tower}" title="${TOWERS[t].name}"><img src="${icon(t)}" alt=""><span>${TOWERS[t].name}</span>${badges(run, t)}<i>${SLOTS.map((p) => `<u class="${inside(run, t, p) ? "on" : ""}"></u>`).join("")}</i></button>`).join("")}</nav>
-    ${hint ? `<p class="panel lesson" role="status">${hint.step ? `<b>${hint.step}/3</b>` : ""}<span>${hint.text}</span></p>` : ""}
+  return `<div class="panel strip"><b class="game">Workshop</b><span class="genomes">${genomes}</span><button class="${bench.auto && !canSpend(run) ? "done" : ""}" data-a="close-shop">${bench.auto ? "Continue" : "Back"}</button></div>
+  <div class="shop">
+    <nav class="panel racks" aria-label="Towers">${towersOf(run).map((t) => `<button data-rack="${t}" class="${t === tower ? "on" : ""}" aria-pressed="${t === tower}" title="${TOWERS[t].name}"><img src="${icon(t)}" alt=""><span>${TOWERS[t].name}</span>${badges(run, t)}<i>${SLOTS.map((p) => `<u class="${inside(run, t, p) ? "on" : ""}"></u>`).join("")}</i></button>`).join("")}</nav>
     <section class="stand"><div class="turntable" data-turn></div>
       <header><h1${own ? ` style="color:${GENOMES[own].color}"` : ""}>${name}</h1><p>${def.type ? `<span class="type ${def.type}">${def.type} damage</span> · ` : ""}${targetText(def)}</p></header>
       <div class="seg3 grades" role="group" aria-label="Level">${Array.from({ length: topOf(run) }, (_, i) => `<button data-grade="${i + 1}" class="${level === i + 1 ? "on" : ""}" aria-pressed="${level === i + 1}">${i ? "" : "<span>Level</span> "}${roman(i + 1)}</button>`).join("")}</div>
     </section>
     <section class="panel outfit">
-      ${genesHtml(run, bench, !!at("genes"))}
-      <div class="slots${at("slots")}" role="group" aria-label="Slots">${SLOTS.map((p) => {
+      ${genesHtml(run, bench)}
+      <div class="slots" role="group" aria-label="Slots">${SLOTS.map((p) => {
         const has = inside(run, tower, p);
         return `<button data-place="${p}" class="${p === place ? "on" : ""}${has ? " full" : ""}" aria-pressed="${p === place}"><small>${slotName(tower, p)}</small><b>${has ?? "Empty"}</b></button>`;
       }).join("")}</div>
       <div class="details">${optionsHtml(run, bench)}<p class="about${place === "genome" ? " of-genome" : ""}">${aboutOf(run, bench)}</p>${valuesHtml(run, bench)}</div>
-      ${actHtml(run, bench, !!at("go"))}
+      ${actHtml(run, bench)}
       <p class="dim all">Applies to all ${def.name === "Flak" ? "Flak towers" : `${def.name}s`} for the rest of the run.</p>
     </section>
   </div>`;

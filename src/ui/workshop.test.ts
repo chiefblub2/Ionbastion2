@@ -6,7 +6,8 @@ import { type Run, buyPart, choose, leaveCamp, splice, stopOf, takeRelic } from 
 import { homeRun, onPaper, wayInto } from "../run/sample";
 import { rewardSteps } from "./screens";
 import { shopGuideOf } from "./guide";
-import { canSpend, openBench, opensShop, workshopHtml } from "./workshop";
+import { placeBy } from "./tour";
+import { type Bench, canSpend, openBench, opensShop, workshopHtml } from "./workshop";
 
 const poor = (run: Run): Run => ({ ...run, genomes: { chitin: 0, spore: 0, synapse: 0 } });
 const won = onPaper(homeRun(5), (r) => r.phase === "reward");
@@ -54,23 +55,48 @@ test("the three genomes are in sight whatever slot is open, and say what they do
   }
 });
 
-test("the first visit leads from a tower over a genome to the purchase, then on", () => {
+test("the tour goes from field to field: genomes, tower, genome, values, purchase, parts, way on", () => {
   const run: Run = { ...map, hybrids: {}, owned: {}, parts: {}, genomes: { chitin: 1, spore: 0, synapse: 0 } };
-  const bench = { ...openBench(run), guide: true, auto: true };
-  const hint = (over = {}, r = run) => shopGuideOf(r, { ...bench, ...over });
-  expect(hint()).toMatchObject({ at: "racks", step: 1 });
-  expect(hint({ looked: true })).toMatchObject({ at: "genes", step: 2 });
-  expect(hint({ looked: true }).text).toContain("Chitin");
-  expect(hint({ looked: true, pick: "spore" })).toMatchObject({ id: "shop-price", at: "genes" });
-  expect(hint({ looked: true, pick: "chitin" })).toMatchObject({ at: "go", step: 3 });
+  let bench: Bench = { ...openBench(run), guide: true, auto: true };
+  const hint = (over: Partial<Bench> = {}, r = run) => shopGuideOf(r, { ...bench, ...over });
+  const next = () => (bench = { ...bench, read: [...(bench.read ?? []), hint()!.id] });
+  expect(hint()).toMatchObject({ at: "genomes", step: 1, next: true });
+  next();
+  expect(hint()).toMatchObject({ at: "racks", step: 2 });
+  bench = { ...bench, looked: true };
+  expect(hint()).toMatchObject({ at: "genes", step: 3 });
+  expect(hint()!.text).toContain("Chitin");
+  expect(hint({ pick: "spore" })).toMatchObject({ id: "shop-price", at: "genes" });
+  bench = { ...bench, pick: "chitin" };
+  expect(hint()).toMatchObject({ at: "values", step: 4, next: true });
+  next();
+  expect(hint()).toMatchObject({ at: "go", step: 5 });
   const grown = splice(run, bench.tower, "chitin");
-  expect(hint({ looked: true }, grown)).toMatchObject({ id: "shop-done", at: "close" });
-  expect(hint({ looked: true }, { ...grown, genomes: run.genomes })).toMatchObject({ id: "shop-more", at: "slots" });
-  // Looking at what is fitted or cannot be paid for does not ask for another purchase.
-  for (const pick of ["chitin", "spore"]) expect(hint({ looked: true, pick }, grown).id).toBe("shop-done");
-  const part = partsFor(bench.tower, SLOTS[0])[0];
-  expect(hint({ looked: true, pick: part }, buyPart(run, bench.tower, part)).id).toBe("shop-done");
-  expect(hint({}, poor(run)).at).toBe("close");
-  expect(workshopHtml(run, bench, () => "", "", hint())).toContain("lesson");
-  expect(workshopHtml(run, bench, () => "", "")).not.toMatch(/lesson|hinted/);
+  bench = { ...bench, pick: undefined, looked: undefined };
+  const parts = hint({}, grown)!;
+  expect(parts).toMatchObject({ at: "slots", step: 6, next: true });
+  expect(hint({ read: [parts.id] }, grown)).toMatchObject({ at: "close", step: 7 });
+  expect(hint({ read: [parts.id] }, { ...grown, genomes: run.genomes })!.text).toContain("1 genome left");
+  // Whoever goes on alone after the purchase is left alone.
+  expect(hint({ looked: true }, grown)).toBeUndefined();
+  // With nothing to spend there is only one thing to say.
+  expect(hint({ read: [] }, poor(run))).toMatchObject({ id: "shop-empty", next: true });
+  expect(hint({ read: ["shop-empty"] }, poor(run))).toBeUndefined();
+});
+
+test("a text of the tour stands beside its field and never leaves the screen", () => {
+  const text = { width: 300, height: 120 };
+  const fields = { racks: { left: 16, top: 84, width: 172, height: 380 }, genes: { left: 880, top: 84, width: 384, height: 160 }, close: { left: 1160, top: 24, width: 92, height: 38 }, go: { left: 890, top: 573, width: 362, height: 48 } };
+  const view = { width: 1280, height: 720 };
+  expect(Object.values(fields).map((f) => placeBy(f, text, view).side)).toEqual(["right", "left", "below", "left"]);
+  // Upright there is only room above and below.
+  const upright = { width: 402, height: 740 };
+  expect(placeBy({ left: 12, top: 78, width: 378, height: 64 }, text, upright).side).toBe("below");
+  expect(placeBy({ left: 12, top: 380, width: 378, height: 90 }, text, upright).side).toBe("above");
+  for (const f of Object.values(fields)) {
+    const { left, top } = placeBy(f, text, view);
+    expect(Math.min(left, top)).toBeGreaterThanOrEqual(0);
+    expect(left + text.width).toBeLessThanOrEqual(view.width);
+    expect(top + text.height).toBeLessThanOrEqual(view.height);
+  }
 });
