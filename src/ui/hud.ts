@@ -18,6 +18,7 @@ import { genomeBadge, genomeSign } from "./genome";
 import { alienTraits, cellText, drillText, graftText, hardshipText, mutationName, mutationParts, mutationText, partText, perMinute, specialText, targetText, towerRows } from "./facts";
 import { COMPACT, touching } from "./device";
 import { byKeys } from "./keys";
+import { patch } from "./patch";
 import { type Hint, type Seen, guideOf } from "./guide";
 import { damageBar, sharesOf, towersHtml, verdictOf } from "./swarm";
 import { type newsOf, mostDealt } from "../run/run";
@@ -205,7 +206,7 @@ export class Hud {
   private html(key: string, target: HTMLElement, value: string) {
     if (this.cache.get(key) === value) return;
     this.cache.set(key, value);
-    target.innerHTML = value;
+    patch(target, value);
   }
 
   /** What is new about the swarm here; everything else is in the panel of the modifiers. */

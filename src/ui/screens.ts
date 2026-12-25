@@ -14,7 +14,7 @@ import { MISSION_COUNT, type Result, type RunRecord, isOver, openTo, resultOf } 
 import { wavesOf } from "../run/waves";
 import { type Genes, genesOf } from "../sim/mutation";
 import type { AlienKind, BuilderId, GameMap, Genome, MutationKind, PartId, RaceId, RelicKind, Swarm, TowerKind } from "../sim/types";
-import { alienTraits, mutationName, mutationParts, mutationText, roman, specialText } from "./facts";
+import { UNSAVED, alienTraits, mutationName, mutationParts, mutationText, roman, specialText } from "./facts";
 import { byKeys } from "./keys";
 import { matchHtml, towersHtml } from "./swarm";
 import { genomeChip, genomeSign } from "./genome";
@@ -53,6 +53,8 @@ type Page = "title" | "new" | "daily" | "history";
 /** What outlives a run. */
 export interface Keep {
   record: RunRecord;
+  /** Nothing can be stored here, so a reload loses the run. */
+  unsaved: boolean;
   /** Today's date (UTC). */
   today: string;
   /** Chosen last. */
@@ -435,7 +437,7 @@ export class Screens {
       this.root.innerHTML = `<div class="name"><p>Ion Bastion 2</p><h1>Xeno</h1><p class="pitch">Defend the core against aliens that adapt to your damage.</p>
         <div class="main-ways">${open ? `<button class="go" data-a="resume">Continue run</button>` : ""}
         <button class="go${open ? " plain" : ""}" data-a="new">${open ? "New run" : "Start run"}</button></div>
-        ${keep.record.runs.length ? `<div class="more-ways"><button class="go plain" data-a="daily">Daily run</button><button class="go plain" data-a="history">History</button></div><p class="best">Best result: ${resultText(keep.record.best!)}</p>` : ""}</div><p class="imprint">Version ${versionText(version)} <a href="licenses.txt" target="_blank" rel="noopener">Licenses</a></p>`;
+        ${keep.record.runs.length ? `<div class="more-ways"><button class="go plain" data-a="daily">Daily run</button><button class="go plain" data-a="history">History</button></div><p class="best">Best result: ${resultText(keep.record.best!)}</p>` : ""}${keep.unsaved ? `<p class="best bad">${UNSAVED}</p>` : ""}</div><p class="imprint">Version ${versionText(version)} <a href="licenses.txt" target="_blank" rel="noopener">Licenses</a></p>`;
       return;
     }
     if (this.bench) {

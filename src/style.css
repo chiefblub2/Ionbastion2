@@ -147,3 +147,10 @@ kbd { font: 600 11px/1 "Chakra Petch", monospace; color: var(--dim); }
 @media (max-width: 860px) { .show-mods .mods:not(:empty) { flex-wrap: wrap; } }
 @media (max-width: 1180px) and (min-height: 541px) { .controls { flex-wrap: wrap; justify-content: flex-end; width: 282px; } .mods { top: 112px; max-height: calc(100% - 128px); } }
 .guide.news { max-width: 620px; border-color: #ff62b4; } .news h3, .news p { margin: 0; } .news h3 { font-size: 16px; } .news p { font-size: 14px; }
+
+/* A narrow window, wider than a phone held upright: the tools share the whole width, starting the wave stands above them. */
+@media (max-width: 780px) and (min-height: 541px) {
+  .top { grid-template-columns: auto 1fr; } .wave { justify-self: end; } .controls { grid-column: 1 / -1; width: auto; } .mods { top: 170px; max-height: calc(100% - 186px); }
+  .bottom { flex-wrap: wrap; gap: 8px; } .tools { order: 1; flex: 1 0 100%; min-width: 0; } .tool { flex: 1 1 0; min-width: 0; }
+  .bottom .go { height: 46px; } .hud .guide, .hud .toast { bottom: 226px; } .hud .guide:not([hidden]) ~ .toast { bottom: 310px; }
+}

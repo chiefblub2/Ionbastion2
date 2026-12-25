@@ -94,11 +94,14 @@ export function parseRecord(text: string | null): RunRecord {
     const stored = JSON.parse(text ?? "") as Partial<RunRecord> | null;
     if (stored?.v !== 1) return record;
     const list = <T>(value: T[] | undefined) => (Array.isArray(value) ? value : []);
+    const runs = list(stored.runs).filter(isResult).slice(0, KEPT_RUNS);
+    // Whoever has finished a run has a best one: a damaged entry is found again among the last runs.
+    const best = isResult(stored.best) ? stored.best : runs.reduce<Result | undefined>((a, b) => (a && !beats(b, a) ? a : b), undefined);
     return {
       ...record,
       wins: record.wins.map((_, d) => (Number.isInteger(list(stored.wins)[d]) ? Math.max(0, stored.wins![d]) : 0)),
-      runs: list(stored.runs).filter(isResult).slice(0, KEPT_RUNS),
-      ...(isResult(stored.best) && { best: stored.best }),
+      runs,
+      ...(best && { best }),
       ...(isResult(stored.daily) && { daily: stored.daily }),
     };
   } catch {

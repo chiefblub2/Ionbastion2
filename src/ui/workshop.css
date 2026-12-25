@@ -58,7 +58,8 @@
   .about { display: block; font-size: 13px; line-height: 1.25; } .rows li { padding: 0; line-height: 1.45; font-size: 13px; } .effects { font-size: 12.5px; gap: 2px; }
   .outfit .go { height: 44px; font-size: 15px; } .all { display: none; }
 }
-@media (orientation: portrait) and (max-width: 600px) {
+/* One column up to the width at which three stand side by side. */
+@media (orientation: portrait) and (max-width: 780px) {
   .in-shop .genomes { font-size: 13px; gap: 9px; white-space: nowrap; } .in-shop .genomes .sign { display: none; }
   .shop { margin-top: 8px; gap: 8px; grid-template-columns: 1fr; grid-template-rows: auto minmax(180px, 1fr) auto; }
   .racks { grid-template-columns: repeat(6, 1fr); padding: 3px; align-self: auto; } .racks button { min-height: 56px; justify-items: center; grid-template-columns: 1fr; padding: 2px 0; } .racks img { width: 44px; height: 44px; } .racks span:not(.badges) { display: none; } .badges { left: auto; right: 1px; top: 1px; translate: none; } .badge { width: 18px; height: 18px; font-size: 10px; } .racks i { margin: 0; gap: 3px; } .racks u { width: 7px; height: 3px; }
