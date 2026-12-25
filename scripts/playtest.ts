@@ -683,6 +683,43 @@ async function faults({ page, errors, reload, settle, state, click, find, step }
   assert.equal(await shown(), holding, "after a change of the graphics the tower in hand is gone");
   step("a new view shows what the player holds");
 
+  // Two seconds of the same fight, drawn at 30 and at 60 pictures a second.
+  const puffs = await page.evaluate(() => {
+    const { view, game } = (window as never as Hook).__xeno as never as { view: { fx: Record<string, unknown>; render(alpha: number, dt: number, real: number): void }; game: Game };
+    const s = game.state;
+    const before = { ...s };
+    const kind = game.mission.waves[0][0].alien;
+    s.status = "wave";
+    s.aliens = [{ id: 1, kind, hp: 5, maxHp: 9, distance: 4, pace: 1, act: 1, guard: "shock", stun: { left: 9, rest: 0 } }] as never;
+    s.shells = [{ from: { x: 1, y: 1 }, to: { x: 5, y: 5 }, time: 0.4, flight: 1 }] as never;
+    const count = (rate: number) => {
+      let n = 0;
+      const puff = view.fx.puff as (...a: unknown[]) => void;
+      view.fx.puff = (...a: unknown[]) => void (n++, puff.apply(view.fx, a));
+      for (let i = 0; i < rate * 2; i++) view.render(0, 1 / rate, 1 / rate);
+      delete view.fx.puff;
+      return n;
+    };
+    const seen = [count(30), count(60)];
+    Object.assign(s, before);
+    return seen;
+  });
+  assert.ok(puffs[0] > 200 && Math.abs(puffs[0] / puffs[1] - 1) < 0.15, `effects depend on the pictures per second: ${puffs}`);
+  step(`as many effects at 30 pictures a second as at 60 (${puffs.join(" and ")})`);
+
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const hinted = await page.evaluate(() => {
+    const button = document.querySelector('[data-tool="drill"]')!;
+    button.classList.add("hinted");
+    const { animationName, boxShadow } = getComputedStyle(button);
+    button.classList.remove("hinted");
+    return { animationName, boxShadow };
+  });
+  assert.equal(hinted.animationName, "none");
+  assert.notEqual(hinted.boxShadow, "none");
+  await page.emulateMedia({ reducedMotion: null });
+  step("a hint stands still for players who want less motion");
+
   await play("pilot");
   await page.evaluate(() => {
     const { game, command } = (window as never as Hook & { __xeno: { command(c: object): void } }).__xeno;

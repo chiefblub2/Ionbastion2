@@ -16,11 +16,20 @@ import {
   ShaderMaterial,
 } from "three";
 import { coverage } from "../sim/path";
-import type { GameMap, Point } from "../sim/types";
+import type { AlienDef, GameMap, Point } from "../sim/types";
+import { FLIGHT } from "./aliens";
 import { TIME } from "./surface";
 import { PATH_DEPTH, cellHeight, smoothAt, worldX, worldZ } from "./space";
 
 const BARS = 460;
+
+/** Where the health bar of an alien is: over its back, also while it leaps, takes off or falls into a net. `low`: how far a flyer has been pulled down. */
+export function barHeight({ size, layer, glide }: Pick<AlienDef, "size" | "layer" | "glide">, { y, low }: { y: number; low: number }, leaps: boolean) {
+  if (layer === "air") return FLIGHT * (1 - low) + 0.25;
+  const standing = size * 1.5 + 0.12;
+  if (leaps) return standing + Math.max(0, y + PATH_DEPTH);
+  return glide ? Math.max(standing, y + 0.25) : standing;
+}
 
 /** Rings around the cells a drill can stand on, one draw call. */
 export class SpotView {

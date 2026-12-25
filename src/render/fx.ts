@@ -580,7 +580,9 @@ export class Effects {
 
   /** A blade on the ground throws sparks behind it. */
   grind(at: Vector3) {
-    if (this.random() < 0.5) this.burst(1, at, 0xffb060, 2.2, { size: 0.028, life: 0.32, gravity: 7 });
+    this.burst(1, at, 0xffb060, 2.2, { size: 0.028, life: 0.32, gravity: 7 });
+  }
+  glow(at: Vector3) {
     this.lamp(at, 0xff9a4a, 0.22, 0.7);
   }
 
@@ -837,6 +839,9 @@ export class Effects {
   trail(at: Vector3) {
     this.puff(this.smoke, { at, velocity: new Vector3(0, 0.12, 0), color: new Color(0x9a928c), life: 0.8, size: 0.12, grow: 2.6, alpha: 0.4 });
     this.puff(this.light, { at, velocity: new Vector3(), color: new Color(0xff7a2a), life: 0.22, size: 0.16, grow: 0.3 });
+  }
+  /** The light a shell throws on its way. */
+  shine(at: Vector3) {
     this.lamp(at, 0xff7a2a, 0.5, 0.9);
   }
 
