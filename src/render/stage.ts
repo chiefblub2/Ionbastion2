@@ -130,7 +130,12 @@ export class Stage {
     this.composer.addPass(new EffectPass(camera, new SMAAEffect()));
   }
 
+  private size = "";
+  /** Does nothing when nothing has changed: a new size empties the picture. */
   resize(width: number, height: number) {
+    const size = `${width} ${height} ${devicePixelRatio}`;
+    if (size === this.size) return;
+    this.size = size;
     // A phone has few but dense pixels: more of them stay cheap and are needed for a sharp picture.
     const small = Math.min(width, height) <= 540 ? 1.6 : 1;
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, this.quality.pixelRatio * small));

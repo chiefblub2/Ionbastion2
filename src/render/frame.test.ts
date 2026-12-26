@@ -1,6 +1,6 @@
 import { PerspectiveCamera, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
-import { frame } from "./frame";
+import { clearOf, frame } from "./frame";
 
 const board = { width: 20, height: 13 };
 const pitch = 1.12;
@@ -34,5 +34,16 @@ describe("frame", () => {
     expect(top).toBeCloseTo(6, 0);
     expect(bottom).toBeCloseTo(334, 0);
     expect(left).toBeGreaterThan(100);
+  });
+  it("moves the board between the panels, and makes it smaller only when it does not fit", () => {
+    const at = { distance: 27, low: 1 };
+    const clear = (top: number, bottom: number) => clearOf(board, 1280, 720, at, { top, bottom }, pitch, fov);
+    expect(clear(0, 0)).toEqual(at);
+    // Room at the other side is used before the board gets smaller.
+    for (const [top, bottom] of [[0, 130], [130, 0]]) expect(clear(top, bottom).distance).toBeLessThan(clear(130, 130).distance);
+    expect(clear(0, 130).low).toBeGreaterThan(clear(130, 0).low);
+    const { distance } = clear(120, 160);
+    expect(distance).toBeGreaterThan(at.distance * 1.05);
+    expect(clear(140, 200).distance).toBeGreaterThan(distance);
   });
 });

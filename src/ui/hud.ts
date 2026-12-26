@@ -59,6 +59,10 @@ export interface HudActions {
   sound: () => void;
   quality: () => void;
   auto: () => void;
+  /** Makes the build menu small or large. */
+  slim: () => void;
+  /** The panels at the top cover more than before. */
+  grown: () => void;
   /** Builds on the spot a finger chose. */
   place: () => void;
   /** Shows the whole board again. */
@@ -121,6 +125,7 @@ export class Hud {
   private cache = new Map<string, string>();
   private toastTimer = 0;
   private tour: Tour;
+  private watch: ResizeObserver;
   private hint?: Hint;
 
   constructor(host: HTMLElement, private game: Game, actions: HudActions, private icon: (tool: Tool) => string, private run: HudRun) {
@@ -175,8 +180,8 @@ export class Hud {
           const role = t === "drill" ? "Mines ore during waves. Place it on an ore crystal" : TOWERS[t].role;
           const verdict = t === "drill" ? undefined : verdictOf(game.mission, t);
           const mark = t === "drill" ? '<em class="mark good">+Ore</em>' : verdict ? `<em class="mark ${verdict.factor < 1 ? "bad" : "good"}">${verdict.short}</em>` : "";
-          return `<button class="tool ${t}" data-tool="${t}" title="${role}${verdict ? `. ${verdict.text}` : ""}">${mark}<kbd>${i + 1}</kbd><img src="${icon(t)}" alt="">${genome ? genomeBadge(genome) : ""}<span>${name}</span><small>${t === "drill" ? "Drill" : TOWERS[t].name}</small><b data-t="price-${t}"></b></button>`;
-        }).join("")}</div>
+          return `<button class="tool ${t}" data-tool="${t}" title="${name}: ${role}${verdict ? `. ${verdict.text}` : ""}">${mark}<kbd>${i + 1}</kbd><img src="${icon(t)}" alt="">${genome ? genomeBadge(genome) : ""}<span>${name}</span><small>${t === "drill" ? "Drill" : TOWERS[t].name}</small><b data-t="price-${t}"></b></button>`;
+        }).join("")}<button class="fold" data-a="slim"></button></div>
         <button class="go" data-a="wave"><span data-t="go"></span><kbd>N</kbd></button>
       </footer>
       <div class="turn"><svg viewBox="0 0 48 48" aria-hidden="true"><rect x="15" y="5" width="18" height="34" rx="3"/><path d="M8 30a18 18 0 0 0 16 15l-4-4m4 4-4 3"/></svg><p>Rotate your phone to play</p><button class="go plain" data-a="menu">Menu</button></div>
@@ -186,6 +191,8 @@ export class Hud {
     news.hidden = !news.innerHTML;
     this.tour = new Tour(this.root, this.root, { next: actions.heed, skip: actions.skip });
     addEventListener("pointerdown", this.read, true);
+    this.watch = new ResizeObserver(() => !COMPACT.matches && !this.root.hidden && this.reach() > this.head.top && actions.grown());
+    this.watch.observe(el(this.root, ".top"));
     this.root.addEventListener("click", (e) => {
       const b = (e.target as HTMLElement).closest<HTMLElement>("button, .wave");
       // Small windows of the compact layout close with the next press anywhere.
@@ -198,7 +205,7 @@ export class Hud {
         return actions.pick(this.tool === tool ? undefined : (tool as Tool));
       }
       if (a === "wave") return actions.command({ type: "wave" });
-      if (a === "pause" || a === "speed" || a === "next" || a === "quality" || a === "auto" || a === "sound" || a === "menu" || a === "place" || a === "whole") return actions[a]();
+      if (a === "pause" || a === "speed" || a === "next" || a === "quality" || a === "auto" || a === "slim" || a === "sound" || a === "menu" || a === "place" || a === "whole") return actions[a]();
       if (a === "heed") return actions.heed(this.hint!);
       if (a === "close") return actions.deselect();
       if (a === "upgrade" || a === "sell" || a === "repair") return actions.command({ type: a, id: Number(id) });
@@ -492,6 +499,33 @@ export class Hud {
     return { left: left.right + 3, right: innerWidth - right.left + 3, top: right.top, bottom: innerHeight - right.bottom };
   }
 
+  /** Pixels that the panels at the top and the build menu cover, with a small gap; none where they stand beside the board. */
+  covered() {
+    if (COMPACT.matches || this.root.hidden) return { top: 0, bottom: 0 };
+    // The panels are as high as what the next wave brings. The board makes room for the highest so far, so it does not move with every wave.
+    const screen = `${innerWidth} ${innerHeight}`;
+    if (this.head.screen !== screen) this.head = { screen, top: 0 };
+    this.head.top = Math.max(this.head.top, this.reach());
+    return { top: this.head.top, bottom: innerHeight - el(this.root, ".bottom").getBoundingClientRect().top + 4 };
+  }
+  private head = { screen: "", top: 0 };
+  /** Lower edge of the panels at the top, with room for the lines about the damage that come with the first hit. */
+  private reach() {
+    const later = this.run.learns && el(this.root, ".learning").hidden ? 34 : 0;
+    const bottom = (q: string) => el(this.root, q).getBoundingClientRect().bottom;
+    return Math.ceil(Math.max(bottom(".stats"), bottom(".controls"), bottom(".wave") + later)) + 4;
+  }
+
+  /** A small build menu shows pictures and prices only. Phones held sideways have it beside the board, always at one size. */
+  slim(on: boolean) {
+    this.root.classList.toggle("slim", on);
+    const b = el(this.root, ".fold");
+    b.textContent = on ? "▴" : "▾";
+    b.title = `${on ? "Expand" : "Minimize"} build menu (B)`;
+    b.ariaLabel = b.title;
+    b.ariaExpanded = String(!on);
+  }
+
   hide(hidden: boolean) {
     this.root.hidden = hidden;
   }
@@ -503,6 +537,7 @@ export class Hud {
   dispose() {
     removeEventListener("pointerdown", this.read, true);
     this.tour.dispose();
+    this.watch.disconnect();
     this.root.remove();
   }
 }

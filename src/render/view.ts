@@ -7,7 +7,7 @@ import { Beats } from "./beats";
 import { type BiomeLook, lookOf } from "./biome";
 import { BoardCamera } from "./camera";
 import { Crowd } from "./crowd";
-import type { Insets } from "./frame";
+import type { Covered, Insets } from "./frame";
 import { Effects } from "./fx";
 import { Helpers } from "./helpers";
 import { type Model, SLOW } from "./models";
@@ -86,9 +86,9 @@ export class BoardView implements Players {
     this.resize();
   }
 
-  resize(insets?: Insets) {
+  resize(insets?: Insets, covered?: Covered) {
     const { clientWidth: w, clientHeight: h } = this.host;
-    this.camera.resize(w, h, insets);
+    this.camera.resize(w, h, insets, covered);
     this.stage.resize(w, h);
   }
 
