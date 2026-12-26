@@ -42,3 +42,6 @@
   .telemetry li { grid-template-columns: 62px 1fr; }
   .telemetry span { grid-column: 1 / -1; }
 }
+.telemetry .room { margin: 0 0 6px; color: #7f98a3; }
+.telemetry .faults { margin: 0; padding: 0; list-style: none; color: #ffb35c; }
+.telemetry .faults li { display: block; }

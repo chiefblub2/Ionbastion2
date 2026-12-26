@@ -125,7 +125,15 @@ export interface Events {
   /** Pictures while a wave was running. */
   "performance.summary": { quality: QualityLevel; frames: number; average: number; /** 95 of 100 pictures took at most this many milliseconds. */ p95: number; worst: number; aliens: number; towers: number };
   "quality.change": { from: QualityLevel; to: QualityLevel };
-  "app.error": { message: string; at?: string };
+  "app.error": {
+    message: string;
+    at?: string;
+    /** Only for failures the game knows by name. */
+    errorCode?: "WEBGL_UNAVAILABLE";
+    stage?: "graphics_init";
+    /** The game cannot start or go on. */
+    fatal?: boolean;
+  };
 }
 export type EventName = keyof Events;
 
@@ -135,6 +143,16 @@ export const BY_ITSELF: ReadonlySet<EventName> = new Set<EventName>(["session.st
 /** Events about the page or its menus. While a menu outside the run is open they belong to no run. */
 export const GENERAL: ReadonlySet<EventName> = new Set<EventName>(["session.start", "session.pause", "session.resume", "screen.view", "ui.click", "builder.view", "hint.show", "hint.skip", "hint.reset", "app.ready", "app.error"]);
 export const OUTSIDE: ReadonlySet<ScreenName> = new Set<ScreenName>(["title", "new", "daily", "history"]);
+
+/** Events that only happen in a mission, and those that only happen in a run. */
+export const inMission = (event: EventName) => /^(mission\.(start|end)$|(wave|tower|drill|build|game)\.)/.test(event);
+export const inRun = (event: EventName) => inMission(event) || /^(run|race|mission|relic|part|mutation|camp|workshop)\./.test(event);
+
+/** What is lost last when more happens than tools can hear of: how pages, runs and missions began and ended. */
+const OUTCOMES: ReadonlySet<EventName> = new Set<EventName>(["session.start", "run.start", "run.end", "run.abandon", "mission.start", "mission.end", "app.ready", "app.error"]);
+/** What is lost first: handling, hints and measurements. */
+const MINOR = /^(ui|hint|screen|builder|game|performance|build)\.|^workshop\.preview$/;
+export const weightOf = (event: EventName) => (OUTCOMES.has(event) ? 2 : MINOR.test(event) ? 0 : 1);
 
 /** The state that goes with the events; tools read it with `adobeDataLayer.getState()`. */
 export interface Context {

@@ -1,4 +1,4 @@
-import { homeRun } from "./sample";
+import { homeRun, onPaper } from "./sample";
 import { HOMES, PLACES, RACE_IDS } from "../content/races";
 import { ACTS } from "../content/act";
 import { RUN } from "../content/act";
@@ -18,7 +18,7 @@ import { pathDistance } from "../sim/path";
 import { streamOf } from "../sim/rng";
 import type { DamageType } from "../sim/types";
 import { newJournal, replay } from "./journal";
-import { type Outcome, type Run, actOf, canSplice, choose, chooseRace, newRun, racesFor, finishMission, gather, leaveCamp, missionOf, newsOf, repair, splice, takeRelic } from "./run";
+import { type Outcome, type Run, actOf, canRenew, canSplice, choose, chooseRace, newRun, racesFor, finishMission, gather, leaveCamp, missionOf, newsOf, renewOffers, repair, splice, takeRelic } from "./run";
 import { parseRun } from "./storage";
 
 const REACH = PLACES["hollow-reach"].map;
@@ -264,4 +264,44 @@ test("the swarm tells where a mutation comes from, before and after deploying", 
   expect(news.wild).toBeDefined();
   expect(newsOf(choose(map, 0), stop)).toEqual(news);
   expect(newsOf(homeRun(5), actOf(homeRun(5))[0][0])).toEqual({});
+});
+
+/** What a reload makes of a run. */
+const reload = (run: object) => parseRun(JSON.stringify(run))!;
+const plain = (run: Run) => JSON.parse(JSON.stringify(run)) as Run;
+
+test("a lost choice of relics is put back as it was, and nothing else changes", () => {
+  const won = finishMission(choose(homeRun(42), 0), outcome("thermal"));
+  const boss = onPaper(homeRun(42), (r) => r.phase === "act");
+  for (const run of [won, boss]) {
+    expect(run.offers).toHaveLength(RUN.offers);
+    expect(reload({ ...run, offers: [] })).toEqual(plain(run));
+    // Saves of older versions do not say what the relics were drawn from.
+    expect(reload({ ...run, offers: undefined, pool: undefined }).offers).toEqual(run.offers);
+    // What is still there keeps its place; doubles, unknown relics and those the player has are replaced.
+    const [a, b, c] = run.offers;
+    expect(reload({ ...run, offers: [c, a] }).offers).toEqual([c, a, b]);
+    expect(reload({ ...run, offers: [c, b, a] }).offers).toEqual([c, b, a]);
+    expect(reload({ ...run, offers: [b, b, "nonsense", null] }).offers).toEqual([b, a, c]);
+  }
+  const mended = reload({ ...won, offers: [] });
+  const on = takeRelic(mended, mended.offers[0]);
+  expect(on).toMatchObject({ column: won.column + 1, phase: "map", genomes: won.genomes, relics: [won.offers[0]] });
+  expect(on.log).toHaveLength(won.log.length);
+  expect(takeRelic(on, mended.offers[1])).toBe(on);
+});
+
+test("a choice that cannot be put back leads on in another way", () => {
+  const won = finishMission(choose(homeRun(42), 0), outcome("thermal"));
+  // Drawn from other relics than there are today.
+  const stuck = reload({ ...won, offers: [], pool: 1 });
+  expect(stuck.offers).toEqual([]);
+  const renewed = renewOffers(stuck);
+  expect(renewed.offers).toHaveLength(RUN.offers);
+  expect(renewed).toMatchObject({ phase: "reward", log: won.log, genomes: won.genomes });
+  expect(renewOffers(renewed)).toBe(renewed);
+  // None is left.
+  const rich = { ...stuck, relics: [...RELIC_KINDS] };
+  expect(canRenew(rich)).toBe(false);
+  expect(renewOffers(rich)).toMatchObject({ phase: "map", column: won.column + 1, relics: rich.relics });
 });

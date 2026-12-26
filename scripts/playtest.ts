@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { PARTS } from "../src/content/parts";
 import type { Game } from "../src/sim/game";
 import type { BoardView } from "../src/render/view";
@@ -6,23 +8,28 @@ import type { Run } from "../src/run/run";
 import { check } from "../src/telemetry/contract";
 import type { EventName, Events } from "../src/telemetry/events";
 import type { Entry } from "../src/telemetry/layer";
-import { onPaper, wayInto } from "../src/run/sample";
+import { homeRun, onPaper, wayInto } from "../src/run/sample";
+import type { Outbound } from "../src/telemetry/collector";
 import { BUILDERS, BUILDER_IDS } from "../src/content/builders";
 import { RACES, RACE_IDS } from "../src/content/races";
 import { choose, meet, newRun, takeRelic } from "../src/run/run";
-import { newRecord, settle } from "../src/run/record";
+import { type RunRecord, newRecord, settle } from "../src/run/record";
 import { launch } from "./browser";
 
-/** Plays a whole run through the interface with real mouse and keyboard input (`npm run dev` running). Fails on any page error. Prints how long every step took. `-- acts`, `-- builders`, `-- races`, `-- faults` or `-- events` runs one part. */
+/** Plays a whole run through the interface with real mouse and keyboard input (`npm run dev` running). Fails on any page error. Prints how long every step took. `-- acts`, `-- builders`, `-- races`, `-- faults`, `-- saves` or `-- events` runs one part. `TRACE=<folder>` writes down what the checks of saves and events have seen. */
 type Hook = { __xeno: { game: Game; view: BoardView; go(run: Run): void } };
 const browser = await launch();
 // All acts at once, each in a window of its own. The later ones start as runs that have just beaten the boss before.
-const part = process.argv.slice(2).find((w) => ["acts", "builders", "races", "faults", "events"].includes(w));
+const part = process.argv.slice(2).find((w) => ["acts", "builders", "races", "faults", "saves", "events"].includes(w));
 if (!part || part === "acts") await Promise.all([colony(await open()), rifts(await open(wayInto(2, 5))), hive(await open(wayInto(3, 5)))]);
 if (!part || part === "builders") await builders(await open());
 if (!part || part === "races") await races(await open());
 if (!part || part === "faults") await faults(await open());
-if (!part || part === "events") await Promise.all([attempts(await visitor()), others(await visitor())]);
+if (!part || part === "saves") await saves();
+if (!part || part === "events") {
+  await Promise.all([attempts(await visitor()), others(await visitor())]);
+  await Promise.all([starts(), collectors(await visitor())]);
+}
 await browser.close();
 
 /** A window with the game and everything a player does in it. */
@@ -965,11 +972,12 @@ function idsOf({ eventInfo: { runId, missionInstanceId } }: Entry) {
 
 /** What the data layer says about a landing, a run and the attempts at its mission. */
 async function attempts({ visit, step, faults, context }: Awaited<ReturnType<typeof visitor>>) {
-  const utm = "utm_source=reddit&utm_medium=paid_social&utm_campaign=winter_launch&utm_id=ib2_winter_01&utm_content=trailer_a";
-  const one = await visit(`?${utm}&quality=low&gclid=secret#token`, "https://www.reddit.com/r/games");
+  // The order in the link does not matter, and nothing in the values is changed.
+  const utm = "utm_source=Facebok&utm_source=reddit&utm_medium=Paid+Social&utm_campaign=Weihnachten+%C3%96sterreich&utm_content=";
+  const one = await visit("?quality=low&utm_content=&utm_campaign=Weihnachten+%C3%96sterreich&utm_medium=Paid%20Social&utm_source=Facebok&utm_source=reddit&gclid=secret#token", "https://www.reddit.com/r/games");
   const landing = await one.only("session.start");
   assert.equal(landing.event, (await one.seen())[0].event);
-  assert.deepEqual(landing.eventInfo.campaign, { source: "reddit", medium: "paid_social", name: "winter_launch", id: "ib2_winter_01", content: "trailer_a", utmQuery: utm });
+  assert.deepEqual(landing.eventInfo.campaign, { source: "Facebok", medium: "Paid Social", name: "Weihnachten Österreich", content: "", utmQuery: utm });
   const { page: told } = landing.now;
   assert.deepEqual(told, { fullUrl: `http://localhost:4180/?${utm}&quality=low`, hostname: "localhost", pathname: "/", queryString: `${utm}&quality=low`, referrerDomain: "reddit.com", title: "Ion Bastion 2: Xeno" });
   // A tool that comes after the player has agreed still hears of the landing.
@@ -978,6 +986,15 @@ async function attempts({ visit, step, faults, context }: Awaited<ReturnType<typ
     adobeDataLayer!.addEventListener!("session.start", (e) => (late += Number(!!e.eventInfo.campaign)));
     return late;
   }), 1);
+  await trace("campaign", await one.seen());
+  // The browser may keep the page and bring it back.
+  await one.page.evaluate(() => {
+    dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
+    dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+  });
+  await one.only("session.resume");
+  await one.only("session.start");
+  assert.deepEqual((await one.seen()).at(-1)!.now.page, told);
   step("a landing tells its campaign and page");
 
   await one.click('[data-a="new"]', '[data-builder="gunner"]', '[data-a="start"]');
@@ -1099,7 +1116,7 @@ async function others({ visit, step, faults, context }: Awaited<ReturnType<typeo
 
   // Recordings of the first version stay until they are deleted.
   await test.page.goto("http://localhost:4180/?quality=low");
-  await test.page.evaluate(() => localStorage.setItem("xeno:telemetry", JSON.stringify({ game: "ion-bastion-2-xeno", schema: 1, version: "0", state: {}, events: [{ event: "app.ready", eventInfo: { time: 1 } }] })));
+  await test.page.evaluate(() => localStorage.setItem("xeno:telemetry", JSON.stringify({ game: "ion-bastion-2-xeno", schema: 1, version: "0", state: {}, events: [{ event: "app.error", page: { fullUrl: "https://chiefblub2.github.io/Ionbastion2/?utm_source=Facebok" }, eventInfo: { time: Date.now(), message: "secret words" } }] })));
   const panel = await visit(`?telemetry&quality=low&utm_source=reddit`);
   await panel.page.click(".telemetry .chip");
   assert.match(await panel.page.locator(".telemetry .old").innerText(), /Version 1: 1 events/);
@@ -1110,6 +1127,21 @@ async function others({ visit, step, faults, context }: Awaited<ReturnType<typeo
   assert.ok(!kept[1]!.includes("utm_") && !kept[1]!.includes("fullUrl"), "a recording holds where the player came from");
   const [file] = await Promise.all([panel.page.waitForEvent("download"), panel.page.click(".telemetry .old button >> nth=0")]);
   assert.match(file.suggestedFilename(), /-v1-/);
+  const silent = (text: string) => assert.doesNotMatch(text, /utm_|Facebok|fullUrl|github\.io|secret words/);
+  silent(readFileSync((await file.path())!, "utf8"));
+  // Phones hand the file on; it is the same one.
+  await panel.page.evaluate(() => {
+    const real = window.matchMedia.bind(window);
+    window.matchMedia = (q) => (q === "(pointer: coarse)" ? ({ matches: true } as MediaQueryList) : real(q));
+    Object.assign(navigator, { canShare: () => true, share: async ({ files }: { files: File[] }) => void Object.assign(window, { shared: [...((window as never as { shared?: string[] }).shared ?? []), await files[0].text()] }) });
+  });
+  await panel.page.click(".telemetry .old button >> nth=0");
+  await panel.page.click(".telemetry .save");
+  await panel.page.waitForFunction("window.shared?.length === 2");
+  const shared = (await panel.page.evaluate("window.shared")) as string[];
+  assert.deepEqual(shared.map((text) => JSON.parse(text).schema), [1, 2]);
+  shared.forEach(silent);
+  assert.match(await panel.page.locator(".telemetry .room").innerText(), /of 10000 events, .* MB\. Recording/);
   await panel.page.click(".telemetry .clear");
   await panel.page.waitForTimeout(1200);
   assert.ok(!(await panel.page.evaluate(() => localStorage.getItem("xeno:telemetry-2")))!.includes("utm_"));
@@ -1118,4 +1150,262 @@ async function others({ visit, step, faults, context }: Awaited<ReturnType<typeo
   step("recordings of the first version are kept, and none says where the player came from");
   assert.deepEqual(faults, []);
   await context.close();
+}
+
+/** Writes down what a check has seen, without screen sizes and times of the machine it ran on. */
+async function trace(name: string, what: unknown) {
+  const folder = process.env.TRACE;
+  if (!folder) return;
+  mkdirSync(folder, { recursive: true });
+  const machine = ["time", "width", "height", "pixelRatio", "ms"];
+  writeFileSync(join(folder, `${name}.json`), JSON.stringify(what, (key, v) => (machine.includes(key) ? undefined : v), 1));
+}
+
+/** The first events of a page: with and without graphics, and with a tool that breaks on every event. */
+async function starts() {
+  const began = performance.now();
+  const seen: Record<string, Entry[]> = {};
+  for (const [name, graphics, broken] of [["graphics", true, false], ["no graphics", false, false], ["graphics, a broken tool", true, true], ["no graphics, a broken tool", false, true]] as const) {
+    const context = await browser.newContext({ viewport: { width: 960, height: 600 } });
+    const page = await context.newPage();
+    await page.addInitScript(([graphics, broken]) => {
+      if (!graphics) HTMLCanvasElement.prototype.getContext = () => null as never;
+      const seen: Entry[] = Object.assign(window, { seen: [] as Entry[] }).seen;
+      const note = (e: Entry) => void (e.event && !seen.some((s) => s.eventInfo.eventId === e.eventInfo.eventId) && seen.push(e));
+      const layers: unknown[] = (window.adobeDataLayer = []);
+      layers.push((layer: NonNullable<typeof adobeDataLayer>) => layer.addEventListener!("adobeDataLayer:event", (e) => {
+        note(e);
+        if (broken) throw new Error("tool");
+      }));
+      // Until Adobe's library is there the events only lie in the list. A tool that breaks while it takes the list over keeps it from telling the rest.
+      layers.push = (...items) => {
+        items.forEach((e) => note(e as Entry));
+        return Array.prototype.push.apply(layers, items);
+      };
+    }, [graphics, broken] as const);
+    await page.goto("http://localhost:4180/?quality=low");
+    if (graphics) await page.waitForFunction("seen.some((e) => e.event === 'app.ready')");
+    else await page.waitForFunction("seen.some((e) => e.event === 'app.error')");
+    await page.waitForTimeout(500);
+    assert.ok(await page.getByText(graphics ? "Start run" : "The game can't start because 3D graphics (WebGL) are not available").first().isVisible());
+    seen[name] = (await page.evaluate("seen")) as Entry[];
+    const names = seen[name].map((e) => e.event);
+    assert.equal(names[0], "session.start");
+    assert.equal(names.filter((n) => n === "session.start").length, 1);
+    assert.deepEqual(names.filter((n) => n.startsWith("app.")), [graphics ? "app.ready" : "app.error"]);
+    if (!graphics) {
+      const { errorCode, stage, fatal } = seen[name].at(-1)!.eventInfo;
+      assert.deepEqual({ errorCode, stage, fatal }, { errorCode: "WEBGL_UNAVAILABLE", stage: "graphics_init", fatal: true });
+      assert.equal(names.length, 2);
+    }
+    assert.deepEqual(seen[name].flatMap((e) => check(e)), []);
+    await context.close();
+  }
+  await trace("startup", seen);
+  console.log(`ok a page tells its start first, then its first picture or why there is none ${((performance.now() - began) / 1000).toFixed(1)} s`);
+}
+
+/** What a tool sends, by what it may know of the time before the player agreed. Its requests are real and end in this script. */
+async function collectors({ visit, step, faults, context }: Awaited<ReturnType<typeof visitor>>) {
+  const traces: Record<string, unknown> = {};
+  for (const [history, past] of [["none", []], ["landing", ["session.start"]], ["all", ["session.start", "screen.view", "app.ready", "ui.click", "screen.view"]]] as const) {
+    const { page, click, seen } = await visit("?quality=low&utm_source=Facebok");
+    const asked: Outbound[] = [];
+    await page.route("**/collect", async (route) => {
+      assert.equal(route.request().headers().referer, undefined);
+      asked.push(route.request().postDataJSON());
+      await route.fulfill({ status: 204 });
+    });
+    await click('[data-a="new"]');
+    // A script of the page, so the development server gives it the module.
+    await page.addScriptTag({ type: "module", content: `
+      import { Collector } from "/src/telemetry/collector.ts";
+      const send = (out, signal) => fetch("/collect", { method: "POST", signal, referrerPolicy: "no-referrer", body: JSON.stringify(out) });
+      window.collector = new Collector({ history: "${history}", send });` });
+    await page.waitForFunction("window.collector");
+    await click('[data-builder="pilot"]');
+    assert.equal(asked.length, 0, "something was sent before the player agreed");
+    // What had happened by then depends on the policy; the click and view of the builder come on top.
+    const before = (await seen()).map((e) => e.eventInfo.eventId);
+    await page.evaluate("collector.grant(), collector.grant()");
+    await click('[data-builder="trapper"]');
+    await page.evaluate("collector.withdraw()");
+    await click('[data-builder="pilot"]');
+    const until = asked.length;
+    await page.evaluate("collector.grant()");
+    await page.waitForTimeout(300);
+    assert.equal(asked.length, until, "nothing of the time without consent is sent");
+    await click('[data-builder="gunner"]');
+    const old = asked.filter((o) => before.includes(o.eventInfo.eventId));
+    assert.deepEqual(old.map((o) => o.event), history === "all" ? [...past, "ui.click", "builder.view"] : past);
+    assert.deepEqual(asked.slice(old.length).map((o) => [o.event, o.eventInfo.builder ?? o.eventInfo.button]), ["trapper", "gunner"].flatMap((b) => [["ui.click", `builder:${b}`], ["builder.view", b]]));
+    assert.equal(new Set(asked.map((o) => o.eventInfo.eventId)).size, asked.length);
+    // The landing belongs to its own event.
+    assert.deepEqual(asked.filter((o) => JSON.stringify(o).includes("utm_")).map((o) => o.event), past.slice(0, 1));
+    traces[history] = asked.map(({ event, eventInfo, page, state }) => ({ event, eventId: eventInfo.eventId, page: !!page, campaign: !!eventInfo.campaign, state: state && Object.keys(state) }));
+    await page.close();
+  }
+  await trace("collector", traces);
+  step("a tool sends what the player has agreed to, and each event once");
+  assert.deepEqual(faults, []);
+  await context.close();
+}
+
+/** Finished runs while the storage fails, in two tabs and from older versions; and a choice of relics that was lost. */
+async function saves() {
+  let last = performance.now();
+  const step = (what: string) => {
+    console.log(`ok ${what} ${((performance.now() - last) / 1000).toFixed(1)} s`);
+    last = performance.now();
+  };
+  const errors: string[] = [];
+  const log: Record<string, unknown> = {};
+  const device = async (kept: Record<string, unknown> = {}) => {
+    const context = await browser.newContext({ viewport: { width: 960, height: 600 } });
+    const tab = async () => {
+      const page = await context.newPage();
+      page.on("pageerror", (e) => errors.push(e.message));
+      page.on("console", (m) => (m.type() === "error" || m.text().startsWith("Telemetry")) && errors.push(m.text()));
+      await page.addInitScript((kept) => {
+        if (!localStorage.getItem("set")) for (const [key, value] of Object.entries({ ...kept, set: 1 })) localStorage.setItem(key, JSON.stringify(value));
+        // The writes with these numbers fail, counted anew for each of them.
+        for (const name of ["add", "put"] as const) {
+          const real = IDBObjectStore.prototype[name];
+          IDBObjectStore.prototype[name] = function (this: IDBObjectStore, ...given: [unknown, IDBValidKey?]) {
+            const faults = JSON.parse(sessionStorage.getItem("faults") ?? "[]") as number[];
+            const request = real.apply(this, given);
+            if (faults.length && faults[0]-- === 0) {
+              faults.shift();
+              this.transaction.abort();
+            }
+            sessionStorage.setItem("faults", JSON.stringify(faults));
+            return request;
+          };
+        }
+        let xeno: Hook["__xeno"];
+        Object.defineProperty(window, "__xeno", { get: () => xeno, set: (v) => (Object.getPrototypeOf((xeno = v).view.stage).render = () => {}) });
+      }, kept);
+      const ready = () => page.waitForFunction("window.__xeno && window.adobeDataLayer?.some?.((e) => e.event === 'app.ready')");
+      await page.goto("http://localhost:4180/?quality=low");
+      await ready();
+      const go = (run: Run) => page.evaluate((run) => (window as never as Hook).__xeno.go(run), run);
+      const fail = (...faults: number[]) => page.evaluate((faults) => sessionStorage.setItem("faults", JSON.stringify(faults)), faults);
+      const reload = async () => {
+        await page.reload();
+        await ready();
+      };
+      return { page, go, fail, reload };
+    };
+    return { context, tab };
+  };
+  /** What stands in the ledger. */
+  const ledger = (page: Awaited<ReturnType<typeof browser.newPage>>) =>
+    page.evaluate(async () => {
+      const db = await new Promise<IDBDatabase>((done) => {
+        const r = indexedDB.open("xeno", 1);
+        r.onsuccess = () => done(r.result);
+      });
+      const tx = db.transaction(["receipts", "book"]);
+      const get = <T>(r: IDBRequest<T>) => new Promise<T>((done) => (r.onsuccess = () => done(r.result)));
+      const [receipts, record] = await Promise.all([get(tx.objectStore("receipts").getAll()), get(tx.objectStore("book").get("record"))]);
+      db.close();
+      return { receipts: receipts.length, wins: (record as RunRecord).wins[0], runs: (record as RunRecord).runs.length, days: (record as RunRecord).runs.map((r) => r.day), pending: localStorage.getItem("xeno:pending") };
+    });
+  const won: Run = { ...onPaper(homeRun(5), (r) => r.phase === "won"), runId: "R1" };
+  const once = { receipts: 1, wins: 1, runs: 1, days: [new Date().toISOString().slice(0, 10)], pending: null };
+
+  for (const n of [0, 1, 2]) {
+    const { context, tab } = await device();
+    const { page, go, fail, reload } = await tab();
+    await page.waitForFunction(async () => JSON.parse(localStorage.getItem("xeno:record") ?? "{}").rev === 1);
+    await fail(n, n);
+    await go(won);
+    await page.locator(".saving >> text=not saved yet").waitFor();
+    assert.ok(!(await page.locator(".gained").count()), "nothing is unlocked before it is saved");
+    const [first] = JSON.parse((await ledger(page)).pending!) as Run[];
+    // Also on the way through the menu, and the first new try fails too.
+    await page.click('[data-a="title"]');
+    await page.click('[data-a="retry"]');
+    await page.locator(".saving >> text=not saved yet").waitFor();
+    const [second] = JSON.parse((await ledger(page)).pending!) as Run[];
+    assert.deepEqual([first.runId, first.ended], [second.runId, second.ended]);
+    const failed = await ledger(page);
+    assert.deepEqual([failed.receipts, failed.wins, failed.runs], [0, 0, 0]);
+    await page.click('[data-a="retry"]');
+    await page.locator(".saving").waitFor({ state: "detached" });
+    assert.deepEqual(await ledger(page), once);
+    for (let i = 0; i < 2; i++) await reload();
+    await page.waitForTimeout(300);
+    assert.deepEqual(await ledger(page), once);
+    await page.click('[data-a="new"]');
+    assert.deepEqual([await page.locator('[data-level="1"]').isDisabled(), await page.locator('[data-level="2"]').isDisabled()], [false, true]);
+    log[`write ${n} fails twice`] = { afterFailures: { ...failed, pending: [{ runId: second.runId, ended: second.ended }] }, afterRetryAndTwoReloads: await ledger(page) };
+    await context.close();
+  }
+  step("a win counts once, whichever write fails");
+
+  const two = await device();
+  const [a, b] = [await two.tab(), await two.tab()];
+  await Promise.all([a.go(won), b.go(won)]);
+  await a.page.waitForFunction(() => !localStorage.getItem("xeno:pending"));
+  await b.page.waitForTimeout(500);
+  assert.deepEqual(await ledger(a.page), once);
+  log["two tabs"] = await ledger(a.page);
+  // A new run begins before the last one is saved.
+  await b.page.close();
+  await a.fail(0);
+  await a.go({ ...won, runId: "R2" });
+  await a.page.locator(".saving >> text=not saved yet").waitFor();
+  await a.page.click('[data-a="new"]');
+  await a.page.click('[data-a="start"]');
+  await a.reload();
+  await a.page.waitForFunction(() => !localStorage.getItem("xeno:pending"));
+  assert.deepEqual([(await ledger(a.page)).wins, (await ledger(a.page)).receipts], [2, 2]);
+  assert.ok(await a.page.locator('[data-a="resume"]').isVisible());
+  await two.context.close();
+  step("two tabs count a run once, and a result outlives the next run");
+
+  const old = settle(newRecord(), won, "2026-01-01");
+  const legacy = await device({ "xeno:record": old.record, "xeno:run": old.run });
+  const c = await legacy.tab();
+  await c.page.waitForFunction(async () => JSON.parse(localStorage.getItem("xeno:record")!).rev === 1);
+  assert.deepEqual(await ledger(c.page), { ...once, days: ["2026-01-01"] });
+  // The database is lost and cannot be made again at once: the copy still shows everything.
+  await c.page.evaluate(() => {
+    const record = JSON.parse(localStorage.getItem("xeno:record")!);
+    delete record.rev;
+    localStorage.setItem("xeno:record", JSON.stringify(record));
+    sessionStorage.setItem("faults", "[0]");
+  });
+  await c.reload();
+  assert.match(await c.page.locator(".best").first().innerText(), /Best result: Victory/);
+  await c.reload();
+  await c.page.waitForFunction(async () => JSON.parse(localStorage.getItem("xeno:record")!).rev > 1);
+  assert.deepEqual(await ledger(c.page), { ...once, days: ["2026-01-01"] });
+  await legacy.context.close();
+  step("the record of an older version is taken over, and stays readable when that fails");
+
+  const reward: Run = { ...onPaper(homeRun(42), (r) => r.phase === "reward"), runId: "R3" };
+  for (const [name, spoiled] of Object.entries({ mended: { ...reward, offers: [] }, renewed: { ...reward, offers: [], pool: 1 } })) {
+    const lost = await device({ "xeno:run": spoiled });
+    const { page } = await lost.tab();
+    await page.click('[data-a="resume"]');
+    await page.click('[data-a="step"]');
+    if (name === "renewed") {
+      await page.screenshot({ path: process.env.TRACE ? join(process.env.TRACE, "relics-lost.png") : undefined });
+      assert.equal(await page.locator(".relic").count(), 0);
+      await page.click('[data-a="renew"]');
+    }
+    const offered = await page.locator("[data-relic]").evaluateAll((all) => all.map((e) => (e as HTMLElement).dataset.relic));
+    assert.equal(offered.length, 3);
+    if (name === "mended") assert.deepEqual(offered, reward.offers);
+    await page.click("[data-relic] >> nth=1");
+    const now = await page.evaluate(() => JSON.parse(localStorage.getItem("xeno:run")!) as Run);
+    assert.deepEqual([now.phase, now.column, now.log.length, now.genomes, now.relics], ["map", reward.column + 1, reward.log.length, reward.genomes, [offered[1]]]);
+    log[`relics ${name}`] = { stored: spoiled.offers, offered, chosen: now.relics, column: [reward.column, now.column], missions: [reward.log.length, now.log.length] };
+    await lost.context.close();
+  }
+  step("lost relics are put back, or the page offers a way on");
+  assert.deepEqual(errors, []);
+  await trace("saves", log);
 }

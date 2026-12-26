@@ -4,7 +4,7 @@ import type { Run } from "../run/run";
 import type { Game } from "../sim/game";
 import type { Command, GameEvent, Refusal } from "../sim/types";
 import { readCampaign } from "./campaign";
-import { type Context, GENERAL, OUTSIDE, SCHEMA, type ScreenName } from "./events";
+import { type Context, type Events, GENERAL, OUTSIDE, SCHEMA, type ScreenName } from "./events";
 import { Frames } from "./frames";
 import { newId } from "./id";
 import { type Belongs, Publisher, openLayer } from "./layer";
@@ -14,7 +14,8 @@ import { Visit } from "./visit";
 
 /** What the page tells about itself whenever an event needs it. */
 interface Page {
-  game: Game;
+  /** Absent until graphics are there. */
+  game?: Game;
   run?: Run;
   quality: QualityLevel;
   /** Whether the mission was opened by itself with a switch in the address. */
@@ -32,15 +33,21 @@ export class Telemetry {
   private place?: Context["mission"];
   /** ID of this attempt at the mission. */
   private attempt?: string;
-  /** Read once: the address belongs to the loading of the page. */
-  private landing = readPage(location.href, document.referrer);
-  private campaign = readCampaign(location.search);
+  /** Where the page was opened. Read once: the address belongs to the loading of the page. */
+  private landing;
+  private campaign;
   private publisher: Publisher;
   private frames = new Frames();
   private hint?: string;
   private errors = new Set<string>();
+  private started = false;
+  /** The game has failed for good, and that has been told. */
+  private over = false;
 
-  constructor(private page: () => Page) {
+  /** `query`: that of the address. Needs neither a game nor graphics. */
+  constructor(private page: () => Page, query: URLSearchParams) {
+    this.landing = readPage(location.href, query, document.referrer);
+    this.campaign = readCampaign(query);
     this.publisher = new Publisher(() => {
       const { run, quality } = page();
       return { app: { version, screen: this.visit.name, quality }, ...(this.landing && { page: this.landing }), ...(run && { run: runContext(run) }), ...(this.place && { mission: this.place }) };
@@ -53,6 +60,11 @@ export class Telemetry {
     document.addEventListener("visibilitychange", () => (document.hidden ? this.away() : this.visit.show(performance.now())));
     addEventListener("pagehide", () => this.away());
     addEventListener("pageshow", () => !document.hidden && this.visit.show(performance.now()));
+  }
+
+  /** The mission on the board; only asked for while there is one. */
+  private get game() {
+    return this.page().game!;
   }
 
   tell(...event: Tracked) {
@@ -70,8 +82,12 @@ export class Telemetry {
     return { ...(run?.runId && { runId: run.runId }), ...(this.attempt && { missionInstanceId: this.attempt }), ...(run?.test && { test: true }) };
   }
 
-  /** `finished` runs so far, `open` whether one can be continued; `panel` shows the events on the page. */
+  /** The first event of a page, and only once. `finished` runs so far, `open` whether one can be continued; `panel` shows the events on the page. */
   start(finished: number, open: boolean, panel: boolean) {
+    if (this.started) return;
+    this.started = true;
+    const { diagnostics } = this.publisher;
+    if (import.meta.env.DEV || panel) diagnostics.thorough(() => import("./contract")).catch((e) => console.warn("Telemetry", e));
     const [entry] = performance.getEntriesByType("navigation") as PerformanceNavigationTiming[];
     this.tell("session.start", {
       schema: SCHEMA,
@@ -88,7 +104,10 @@ export class Telemetry {
       quality: this.page().quality,
       ...(this.campaign && { campaign: this.campaign }),
     });
-    void openLayer().then((library) => library && panel && import("./panel").then((p) => p.openPanel()));
+    void openLayer().then(async (library) => {
+      if (panel && library) (await import("./panel")).openPanel(diagnostics);
+      else if (recorded()) (await import("./panel")).expire();
+    }).catch((e) => console.warn("Telemetry", e));
   }
 
   private click(on: HTMLElement) {
@@ -126,7 +145,8 @@ export class Telemetry {
 
   /** A mission opens; one that goes on after a reload has been announced before. */
   mission(how: "new" | "again" | "restored", attempt: string) {
-    const { game, run } = this.page();
+    const { game, page } = this;
+    const { run } = page();
     this.attempt = attempt;
     this.battle = new Battle(game, performance.now() / 1000);
     this.place = missionContext(game, run);
@@ -135,10 +155,10 @@ export class Telemetry {
   }
   /** A command: what it is about is noted before it changes that, and told after, or why it was refused. */
   before(c: Command) {
-    this.noted = noteBefore(this.page().game, c);
+    this.noted = noteBefore(this.game, c);
   }
   after(c: Command, refused?: Refusal) {
-    const { game } = this.page();
+    const { game } = this;
     const event = refused ? refusalEvent(game, c, refused) : this.noted && commandEvent(game, c, this.noted);
     if (event) this.tell(...event);
   }
@@ -156,7 +176,7 @@ export class Telemetry {
   }
   /** Notes how long a picture of a running wave took. */
   frame(ms: number) {
-    const { aliens, towers } = this.page().game.state;
+    const { aliens, towers } = this.game.state;
     this.frames.add(ms, aliens.length, towers.length);
   }
   performance() {
@@ -165,10 +185,10 @@ export class Telemetry {
   }
 
   pause(paused: boolean) {
-    this.tell("game.pause", { ...momentOf(this.page().game), paused });
+    this.tell("game.pause", { ...momentOf(this.game), paused });
   }
   speed(speed: number) {
-    this.tell("game.speed", { ...momentOf(this.page().game), speed });
+    this.tell("game.speed", { ...momentOf(this.game), speed });
   }
   /** `wave` only for hints of a mission. */
   hinted(hint: string, wave?: number) {
@@ -177,22 +197,45 @@ export class Telemetry {
     this.tell("hint.show", { hint, ...(wave !== undefined && { wave }) });
   }
 
+  /** The game cannot start. Whatever breaks after that is the same failure and not told again. */
+  fail(error: unknown, errorCode: Events["app.error"]["errorCode"], stage: Events["app.error"]["stage"]) {
+    this.error(error, { errorCode, stage, fatal: true });
+    this.over = true;
+  }
+
   /** What broke and where, without addresses. */
-  error(error: unknown) {
+  error(error: unknown, more: Partial<Events["app.error"]> = {}) {
+    if (this.over) return;
     const { message = String(error), stack = "" } = (error ?? {}) as Partial<Error>;
     const at = stack.match(/[\w.-]+\.[jt]s(?:\?[^:\s]*)?:\d+:\d+/)?.[0].replace(/\?[^:]*/, "");
     // The same one may come with every picture.
     const key = `${message} ${at}`;
     if (this.errors.has(key) || this.errors.size >= MAX_ERRORS) return;
     this.errors.add(key);
-    this.tell("app.error", { message: message.replace(/\w+:\/\/\S+/g, "…").slice(0, 200), ...(at && { at }) });
+    this.tell("app.error", { message: message.replace(/\w+:\/\/\S+/g, "…").slice(0, 200), ...(at && { at }), ...more });
   }
 }
 
-/** The same object, but nothing that fails in it reaches the caller: the game goes on without its data layer. */
-export function harmless<T extends object>(it: T): T {
-  return new Proxy(it, {
+/** Whether a play test was ever recorded on this device; its recordings end after a while also when nobody opens them. */
+function recorded() {
+  try {
+    return Object.keys(localStorage).some((key) => key.startsWith("xeno:telemetry"));
+  } catch {
+    return false;
+  }
+}
+
+/** What `make` gives, but nothing that fails in it reaches the caller: the game goes on without its data layer. When it cannot be made at all, whatever is asked of it does nothing. */
+export function harmless<T extends object>(make: () => T): T {
+  let it: T | undefined;
+  try {
+    it = make();
+  } catch (error) {
+    console.error("Telemetry failed", error);
+  }
+  return new Proxy(it ?? ({} as T), {
     get(target, name) {
+      if (!it) return () => undefined;
       const member = Reflect.get(target, name, target);
       if (typeof member !== "function") return member;
       return (...given: unknown[]) => {

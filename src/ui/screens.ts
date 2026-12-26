@@ -9,7 +9,7 @@ import { MAX_MUTATION, MUTATIONS, MUTATION_KINDS } from "../content/mutations";
 import { RELICS, modsOf } from "../content/relics";
 import { BUILDERS, BUILDER_IDS } from "../content/builders";
 import { TOWERS } from "../content/towers";
-import { type Run, type Stop, actOf, canGather, canRepair, forecast, inWorkshop, newsOf, raceOf, racesFor, owns, repairOf, supplyOf } from "../run/run";
+import { type Run, type Stop, actOf, canGather, canRenew, canRepair, forecast, inWorkshop, newsOf, raceOf, racesFor, owns, repairOf, supplyOf } from "../run/run";
 import { MISSION_COUNT, type Result, type RunRecord, isOver, openTo, resultOf } from "../run/record";
 import { wavesOf } from "../run/waves";
 import { type Genes, genesOf } from "../sim/mutation";
@@ -34,6 +34,10 @@ export interface ScreenActions {
   resume: () => void;
   choose: (lane: number) => void;
   relic: (relic: RelicKind) => void;
+  /** The choice of relics is lost: get another one, or go on without. */
+  renew: () => void;
+  /** Tries again to save the results that wait for it. */
+  retry: () => void;
   splice: (tower: TowerKind, genome: Genome) => void;
   buy: (tower: TowerKind, part: PartId) => void;
   /** Puts an owned part in or takes it out. */
@@ -57,12 +61,15 @@ export interface ScreenActions {
   leave: () => void;
   title: () => void;
 }
+/** Results of finished runs: on their way into the record, not saved yet, or counted with the outcome of another tab. */
+export type Saving = "saving" | "failed" | "other";
 export type Screen = "title" | "run";
 /** What the title leads to. */
 type Page = "title" | "new" | "daily" | "history";
 /** What outlives a run. */
 export interface Keep {
   record: RunRecord;
+  saving?: Saving;
   /** Nothing can be stored here, so a reload loses the run. */
   unsaved: boolean;
   /** Today's date (UTC). */
@@ -208,6 +215,7 @@ const REWARD: Record<RewardStep, (run: Run, icon: Icon) => string> = {
     <section class="panel note next-act">${[...ACTS[run.act].news, "Tougher aliens and more ore."].map((n) => `<p>${n}</p>`).join("")}</section>`,
   relic: (run) => {
     const strong = run.phase === "act";
+    if (!run.offers.length) return `<h1>Relics not available</h1><p class="lead">The relics of this mission can't be restored. Your rewards are safe.</p><button class="go" data-a="renew">${canRenew(run) ? "Get new relics" : "Continue without a relic"}</button>`;
     return `<h1>Choose a ${strong ? "strong " : ""}relic</h1><p class="lead">${strong ? "Strong relics change a rule. Active for the rest of the run." : "Active for the rest of the run."}</p>
     <div class="choices${strong ? " strong" : ""}">${run.offers.map((r) => `<button class="panel relic" data-relic="${r}"><b>${RELICS[r].name}</b><span>${RELICS[r].text}</span></button>`).join("")}</div>`;
   },
@@ -227,14 +235,20 @@ function campHtml(run: Run) {
     <button class="go" data-a="leave">Leave camp</button>`;
 }
 
-function resultHtml(run: Run) {
+const SAVING: Record<Saving, string> = {
+  saving: '<p class="saving dim" role="status">Saving result…</p>',
+  failed: '<p class="saving bad" role="status">The result is not saved yet. <button data-a="retry">Retry</button></p>',
+  other: '<p class="saving bad" role="status">This run already ended in another tab. Only that result counts.</p>',
+};
+
+function resultHtml(run: Run, saving?: Saving) {
   const won = run.phase === "won";
   const per = ACTS[0].stages.length;
   const acts = run.races.map((r, i) => ({ name: RACES[r].name, log: run.log.slice(i * per, (i + 1) * per) })).filter((a) => a.log.length);
   const { best, opens } = run.counted ?? {};
   return `<h1>${won ? "Victory" : "Defeat"}</h1><p class="lead">${BUILDERS[run.builder].name}. ${won ? `You defeated the ${bossOf(run)} and completed the run.` : `Core destroyed in ${run.log.at(-1)?.name ?? "Landfall"}.`}</p>
-    ${best || opens ? `<p class="gained">${[best && "New best result", opens && `${difficultyName(opens)} unlocked`].filter(Boolean).map((t) => `<b>${t}</b>`).join("")}</p>` : ""}
-    <div class="ways"><button class="go" data-a="new">New run</button>${run.counted?.daily ? copyButton : ""}</div>${run.daily && !run.counted?.daily ? `<p class="dim">Only your first finished daily run of the day counts.</p>` : ""}
+    ${best || opens ? `<p class="gained">${[best && "New best result", opens && `${difficultyName(opens)} unlocked`].filter(Boolean).map((t) => `<b>${t}</b>`).join("")}</p>` : ""}${saving ? SAVING[saving] : ""}
+    <div class="ways"><button class="go" data-a="new">New run</button>${run.counted?.daily ? copyButton : ""}</div>${run.daily && run.counted && !run.counted.daily ? `<p class="dim">Only your first finished daily run of the day counts.</p>` : ""}
     <table class="panel log"><tr><th>Mission</th><th>Killed</th><th>Ore mined</th><th>Core</th></tr>${acts.map((a) => `${acts.length > 1 ? `<tr class="act-row"><th colspan="4">${a.name}</th></tr>` : ""}${a.log.map((l) => `<tr><td>${l.name}</td><td>${l.kills}</td><td>${l.mined}</td><td>${l.core}</td></tr>`).join("")}`).join("")}</table>
     <section class="panel note"><h3>Alien mutations</h3>${swarmList(run.swarm)}</section>`;
 }
@@ -375,7 +389,7 @@ export class Screens {
         this.root.scrollTop = 0;
         return this.draw();
       }
-      if (a === "resume" || a === "repair" || a === "leave" || a === "title") actions[a]();
+      if (a === "resume" || a === "repair" || a === "leave" || a === "title" || a === "renew" || a === "retry") actions[a]();
     });
     this.root.addEventListener("pointerdown", (e) => {
       const stand = (e.target as HTMLElement).closest<HTMLElement>("[data-turn]");
@@ -439,6 +453,16 @@ export class Screens {
     this.difficulty = this.builder = undefined;
     this.root.hidden = false;
     this.draw();
+  }
+
+  /** Something the page shows has changed without the player: a result was saved. `run`: what it brought. */
+  update(run?: Run) {
+    if (run && run.runId === this.run?.runId) this.run = run;
+    if (this.open && this.shows()) this.draw();
+  }
+  /** Whether anything about results is on the page. */
+  private shows() {
+    return this.page !== "title" || this.screen === "title" || !this.run || isOver(this.run);
   }
 
   hide() {
@@ -518,7 +542,7 @@ export class Screens {
       this.root.innerHTML = `<div class="name"><p>Ion Bastion 2</p><h1>Xeno</h1><p class="pitch">Defend the core against aliens that adapt to your damage.</p>
         <div class="main-ways">${open ? `<button class="go" data-a="resume">Continue run</button>` : ""}
         <button class="go${open ? " plain" : ""}" data-a="new">${open ? "New run" : "Start run"}</button></div>
-        ${keep.record.runs.length ? `<div class="more-ways"><button class="go plain" data-a="daily">Daily run</button><button class="go plain" data-a="history">History</button></div><p class="best">Best result: ${resultText(keep.record.best!)}</p>` : ""}${keep.unsaved ? `<p class="best bad">${UNSAVED}</p>` : ""}${this.again ? '<p class="best" role="status">Hints are on again.</p>' : keep.hinted ? '<button class="again" data-a="again">Show hints again</button>' : ""}</div><p class="imprint">Version ${versionText(version)} <a href="licenses.txt" target="_blank" rel="noopener">Licenses</a></p>`;
+        ${keep.record.runs.length ? `<div class="more-ways"><button class="go plain" data-a="daily">Daily run</button><button class="go plain" data-a="history">History</button></div><p class="best">Best result: ${resultText(keep.record.best!)}</p>` : ""}${keep.saving === "failed" ? SAVING.failed : ""}${keep.unsaved ? `<p class="best bad">${UNSAVED}</p>` : ""}${this.again ? '<p class="best" role="status">Hints are on again.</p>' : keep.hinted ? '<button class="again" data-a="again">Show hints again</button>' : ""}</div><p class="imprint">Version ${versionText(version)} <a href="licenses.txt" target="_blank" rel="noopener">Licenses</a></p>`;
       return;
     }
     if (this.bench) {
@@ -535,7 +559,7 @@ export class Screens {
           ? rewardHtml(run, this.step, this.icon)
           : run.phase === "camp"
             ? campHtml(run)
-            : resultHtml(run);
+            : resultHtml(run, keep.saving);
     this.root.innerHTML = `${status(run, (run.phase === "reward" || run.phase === "act") && rewardStep(run, this.step) !== "relic")}<div class="page">${body}</div>`;
   }
 }

@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { dependencies } from "../package.json";
 import { newJournal, replay } from "./run/journal";
+import { newRun } from "./run/run";
 import { versionText } from "./ui/screens";
 
 test("the license of everything in the built game is shown", () => {
@@ -18,4 +19,8 @@ test("a stored mission that breaks while it is rebuilt starts over", () => {
   const [mission] = stagesOf(1);
   const journal = newJournal(mission);
   expect(replay(mission, { ...journal, entries: [[0, null as never]] })).toBeUndefined();
+});
+
+test("the page says which saves the build reads, so the worker goes back only to one that reads the same", () => {
+  expect(readFileSync("index.html", "utf8")).toContain(`<meta name="saves" content="${newRun(1).v}" />`);
 });

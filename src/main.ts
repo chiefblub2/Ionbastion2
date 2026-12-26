@@ -22,9 +22,10 @@ import { device } from "./render/stage";
 import { BoardView } from "./render/view";
 import { UNSAVED, adaptText, earlyText, incomeText } from "./ui/facts";
 import { type Journal, newJournal, replay } from "./run/journal";
-import { type Run, actOf, buyPart, choose, chooseRace, finishMission, fitPart, gather, leaveCamp, missionOf, newRun, newsOf, repair, splice, stopOf, takeRelic } from "./run/run";
-import { dailySeed, dayOf, isOver, newRecord, settle } from "./run/record";
-import { JOURNAL_KEY, RECORD_KEY, RUN_KEY, dropJournal, forget, hinted, knows, loadJournal, loadRecord, loadRun, learn, losing, readFlag, saveJournal, saveRecord, saveRun, untrained, writeFlag } from "./run/storage";
+import { type Run, actOf, buyPart, choose, chooseRace, finishMission, fitPart, gather, leaveCamp, missionOf, newRun, newsOf, renewOffers, repair, splice, stopOf, takeRelic } from "./run/run";
+import { Conflict, Unavailable, conclude, openRecord } from "./run/ledger";
+import { KEPT_RUNS, type RunRecord, dailySeed, dayOf, isOver, newRecord, settle } from "./run/record";
+import { JOURNAL_KEY, RECORD_KEY, RUN_KEY, addPending, copyRecord, dropJournal, dropPending, forget, hinted, knows, loadJournal, loadRecord, loadRun, learn, losing, pendingRuns, readFlag, saveJournal, saveRecord, saveRun, untrained, writeFlag } from "./run/storage";
 import { Game, STEP } from "./sim/game";
 import { genesOf, towerFactor } from "./sim/mutation";
 import type { Command, GameEvent, Point } from "./sim/types";
@@ -33,22 +34,13 @@ import { wayInto } from "./run/sample";
 import { newId } from "./telemetry/id";
 import { Telemetry, harmless } from "./telemetry/telemetry";
 import { Hud, type Tool, toolsOf } from "./ui/hud";
-import { Screens } from "./ui/screens";
+import { type Saving, Screens } from "./ui/screens";
 
 const app = document.querySelector<HTMLElement>("#app")!;
 /** Takes the place of the game when it cannot go on. */
 function sorry(text: string, way = "") {
   app.innerHTML = `<main class="screen title"><div class="name"><p>Ion Bastion 2</p><h1>Xeno</h1><p class="pitch">${text}</p>${way}</div></main>`;
 }
-try {
-  device();
-} catch (error) {
-  sorry("The game can't start because 3D graphics (WebGL) are not available. Turn on hardware acceleration in your browser settings, update your browser, or try another one.");
-  throw error;
-}
-const board = document.createElement("div");
-board.className = "board";
-app.append(board);
 
 const query = new URLSearchParams(location.search);
 /** For scripts and testing: `?mission=<id>` opens one mission outside any run, `&builder=<id>` with the towers of that builder. */
@@ -56,7 +48,6 @@ const builder = BUILDER_IDS.find((b) => b === query.get("builder"));
 const wanted = PLACES[query.get("mission") ?? ""];
 const asked = wanted && stageOf(+(query.get("act") ?? HOMES.indexOf(wanted.race) + 1) || 1, wanted.race, wanted.stage);
 const single = asked && { ...asked, ...(builder && { builder }) };
-const sound = new Sound();
 /** Whether a mission stands alone on the page (`?mission=`), until the player goes into a run. */
 let alone = !!single;
 /** Runs of older versions have no ID yet. */
@@ -66,6 +57,7 @@ const stored = () => {
   return r && named(r);
 };
 let run = stored();
+/** The copy in the local storage; the ledger may know more (`balance`). */
 let record = loadRecord() ?? newRecord();
 const today = () => dayOf(new Date());
 let journal: Journal | undefined;
@@ -88,7 +80,50 @@ const AUTO_DELAY = 5;
 /** Whether the wave about to start was not the player's doing. */
 let unasked = false;
 /** Fills the data layer (`docs/data-layer.md`); nothing leaves the device. */
-const telemetry = harmless(new Telemetry(() => ({ game, run: alone ? undefined : run, quality: level, test: alone })));
+const telemetry = harmless(() => new Telemetry(() => ({ game, run: alone ? undefined : run, quality: level, test: alone }), query));
+/** Whether the first picture was drawn, and whether the game had to stop for good. */
+let ready = false;
+let gone = false;
+let halt = () => {};
+// Only what breaks in the game itself, not in an extension of the browser.
+addEventListener("error", (e) => {
+  if (!e.filename.startsWith(location.origin)) return;
+  telemetry.error(e.error ?? e.message);
+  if (!ready && !gone) giveUp();
+});
+addEventListener("unhandledrejection", (e) => String(e.reason?.stack).includes(location.origin) && telemetry.error(e.reason));
+
+/** How the results of finished runs get on. */
+let saving: Saving | undefined;
+/** A run that has just ended, or has ended before there was a record: from now on it waits for the ledger. */
+function close(r: Run): Run {
+  if (!isOver(r) || r.counted) return r;
+  const ended = { ...r, ended: r.ended ?? today() };
+  addPending(ended);
+  saving = "saving";
+  return ended;
+}
+if (run) saveRun((run = close(run)));
+const act = Number(query.get("act"));
+/** Testing: a run as this act usually finds it. Kept out of the way of the player's own run until a choice is made. */
+const trial: Run | undefined = act > 1 && ACTS[act - 1] ? { ...wayInto(act, Number(query.get("seed") ?? 1), { builder }), counted: {}, runId: newId(), test: true } : undefined;
+if (trial) run = trial;
+// The landing counts even when the graphics below fail.
+telemetry.start(Math.min(KEPT_RUNS, record.runs.length + pendingRuns().length), !!run, query.has("telemetry"));
+
+try {
+  device();
+} catch (error) {
+  gone = true;
+  sorry("The game can't start because 3D graphics (WebGL) are not available. Turn on hardware acceleration in your browser settings, update your browser, or try another one.");
+  telemetry.fail(error, "WEBGL_UNAVAILABLE", "graphics_init");
+  keepOffline("blocked");
+  throw error;
+}
+const board = document.createElement("div");
+board.className = "board";
+app.append(board);
+const sound = new Sound();
 const advisor = new Advisor(telemetry);
 const hand = new Hand({
   game: () => game,
@@ -107,18 +142,9 @@ const loop = new Loop({
   note: () => level,
   giveUp,
 });
-/** Whether the first picture was drawn, and whether the game had to stop for good. */
-let ready = false;
-let gone = false;
+halt = () => loop.stop();
 /** Whether the player knows that nothing can be saved here. */
 let warned = false;
-// Only what breaks in the game itself, not in an extension of the browser.
-addEventListener("error", (e) => {
-  if (!e.filename.startsWith(location.origin)) return;
-  telemetry.error(e.error ?? e.message);
-  if (!ready && !gone) giveUp();
-});
-addEventListener("unhandledrejection", (e) => String(e.reason?.stack).includes(location.origin) && telemetry.error(e.reason));
 
 const screens = new Screens(app, {
   start: (difficulty, builder) => {
@@ -145,6 +171,8 @@ const screens = new Screens(app, {
   },
   choose: (lane) => go(choose(run!, lane)),
   relic: (relic) => go(takeRelic(run!, relic)),
+  renew: () => go(renewOffers(run!)),
+  retry: () => void balance(),
   splice: (tower, genome) => {
     learn("shop");
     go(splice(run!, tower, genome));
@@ -179,7 +207,7 @@ const screens = new Screens(app, {
   repair: () => go(repair(run!)),
   leave: () => go(leaveCamp(run!)),
   title: () => title(),
-}, (kind, genes) => modelIcons([[kind, genes]])(kind, genes), () => ({ record, unsaved: losing(), knows, hinted: hinted(), touch: touching(), today: today(), difficulty: Number(readFlag("difficulty")) || 0, builder: BUILDER_IDS.find((b) => b === readFlag("builder")) ?? "gunner" }));
+}, (kind, genes) => modelIcons([[kind, genes]])(kind, genes), () => ({ record, saving, unsaved: losing(), knows, hinted: hinted(), touch: touching(), today: today(), difficulty: Number(readFlag("difficulty")) || 0, builder: BUILDER_IDS.find((b) => b === readFlag("builder")) ?? "gunner" }));
 
 /** A daily run may be played again with the same seed, so nothing of the last mission may be left. */
 function begin(next: Run) {
@@ -199,22 +227,66 @@ function join() {
   telemetry.leave();
 }
 
-/** Enters a run that has ended into the record. */
-function count(ended: Run) {
-  // Another tab may have finished a run since.
-  record = loadRecord() ?? record;
-  const settled = settle(record, ended, today());
-  if (settled.record !== record) saveRecord((record = settled.record));
-  return settled.run;
+let balancing = false;
+/** What the page says about results. */
+const standing = () => JSON.stringify([record.wins, record.runs, saving]);
+/** Counts the finished runs that still wait for it, each one once (`run/ledger.ts`). What fails goes on waiting, with its ID and its day. */
+async function balance() {
+  if (balancing) return;
+  balancing = true;
+  let shown = standing();
+  if (saving) saving = "saving";
+  const show = () => {
+    if (standing() === shown) return;
+    shown = standing();
+    screens.update(alone ? undefined : run);
+  };
+  show();
+  try {
+    record = await openRecord(today());
+    for (let ended = pendingRuns()[0]; ended; ended = pendingRuns()[0]) {
+      try {
+        const settled = await conclude(ended, record);
+        copyRecord(settled.record);
+        counted(settled);
+      } catch (error) {
+        if (!(error instanceof Conflict)) throw error;
+        counted({ record, run: { ...ended, counted: {} } });
+        saving = "other";
+      }
+    }
+  } catch (error) {
+    if (error instanceof Unavailable) {
+      // Then the copy is all there is.
+      for (const ended of pendingRuns()) {
+        const settled = settle(loadRecord() ?? record, ended, ended.ended!);
+        saveRecord(settled.record);
+        counted(settled);
+      }
+    } else if (pendingRuns().length) saving = "failed";
+  }
+  balancing = false;
+  show();
+}
+
+/** A run has its place in the record. */
+function counted(settled: { record: RunRecord; run: Run }) {
+  record = settled.record;
+  dropPending(settled.run);
+  saving = pendingRuns().length ? "saving" : undefined;
+  if (run?.runId === settled.run.runId) run = settled.run;
+  // The player may have begun another one, here or in another tab.
+  if (loadRun()?.runId === settled.run.runId) saveRun(settled.run);
 }
 
 function go(next: Run) {
   join();
   const was = run!;
-  run = count(named(next));
+  run = close(named(next));
   saveRun(run);
   telemetry.step(was, run);
   enter();
+  if (saving === "saving") void balance();
 }
 
 /** Shows whatever the run stands at. A wave under way waits until the player is ready. */
@@ -440,7 +512,8 @@ function press(key: string, e: KeyboardEvent) {
 /** The run is stored after every step and a mission every few seconds, so a reload goes on from there. */
 function giveUp() {
   gone = true;
-  loop.stop();
+  halt();
+  if (!ready) keepOffline("failed");
   sorry("Something went wrong. Reload the page to continue your run.", '<div class="main-ways"><button class="go" data-a="reload">Reload</button></div>');
   app.querySelector("button")!.onclick = () => location.reload();
 }
@@ -479,6 +552,7 @@ function draw(now: number, passed: number) {
   if (!ready) {
     ready = true;
     telemetry.tell("app.ready", { ms: Math.round(performance.now()), quality: level });
+    keepOffline("ok");
   }
   const { hint } = advisor.look(now, game, hand, { on: !!journal, away: screens.open || UPRIGHT.matches, guided: guided() });
   hud.update({
@@ -526,8 +600,6 @@ function resisted(at: Point) {
 loop.meter.hidden = !query.has("fps");
 app.append(loop.meter);
 explainOnTap(app);
-// A run that ended before there was a record counts too.
-if (run) saveRun((run = count(run)));
 load(new Game(single ?? stagesOf(1)[0]));
 new ResizeObserver(fit).observe(board);
 watchNotch(fit);
@@ -538,15 +610,10 @@ board.querySelector("canvas")!.addEventListener("webglcontextrestored", () => {
   keep();
   location.reload();
 });
-const act = Number(query.get("act"));
-if (act > 1 && ACTS[act - 1]) {
-  // Testing: a run as this act usually finds it. Kept out of the way of the player's own run until a choice is made.
-  run = { ...wayInto(act, Number(query.get("seed") ?? 1), { builder }), counted: {}, runId: newId(), test: true };
-  screens.show("run", run);
+if (trial) {
+  screens.show("run", trial);
   hud.hide(true);
 } else if (!single) title();
-telemetry.start(record.runs.length, !!run, query.has("telemetry"));
 if (single) telemetry.mission("new", newId());
 loop.start();
-
-keepOffline();
+void balance();

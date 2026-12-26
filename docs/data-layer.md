@@ -59,7 +59,7 @@ IDs are chance and say nothing about the player. There is none for a player or a
 
 There is no name, no e-mail or IP address and no name of the graphics card. Every loading of the page begins with `session.start` and an empty state.
 
-`page` is put together only from known pieces (`src/telemetry/page.ts`): the address the game is published at, accepted campaign parameters and `quality`. Everything else in the address is left out. `referrerDomain` names a site only when it is in the list there. On an unknown address `page` is absent.
+`page` is put together only from known pieces (`src/telemetry/page.ts`): the address the game is published at, the campaign parameters and `quality`. Everything else in the address is left out: click IDs, unknown parameters, whatever follows `#`, user names. `referrerDomain` names a site only when it is in the list there. On an unknown address `page` is absent.
 
 ### Campaigns
 
@@ -73,9 +73,31 @@ Only `session.start` has `campaign`, and only when the link the player came with
 | `utm_id` | `id` |
 | `utm_content` | `content` |
 | `utm_term` | `term` |
-| all accepted ones together | `utmQuery`, always in this order, up to 548 characters |
+| all of them together | `utmQuery`, always in this order |
 
-A value may have 1 to 80 letters, digits, dots, underscores and hyphens. Anything else, and a parameter that comes twice, is left out everywhere. The campaign is not stored: a visit without it has none.
+Values are what the link says, only decoded: spelling, case, spaces and length stay, and an empty value is an empty text. Absent parameters have no field. Of a parameter that comes more than once the field has the first value and `utmQuery` all of them.
+
+`https://chiefblub2.github.io/Ionbastion2/?utm_source=Facebok&utm_medium=Paid+Social&utm_campaign=Weihnachten+%C3%96sterreich&quality=low&gclid=discard#fragment` gives:
+
+```js
+{
+  event: "session.start",
+  eventInfo: {
+    campaign: {
+      source: "Facebok", medium: "Paid Social", name: "Weihnachten Österreich",
+      utmQuery: "utm_source=Facebok&utm_medium=Paid+Social&utm_campaign=Weihnachten+%C3%96sterreich",
+    },
+  },
+  page: {
+    hostname: "chiefblub2.github.io", pathname: "/Ionbastion2/", title: "Ion Bastion 2: Xeno",
+    queryString: "utm_source=Facebok&utm_medium=Paid+Social&utm_campaign=Weihnachten+%C3%96sterreich&quality=low",
+    fullUrl: "https://chiefblub2.github.io/Ionbastion2/?utm_source=Facebok&utm_medium=Paid+Social&utm_campaign=Weihnachten+%C3%96sterreich&quality=low",
+  },
+}
+```
+
+- The campaign is not stored: a visit without one has none, and going back to a page the browser has kept is a `session.resume`, not another start.
+- Whoever makes a link decides what is in it. Do not put names or addresses of people into campaign parameters.
 
 ## Events
 
@@ -83,7 +105,7 @@ A value may have 1 to 80 letters, digits, dots, underscores and hyphens. Anythin
 
 | Event | Details |
 | --- | --- |
-| `session.start` | The page was loaded: `schema`, `version`, `returning`, `runs` (finished ones, at most 10), `reload`, `installed` (from the home screen), `width`, `height`, `pixelRatio`, `touch`, `calm` (reduced motion), `quality`, `campaign` (see above) |
+| `session.start` | The page was loaded; the first event, before graphics are set up, exactly one per page: `schema`, `version`, `returning`, `runs` (finished ones, at most 10), `reload`, `installed` (from the home screen), `width`, `height`, `pixelRatio`, `touch`, `calm` (reduced motion), `quality`, `campaign` (see above) |
 | `session.pause` | The page went into the background or was closed: `screen`, `seconds` on it. The last event of a visit says where the player left |
 | `session.resume` | It is back: `screen`, `seconds` away |
 | `screen.view` | A screen appeared: `screen`, `from`, `seconds` spent on the one before, without time in the background |
@@ -148,10 +170,10 @@ A value may have 1 to 80 letters, digits, dots, underscores and hyphens. Anythin
 
 | Event | Details |
 | --- | --- |
-| `app.ready` | The first picture was drawn: `ms` since loading began, `quality` |
+| `app.ready` | The first picture was drawn: `ms` since loading began, `quality`. Missing when the game could not start |
 | `performance.summary` | Pictures while waves ran, up to the end of the mission, a change of the graphics or the page going into the background: `quality`, `frames`, `average` and `p95` in milliseconds, `worst`, most `aliens` and `towers` at once. The game draws at most 60 pictures a second, so about 17 is the best value |
 | `quality.change` | `from`, `to` |
-| `app.error` | `message`, `at` (file and line); each only once and at most 5 per visit, addresses removed |
+| `app.error` | `message`, `at` (file and line); each only once and at most 5 per visit, addresses removed. Failures the game knows by name also have `errorCode`, `stage` and `fatal` (the game cannot start or go on). So far there is one: `WEBGL_UNAVAILABLE` at `graphics_init`, after which nothing else is told |
 
 Single shots, hits and mouse movements are left out on purpose; `wave.end` and `mission.end` hold their sums.
 
@@ -162,40 +184,57 @@ Open the game with `?telemetry`. A small button at the top shows how many events
 - **Download** saves them as a file; on phones it opens the share menu.
 - **Clear** starts over.
 - Only with this switch are events also stored on the device (`xeno:telemetry-2`), so a recording goes on after a reload.
+- The list says how much of the room is taken. A recording stops for good before it has more than 10,000 events or 2 million characters, or when the browser has no more room; what was recorded until then stays. **Clear** begins a new one.
+- Recordings of all versions are deleted 14 days after they began, at the next visit, with or without the switch. The limits are `LIMITS` in `src/telemetry/panel.ts`.
+- Above the events stands what is wrong with any of them (see below), and how many were dropped.
 - Recordings of an older version stay as they are and have their own **Download** and **Delete** in the list.
-- `page`, `campaign` and the `message` of errors are never stored.
+- `page`, `campaign` and the `message` of errors are never stored, and every file is cleaned of them once more, also one of an older version.
 
-The file holds `schema`, `version`, `state` (before the first event) and `events`.
+The file holds `schema`, `version`, `started`, `stopped` (why, if it did), `state` (before the first event) and `events`.
 
 ## Connecting a tool later
 
-The data layer is always filled; consent decides whether a tool may send what is in it. So connect the tool only after the player has agreed (CMP). It still hears of the landing, because Adobe's library keeps past events:
+The data layer is always filled; consent decides whether a tool may send what is in it. The game connects none. `Collector` (`src/telemetry/collector.ts`) does it for one tool:
 
 ```js
-// After the player has agreed:
-window.adobeDataLayer.push((layer) => {
-  const { page } = layer.getState();
-  layer.addEventListener("session.start", (e) => send(e.event, e.eventInfo, page)); // the past one, with its campaign
-  layer.addEventListener("adobeDataLayer:event", (e) => {
-    if (e.event === "session.start") return;
-    const { page: _, ...state } = layer.getState(); // the address belongs to the landing only
-    send(e.event, e.eventInfo, state);
-  }, { scope: "future" });
+const collector = new Collector({
+  history: "landing",
+  send: async ({ event, eventInfo, page, state }, signal) => {
+    const answer = await fetch(ENDPOINT, { method: "POST", signal, keepalive: true, referrerPolicy: "no-referrer", body: JSON.stringify({ event, eventInfo, page, state }) });
+    if (!answer.ok) throw new Error(String(answer.status));
+  },
 });
+collector.grant();    // the player agrees
+collector.withdraw(); // the player withdraws
 ```
 
-- When the player withdraws, remove the listeners.
+`history` says which events from before the player agreed are sent:
+
+| `history` | Sends of the time before | `page` and `campaign` |
+| --- | --- | --- |
+| `none` | Nothing | Never |
+| `landing` | `session.start` | With `session.start` only |
+| `all` | Every event of this page, without `state`, because nobody noted it then | With `session.start` only |
+
+- Asking for consent again changes nothing: there is one set of listeners for each tool.
+- A withdrawal removes the listeners, ends transfers under way and forgets events that still wait. What happens until the next agreement is never sent, whatever `history` says.
+- `send` fails when an event did not arrive. It is then tried twice more with the same `eventId`; count that ID once.
 - Do not push `session.start` again after consent, or the visit counts twice.
-- Look whether the tool sends the raw address of the page by itself, and turn that off.
+- The raw address of the page must never go along. Tools that listen by themselves often send it: turn that off (automatic page views, clicks and context in the tool, `referrerPolicy` in `fetch`).
 
 Before anything is sent:
 
 - Ask players for consent and offer a privacy page. In the EU this is needed as soon as data leaves the device or something is stored on it only for this purpose.
 - `run.seed`, screen size and time are harmless alone, but together with an ID or an address they belong to a person.
 
+## When something goes wrong
+
+- **Too many events at once.** Up to 256 events wait, 64 are published in one go, then the game has its turn. In a full queue the oldest of the least important goes first: clicks, hints, screens and measurements before the rest, and how sessions, runs and missions began and ended last. What stays keeps its order and ID, so a gap in `sequence` shows a loss, and the next event brings the whole state. An event that a listening tool sets off may set off others eight times over, then it ends.
+- **Faults.** On every page the IDs of an event are checked (`src/telemetry/diagnostics.ts`), in development and with `?telemetry` every detail (`contract.ts`). A fault is told on the console and in the list of `?telemetry` by event, `sequence` and the place, such as `eventInfo.towers[0].level invalid`, never by its value, and never as an event. Campaign values are never judged.
+
 ## Changing events
 
 - Events and their types are in `src/telemetry/events.ts`; a test compares them with the tables here.
-- `src/telemetry/contract.ts` checks every detail of every event in the tests and in `playtest.ts`; a new detail needs its check there, or `tsc` fails.
+- `src/telemetry/contract.ts` checks every detail of every event in the tests, in `playtest.ts`, in development and with `?telemetry`; a new detail needs its check there, or `tsc` fails.
 - `Publisher.track` in `src/telemetry/layer.ts` is the only way in. The simulation knows nothing of it.
 - New details can be added freely. Raise `SCHEMA` when an event or a detail changes its meaning.

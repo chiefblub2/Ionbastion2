@@ -24,6 +24,8 @@ export interface Result {
 
 export interface RunRecord {
   v: 1;
+  /** Grows with every change (`ledger.ts`). Absent in what an older version of the game has written. */
+  rev?: number;
   /** Wins by difficulty. */
   wins: number[];
   best?: Result;
@@ -51,7 +53,7 @@ function beats(a: Result, b: Result) {
 export const isOver = (run: Run) => run.phase === "won" || run.phase === "lost";
 
 export const resultOf = (run: Run, today: string): Result => ({
-  day: run.daily ?? today,
+  day: run.daily ?? run.ended ?? today,
   won: run.phase === "won",
   missions: run.log.length - Number(run.phase === "lost"),
   difficulty: run.difficulty ?? 0,
@@ -80,6 +82,29 @@ export function settle(record: RunRecord, run: Run, today: string): { record: Ru
   return { record: next, run: { ...run, counted: { ...(best && record.best && { best: true as const }), ...(daily && { daily: true as const }), ...(opens > openTo(record) && { opens }) } } };
 }
 
+/** Proof that a run was counted, by its ID. */
+export interface Receipt {
+  runId: string;
+  result: Result;
+  counted: NonNullable<Run["counted"]>;
+}
+/** Whether two results tell of the same end; the day may differ when two tabs finish a run around midnight. */
+export const sameOutcome = (a: Result, b: Result) => ([a, b] as const).map((r) => JSON.stringify([r.won, r.missions, r.difficulty, r.core, r.maxCore, r.builder, r.races, !!r.daily])).every((text, _, [first]) => text === first);
+
+/** Adds what another version of the game has written into its own copy of the record. What is in both counts once. */
+export function absorb(record: RunRecord, other: RunRecord): RunRecord {
+  const known = new Set(record.runs.map((r) => JSON.stringify(r)));
+  const best = [record.best, other.best].filter((r) => !!r).reduce<Result | undefined>((a, b) => (a && !beats(b, a) ? a : b), undefined);
+  const daily = (other.daily?.day ?? "") > (record.daily?.day ?? "") ? other.daily : record.daily;
+  return {
+    ...record,
+    wins: record.wins.map((n, d) => Math.max(n, other.wins[d] ?? 0)),
+    runs: [...other.runs.filter((r) => !known.has(JSON.stringify(r))), ...record.runs].slice(0, KEPT_RUNS),
+    ...(best && { best }),
+    ...(daily && { daily }),
+  };
+}
+
 export const dayOf = (date: Date) => date.toISOString().slice(0, 10);
 /** Everyone gets the same seed on the same day. */
 export const dailySeed = (day: string) => Math.floor(streamOf(0, "daily", day)() * 2 ** 32);
@@ -89,9 +114,17 @@ const isResult = (r: Result | undefined): r is Result =>
 
 /** Reads a stored record and keeps whatever part of it is sound. */
 export function parseRecord(text: string | null): RunRecord {
+  try {
+    return soundRecord(JSON.parse(text ?? ""));
+  } catch {
+    return newRecord();
+  }
+}
+
+export function soundRecord(value: unknown): RunRecord {
   const record = newRecord();
   try {
-    const stored = JSON.parse(text ?? "") as Partial<RunRecord> | null;
+    const stored = value as Partial<RunRecord> | null;
     if (stored?.v !== 1) return record;
     const list = <T>(value: T[] | undefined) => (Array.isArray(value) ? value : []);
     const runs = list(stored.runs).filter(isResult).slice(0, KEPT_RUNS);
@@ -99,6 +132,7 @@ export function parseRecord(text: string | null): RunRecord {
     const best = isResult(stored.best) ? stored.best : runs.reduce<Result | undefined>((a, b) => (a && !beats(b, a) ? a : b), undefined);
     return {
       ...record,
+      ...(Number.isInteger(stored.rev) && { rev: stored.rev }),
       wins: record.wins.map((_, d) => (Number.isInteger(list(stored.wins)[d]) ? Math.max(0, stored.wins![d]) : 0)),
       runs,
       ...(best && { best }),

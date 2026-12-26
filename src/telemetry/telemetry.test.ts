@@ -4,17 +4,20 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { GENOME_KINDS } from "../content/genomes";
 import { type Run, buyPart, choose, finishMission, fitPart, gather, leaveCamp, splice, takeRelic } from "../run/run";
 import { onPaper, homeRun } from "../run/sample";
+import { loadRun, losing, saveRun } from "../run/storage";
 import { Game } from "../sim/game";
 import type { Command, GameEvent } from "../sim/types";
 import { type Context, type Events, SCHEMA } from "./events";
 import { Frames } from "./frames";
 import { readCampaign } from "./campaign";
 import { EVENTS, check, detailsOf, isMoment } from "./contract";
-import { type Entry, Publisher, delta } from "./layer";
+import { BATCH, CAPACITY, DEEPEST, type Entry, Publisher, delta } from "./layer";
+import { Collector, type Collecting, type Outbound } from "./collector";
 import { TITLE, readPage } from "./page";
-import { clean } from "./panel";
+import { Diagnostics, findingText } from "./diagnostics";
+import { LIMITS, Recorder, type Recording, fileOf } from "./panel";
 import { Battle, type Tracked, commandEvent, noteBefore, refusalEvent, runContext, runEvents } from "./snapshot";
-import { harmless } from "./telemetry";
+import { Telemetry, harmless } from "./telemetry";
 import { Visit } from "./visit";
 
 /** Real events of a mission or run fulfil their contract. */
@@ -143,34 +146,399 @@ test("a new data layer gets the whole state, and nobody can change what the game
 });
 
 const LIVE = "https://chiefblub2.github.io/Ionbastion2/";
-const LINK = "?utm_source=reddit&utm_medium=paid_social&utm_campaign=winter_launch&utm_id=ib2_winter_01&utm_content=trailer_a&quality=low";
-test("a link says which campaign it belongs to", () => {
-  const utm = LINK.slice(1).replace("&quality=low", "");
-  expect(readCampaign(LINK)).toEqual({ source: "reddit", medium: "paid_social", name: "winter_launch", id: "ib2_winter_01", content: "trailer_a", utmQuery: utm });
-  expect(readCampaign(`?${utm.split("&").reverse().join("&")}`)?.utmQuery).toBe(utm);
-  const long = "a".repeat(80);
-  const full = readCampaign(`?${["term", "content", "id", "campaign", "medium", "source"].map((k) => `utm_${k}=${long}`).join("&")}`)!;
-  expect(full.utmQuery).toHaveLength(548);
-  expect(full.utmQuery.endsWith(`&utm_term=${long}`)).toBe(true);
-  expect(readCampaign("")).toBeUndefined();
-  // Twice, too long, an address, a sentence, another spelling, something else.
-  expect(readCampaign(`?utm_source=a&utm_source=b&utm_medium=${long}a&utm_id=me@home.org&utm_term=two+words&UTM_CONTENT=x&gclid=1&utmQuery=x`)).toBeUndefined();
+const LANDING = `${LIVE}?utm_source=Facebok&utm_medium=Paid+Social&utm_campaign=Weihnachten+%C3%96sterreich&quality=low&gclid=discard#fragment`;
+const UTM = "utm_source=Facebok&utm_medium=Paid+Social&utm_campaign=Weihnachten+%C3%96sterreich";
+const campaignOf = (search: string) => readCampaign(new URLSearchParams(search));
+const pageOf = (address: string, referrer = "") => readPage(address, new URL(address, LIVE).searchParams, referrer);
+
+/** The page as it opens, without a game or graphics. */
+function land(address: string, referrer = "") {
+  const on = new Map<string, ((e: object) => void)[]>();
+  const listen = (type: string, f: (e: object) => void) => void on.set(type, [...(on.get(type) ?? []), f]);
+  const url = new URL(address);
+  vi.stubGlobal("location", url);
+  vi.stubGlobal("document", { referrer, hidden: false, querySelector: () => ({ addEventListener: listen }), addEventListener: listen });
+  vi.stubGlobal("addEventListener", listen);
+  vi.stubGlobal("matchMedia", () => ({ matches: false }));
+  for (const [name, value] of Object.entries({ innerWidth: 960, innerHeight: 600, devicePixelRatio: 1 })) vi.stubGlobal(name, value);
+  const telemetry = new Telemetry(() => ({ quality: "low", test: false }), url.searchParams);
+  return { telemetry, fire: (type: string) => on.get(type)?.forEach((f) => f({ persisted: true })) };
+}
+
+test("a landing is told with its campaign and page before there is a game", () => {
+  const { telemetry, fire } = land(LANDING, "https://www.reddit.com/r/games?x=1");
+  telemetry.start(0, false, false);
+  telemetry.start(0, false, false);
+  const [entry, ...rest] = adobeDataLayer as Entry[];
+  expect(rest).toEqual([]);
+  expect(check(entry)).toEqual([]);
+  expect(entry.event).toBe("session.start");
+  expect(entry.eventInfo.campaign).toEqual({ source: "Facebok", medium: "Paid Social", name: "Weihnachten Österreich", utmQuery: UTM });
+  const page = { hostname: "chiefblub2.github.io", pathname: "/Ionbastion2/", title: "Ion Bastion 2: Xeno", referrerDomain: "reddit.com", queryString: `${UTM}&quality=low`, fullUrl: `${LIVE}?${UTM}&quality=low` };
+  expect(entry.page).toEqual(page);
+  const layer = adobe();
+  expect(layer.getState!("page")).toEqual(page);
+  // Other screens, and a page that comes back from the memory of the browser.
+  telemetry.see("new");
+  fire("pagehide");
+  fire("pageshow");
+  expect((layer as Entry[]).map((e) => e.event)).toEqual(["session.start", "screen.view", "session.pause", "session.resume"]);
+  expect((layer as Entry[]).slice(1).every((e) => !e.eventInfo.campaign)).toBe(true);
+  expect(layer.getState!("page")).toEqual(page);
+});
+
+test("a game without graphics tells its error once, after its start", () => {
+  const { telemetry } = land(LIVE);
+  telemetry.start(0, false, false);
+  const error = new Error("Error creating WebGL context.");
+  telemetry.fail(error, "WEBGL_UNAVAILABLE", "graphics_init");
+  // The handlers of the page hear of the same error, and of what it brings about.
+  telemetry.error(error);
+  telemetry.error(new Error("something else"));
+  const entries = adobeDataLayer as Entry[];
+  expect(entries.map((e) => e.event)).toEqual(["session.start", "app.error"]);
+  expect(entries[1].eventInfo).toMatchObject({ errorCode: "WEBGL_UNAVAILABLE", stage: "graphics_init", fatal: true, sequence: 2, sessionId: entries[0].eventInfo.sessionId });
+  expect(entries.flatMap((e) => check(e))).toEqual([]);
+});
+
+test("the values of a campaign stay as they are in the link", () => {
+  expect(campaignOf("utm_campaign=A%2BB")?.name).toBe("A+B");
+  const long = "a".repeat(81);
+  expect(campaignOf(`utm_id=${long}`)).toEqual({ id: long, utmQuery: `utm_id=${long}` });
+  expect(campaignOf("utm_source=reddit&utm_source=Reddit")).toEqual({ source: "reddit", utmQuery: "utm_source=reddit&utm_source=Reddit" });
+  expect(campaignOf("utm_content=")).toEqual({ content: "", utmQuery: "utm_content=" });
+  expect(campaignOf("utm_term=+a%20,b%26c+")?.term).toBe(" a ,b&c ");
+  const keys = ["source=1", "medium=2", "campaign=3", "id=4", "content=5", "term=6"].map((k) => `utm_${k}`);
+  expect(campaignOf([...keys].reverse().join("&"))?.utmQuery).toBe(keys.join("&"));
+  for (const none of ["", "quality=low", "UTM_SOURCE=x&gclid=1&utmQuery=x"]) expect(campaignOf(none)).toBeUndefined();
+  // The check of the contract has no opinion about them either.
+  for (const search of ["utm_content=", `utm_id=${long}`, "utm_campaign=%F0%9F%8E%84+%3Cb%3E", UTM]) {
+    globalThis.adobeDataLayer = undefined;
+    land(`${LIVE}?${search}`).telemetry.start(0, false, false);
+    expect(check((adobeDataLayer as Entry[])[0]), search).toEqual([]);
+  }
 });
 
 test("the page tells its address without anything unknown in it", () => {
   const { hostname, pathname } = new URL(LIVE);
-  expect(readPage(LIVE + LINK, "https://www.reddit.com/r/games?x=1")).toEqual({ fullUrl: LIVE + LINK, hostname, pathname, queryString: LINK.slice(1), referrerDomain: "reddit.com", title: TITLE });
   const plain = { fullUrl: LIVE, hostname, pathname, queryString: "", title: TITLE };
-  expect(readPage(`${LIVE}index.html?telemetry&quality=ultra&gclid=7&token=x#secret`, "https://jira.example.org/private")).toEqual(plain);
-  expect(readPage(LIVE, "https://notreddit.com/")).toEqual(plain);
-  expect(readPage(`${LIVE}?quality=low`, "")?.queryString).toBe("quality=low");
-  for (const other of [`${LIVE}other/`, "https://example.org/Ionbastion2/", "nonsense"]) expect(readPage(other, "")).toBeUndefined();
+  expect(pageOf(`${LIVE}index.html?telemetry&quality=ultra&gclid=7&token=x#secret`, "https://jira.example.org/private")).toEqual(plain);
+  expect(pageOf("https://me:secret@chiefblub2.github.io/Ionbastion2/")).toEqual(plain);
+  expect(pageOf(LIVE, "https://notreddit.com/")).toEqual(plain);
+  expect(pageOf(`${LIVE}?quality=low`)?.queryString).toBe("quality=low");
+  for (const other of [`${LIVE}other/`, "https://example.org/Ionbastion2/", "nonsense"]) expect(pageOf(other)).toBeUndefined();
   expect(readFileSync("index.html", "utf8")).toContain(`<title>${TITLE}</title>`);
 });
 
-test("a recording forgets where the player came from and the words of an error", () => {
-  expect(clean({ page: {}, run: { seed: 1 } })).toEqual({ run: { seed: 1 } });
-  expect(clean({ event: "app.error", eventInfo: { message: "x", campaign: {}, at: "a.js:1:1" }, page: {} })).toEqual({ event: "app.error", eventInfo: { at: "a.js:1:1" } });
+const SECRETS = [LIVE, "utm_", "Facebok", "Paid Social", "Weihnachten", "secret words"];
+/** A recording as a build without any redaction would have written it. */
+function raw(schema: 1 | 2): Recording {
+  const page = pageOf(LANDING)!;
+  const campaign = campaignOf(new URL(LANDING).search)!;
+  const info = (n: number) => ({ time: Date.now(), ...(schema === 2 && { schemaVersion: 2, sessionId: "S", sequence: n, eventId: `S.${n}` }) });
+  const events = [
+    { event: "session.start", eventInfo: { ...info(1), campaign }, page, app: { screen: "title" } },
+    { event: "app.error", eventInfo: { ...info(2), message: "secret words", at: "a.js:1:1" }, page: null },
+  ];
+  return { game: "ion-bastion-2-xeno", schema, version: "0", state: { page, app: { screen: "title" } }, events: events as never };
+}
+const store = (kept: Record<string, string> = {}) => ({ kept, getItem: (k: string) => kept[k] ?? null, setItem: (k: string, v: string) => void (kept[k] = v), removeItem: (k: string) => void delete kept[k] });
+const silent = (text: string) => SECRETS.filter((s) => text.includes(s));
+
+test.each([1, 2] as const)("a file of version %i says nothing about where the player came from, nor the words of an error", async (schema) => {
+  const recording = raw(schema);
+  const before = JSON.stringify(recording);
+  expect(silent(before).length).toBeGreaterThan(3);
+  const file = fileOf(recording);
+  expect(file.name).toContain(`-v${schema}-`);
+  const text = await file.text();
+  expect(silent(text)).toEqual([]);
+  const read = JSON.parse(text) as Recording;
+  expect(read.schema).toBe(schema);
+  expect(read.events.map((e) => e.eventInfo.eventId)).toEqual(recording.events.map((e) => e.eventInfo.eventId));
+  expect(read.events[1].eventInfo.at).toBe("a.js:1:1");
+  expect(read.state).toEqual({ app: { screen: "title" } });
+  // Only a copy was changed.
+  expect(JSON.stringify(recording)).toBe(before);
+});
+
+test("what is stored is redacted too, also what an older build has stored and what a cleared recording begins with", () => {
+  const { kept, ...local } = store({ "xeno:telemetry-2": JSON.stringify(raw(2)) });
+  const recorder = new Recorder(LIMITS, local);
+  recorder.add(raw(2).events[0]);
+  recorder.keep();
+  expect(JSON.parse(kept["xeno:telemetry-2"]).events).toHaveLength(3);
+  expect(silent(kept["xeno:telemetry-2"])).toEqual([]);
+  recorder.clear(raw(2).state);
+  expect(JSON.parse(kept["xeno:telemetry-2"])).toMatchObject({ schema: SCHEMA, state: { app: { screen: "title" } }, events: [] });
+  expect(silent(kept["xeno:telemetry-2"])).toEqual([]);
+});
+
+test("a recording stops before it is too large, and what was recorded stays readable", () => {
+  const { kept, ...local } = store();
+  const size = 4000;
+  const recorder = new Recorder({ ...LIMITS, size }, local);
+  const page = open();
+  recorder.clear({ app: { screen: "x".repeat(500) } });
+  const big = (n: number) => {
+    globalThis.adobeDataLayer = [];
+    page.hint("h".repeat(n));
+    return (adobeDataLayer as Entry[])[0];
+  };
+  for (let i = 0; i < 20; i++) {
+    recorder.add(big(300));
+    recorder.keep();
+    expect(kept["xeno:telemetry-2"].length).toBe(recorder.size);
+    expect(recorder.size).toBeLessThanOrEqual(size);
+  }
+  expect(recorder.stopped).toBe("size");
+  const { length } = recorder.recording.events;
+  expect(length).toBeGreaterThan(2);
+  expect(length).toBeLessThan(20);
+  // A small one does not slip in behind the gap, not even after a reload.
+  const again = new Recorder({ ...LIMITS, size }, local);
+  again.add(big(1));
+  expect([again.stopped, again.recording.events.length]).toEqual(["size", length]);
+
+  const few = new Recorder({ ...LIMITS, events: 2 }, store());
+  for (let i = 0; i < 4; i++) few.add(big(1));
+  expect([few.stopped, few.recording.events.length]).toEqual(["events", 2]);
+});
+
+test("a full storage stops the recording, keeps the last good one and lets the game save", () => {
+  const { kept, ...local } = store();
+  const full = { ...local, setItem: (k: string, v: string) => {
+    if (v.length > 900) throw new DOMException("full", "QuotaExceededError");
+    local.setItem(k, v);
+  } };
+  const recorder = new Recorder(LIMITS, full);
+  const page = open();
+  page.hint("a");
+  recorder.add((adobeDataLayer as Entry[])[0]);
+  recorder.keep();
+  const good = kept["xeno:telemetry-2"];
+  page.hint("h".repeat(900));
+  recorder.add((adobeDataLayer as Entry[])[1]);
+  expect(() => recorder.keep()).not.toThrow();
+  expect(recorder.stopped).toBe("storage");
+  expect(kept["xeno:telemetry-2"]).toBe(good);
+  vi.stubGlobal("localStorage", full);
+  saveRun(homeRun(1));
+  expect(losing()).toBe(false);
+  expect(loadRun()?.seed).toBe(1);
+});
+
+test("old recordings of every version are removed", () => {
+  const old = (schema: 1 | 2, days: number) => {
+    const recording = raw(schema);
+    for (const e of recording.events) e.eventInfo.time -= days * 864e5;
+    return JSON.stringify(recording);
+  };
+  const { kept, ...local } = store({ "xeno:telemetry": old(1, 15), "xeno:telemetry-2": old(2, 13) });
+  const recorder = new Recorder(LIMITS, local);
+  expect(Object.keys(kept)).toEqual(["xeno:telemetry-2"]);
+  expect(recorder.recording.events).toHaveLength(2);
+  // It also ends while the page stays open.
+  vi.spyOn(Date, "now").mockReturnValue(Date.now() + 2 * 864e5);
+  recorder.add(raw(2).events[0]);
+  expect(recorder.recording.events).toHaveLength(1);
+});
+
+test("a burst keeps how the run ended, in order and with its IDs", async () => {
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  const page = open({ run: { core: 1 } });
+  const layer = adobe();
+  const heard: Entry[] = [];
+  let first = true;
+  layer.addEventListener!("adobeDataLayer:event", (e) => {
+    heard.push(e);
+    if (!first) return;
+    first = false;
+    for (let i = 0; i < CAPACITY * 3; i++) page.publisher.track("ui.click", { button: `b${i}`, screen: "mission" });
+    page.state = { run: { core: 0 } };
+    page.publisher.track("mission.end", { won: false } as never, { runId: "R", missionInstanceId: "M" });
+    page.publisher.track("run.end", { won: false } as never, { runId: "R" });
+    for (let i = 0; i < CAPACITY; i++) page.publisher.track("ui.click", { button: "late", screen: "mission" });
+  });
+  page.hint("go");
+  // The rest waits until the game has had its turn.
+  expect(heard).toHaveLength(BATCH);
+  await vi.waitFor(() => expect(heard).toHaveLength(CAPACITY + 1));
+  expect(heard.map((e) => e.event).filter((e) => e.endsWith(".end"))).toEqual(["mission.end", "run.end"]);
+  const sequence = heard.map((e) => e.eventInfo.sequence);
+  expect(sequence).toEqual([...sequence].sort((a, b) => a - b));
+  expect(heard.every((e) => e.eventInfo.eventId === `S1.${e.eventInfo.sequence}`)).toBe(true);
+  expect(page.publisher.diagnostics.dropped).toBe(CAPACITY * 4 + 2 - CAPACITY);
+  expect(layer.getState!()).toEqual({ run: { core: 0 } });
+});
+
+test("a listener that answers every event comes to an end, and the state is right after that", async () => {
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  const page = open({ run: { core: 9 }, mission: { map: "a" } });
+  const layer = adobe();
+  let heard = 0;
+  const loop = () => {
+    heard++;
+    page.hint("again");
+    page.hint("and again");
+    throw new Error("listener");
+  };
+  layer.addEventListener!("hint.show", loop);
+  page.hint("go");
+  await vi.waitFor(() => expect(heard).toBeGreaterThan(BATCH));
+  let was = -1;
+  while (was !== heard) {
+    was = heard;
+    await new Promise((done) => setTimeout(done, 20));
+  }
+  expect(heard).toBeLessThan(2 ** (DEEPEST + 1));
+  expect(page.publisher.diagnostics.dropped).toBeGreaterThan(0);
+  layer.removeEventListener!("hint.show", loop);
+  page.state = { run: { core: 3 } };
+  page.hint("after");
+  expect(layer.getState!()).toEqual({ run: { core: 3 } });
+});
+
+/** A tool that notes what it was given; `fail`: how many transfers do not arrive. */
+function mock(history: Collecting["history"], fail = 0) {
+  const asked: Outbound[] = [];
+  const arrived: Outbound[] = [];
+  const collector = new Collector({ history, retries: [0, 0], send: async (out) => {
+    asked.push(out);
+    if (fail-- > 0) throw new Error("offline");
+    arrived.push(out);
+  } });
+  return { collector, asked, arrived };
+}
+const pause = () => new Promise((done) => setTimeout(done, 15));
+
+test("a tool gets nothing before the player agrees or after he withdraws, and each event once", async () => {
+  const page = open({ page: pageOf(LANDING), app: { screen: "title" } });
+  const { collector, asked } = mock("none");
+  page.hint("before");
+  adobe();
+  await pause();
+  expect(asked).toEqual([]);
+  collector.grant();
+  collector.grant();
+  page.hint("one");
+  page.hint("two");
+  await pause();
+  collector.withdraw();
+  page.hint("away");
+  await pause();
+  collector.grant();
+  page.hint("three");
+  await pause();
+  expect(asked.map((o) => o.eventInfo.hint)).toEqual(["one", "two", "three"]);
+  // Where the page was opened belongs to the time before.
+  expect(silent(JSON.stringify(asked))).toEqual([]);
+  expect(asked[0].state).toEqual({ app: { screen: "title" } });
+});
+
+test("a withdrawal ends transfers and forgets what still waits", async () => {
+  const page = open();
+  adobe();
+  const signals: AbortSignal[] = [];
+  const asked: string[] = [];
+  const collector = new Collector({ history: "none", retries: [0], send: (out, signal) => {
+    asked.push(out.eventInfo.eventId);
+    signals.push(signal);
+    return new Promise((_, fail) => signal.addEventListener("abort", () => fail(new Error("aborted"))));
+  } });
+  collector.grant();
+  page.hint("a");
+  page.hint("b");
+  await pause();
+  collector.withdraw();
+  expect(signals[0].aborted).toBe(true);
+  collector.grant();
+  page.hint("c");
+  await pause();
+  expect(asked).toEqual(["S1.1", "S1.3"]);
+  collector.withdraw();
+});
+
+test("a transfer that fails is tried again with the same ID", async () => {
+  const page = open();
+  adobe();
+  const { collector, asked, arrived } = mock("none", 2);
+  collector.grant();
+  page.hint("a");
+  page.hint("b");
+  await pause();
+  expect(asked.map((o) => o.eventInfo.eventId)).toEqual(["S1.1", "S1.1", "S1.1", "S1.2"]);
+  expect(arrived.map((o) => o.eventInfo.eventId)).toEqual(["S1.1", "S1.2"]);
+});
+
+test.each([["none", []], ["landing", ["session.start"]], ["all", ["session.start", "screen.view"]]] as const)("history %s sends of the time before the player agrees: %j", async (history, past) => {
+  // Also when Adobe's library comes only after he has.
+  for (const late of [false, true]) {
+    globalThis.adobeDataLayer = undefined;
+    const { telemetry } = land(LANDING);
+    telemetry.start(0, false, false);
+    telemetry.see("title");
+    if (!late) adobe();
+    const { collector, asked } = mock(history);
+    collector.grant();
+    telemetry.see("new");
+    if (late) adobe();
+    await pause();
+    expect(asked.map((o) => o.event)).toEqual([...past, "screen.view"]);
+    expect(asked.filter((o) => o.page).map((o) => o.event)).toEqual(past.slice(0, 1));
+    expect(asked.at(-1)!.state).toEqual({ app: expect.objectContaining({ screen: "new" }) });
+    collector.withdraw();
+  }
+});
+
+test("a fault is told by its place, never by what stands there", async () => {
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  const page = open();
+  const { diagnostics } = page.publisher;
+  // Players have only the check of IDs.
+  page.publisher.track("wave.early", { wave: "secret words" } as never, { missionInstanceId: "M" });
+  expect(diagnostics.findings).toEqual([{ event: "wave.early", sequence: 1, faults: [{ path: "eventInfo.runId", problem: "missing" }] }]);
+  const loading = diagnostics.thorough(() => import("./contract"));
+  // This one comes while the full check is still on its way.
+  const towers = [{ tower: "mortar", count: "secret words", level: 1, damage: 1, kills: 1 }];
+  page.publisher.track("mission.end", { towers } as never, { runId: "R", missionInstanceId: "M" });
+  await loading;
+  page.publisher.track("tower.build", { tower: "secret words" } as never, { runId: "R" });
+  expect(diagnostics.findings[1].faults).toContainEqual({ path: "eventInfo.towers[0].count", problem: "invalid" });
+  const last = diagnostics.findings[2];
+  expect(last.faults).toContainEqual({ path: "eventInfo.missionInstanceId", problem: "missing" });
+  expect(last.faults).toContainEqual({ path: "eventInfo.tower", problem: "invalid" });
+  expect(findingText(last)).toMatch(/^#3 tower\.build: .*eventInfo\.tower invalid/);
+  expect(JSON.stringify([diagnostics.findings, warn.mock.calls])).not.toContain("secret words");
+  // It has published nothing itself.
+  expect(adobeDataLayer).toHaveLength(3);
+  const spoiled = { event: "ui.click", eventInfo: { ...(adobeDataLayer as Entry[])[0].eventInfo, eventId: "S1.7" } } as Entry;
+  new Diagnostics().inspect(spoiled);
+  expect(warn.mock.lastCall![1]).toContain("eventInfo.eventId invalid");
+});
+
+test("the checks change nothing in the game", async () => {
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  const mission = stagesOf(1)[0];
+  const [at] = mission.map.cells.map((_, i) => ({ x: i % mission.map.width, y: Math.floor(i / mission.map.width) })).filter((p) => !new Game(mission).blocked(p.x, p.y));
+  const commands: Command[] = [{ type: "build", tower: "mortar", ...at }, { type: "build", tower: "mortar", ...at }, { type: "wave" }];
+  const fight = (publisher?: Publisher) => {
+    const game = new Game(mission);
+    const results = commands.map((c) => {
+      const before = noteBefore(game, c);
+      const result = game.command(c);
+      const event = result.ok ? commandEvent(game, c, before) : refusalEvent(game, c, result.reason);
+      // Without IDs, so every one of them is a finding.
+      if (event) publisher?.track(...(event as ["game.speed", never]));
+      return result;
+    });
+    for (let i = 0; i < 300; i++) game.tick();
+    return { results, hash: game.hash() };
+  };
+  const { publisher } = open();
+  await publisher.diagnostics.thorough(() => import("./contract"));
+  expect(fight(publisher)).toEqual(fight());
+  expect(publisher.diagnostics.found).toBeGreaterThan(0);
 });
 
 test("the check of an event finds what is missing, wrong or unknown", () => {
@@ -184,7 +552,8 @@ test("the check of an event finds what is missing, wrong or unknown", () => {
 test("every event is explained in the docs, and nothing else is", () => {
   const known = [...readFileSync("src/telemetry/events.ts", "utf8").split("export interface Events {")[1].split("export type EventName")[0].matchAll(/^ {2}"([\w.]+)":/gm)].map((m) => m[1]);
   const told = [...readFileSync("docs/data-layer.md", "utf8").matchAll(/^\| `([\w]+\.[\w]+)` \|/gm)].map((m) => m[1]);
-  expect(known.length).toBeGreaterThan(30);
+  // Tools rely on the names.
+  expect(known).toHaveLength(44);
   expect([...told].sort()).toEqual([...known].sort());
   expect([...EVENTS].sort()).toEqual([...known].sort());
   const rows = readFileSync("docs/data-layer.md", "utf8").split("\n");
@@ -354,9 +723,11 @@ test("slow pictures show in the summary, time away does not", () => {
 
 test("whatever fails in the telemetry, the game goes on", () => {
   const logged = vi.spyOn(console, "error").mockImplementation(() => {});
-  const it = harmless({ n: 1, broken: () => (undefined as never as Run).act, add(by: number) { return (this.n += by); } });
+  const it = harmless(() => ({ n: 1, broken: () => (undefined as never as Run).act, add(by: number) { return (this.n += by); } }));
   expect(it.broken()).toBeUndefined();
   expect(it.add(2)).toBe(3);
   expect(logged).toHaveBeenCalledOnce();
+  const none = harmless((): { add: (by: number) => number } => { throw new Error("no telemetry"); });
+  expect(none.add(1)).toBeUndefined();
   logged.mockRestore();
 });
