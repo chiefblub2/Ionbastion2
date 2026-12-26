@@ -121,15 +121,18 @@ export class Hand {
     const game = this.on.game();
     const price = drillPrice(game.state);
     const seconds = Math.round(price / drillRate(game.mission, 1));
-    return game.state.deposits
-      .filter((d) => !game.drillBlocked(d.x, d.y))
-      .map((d) => {
-        const near = same(d, this.hover);
-        // Away from the edges of the board, where the panels are.
-        const below = d.y < game.mission.map.height / 2;
-        const gain = d.left > price ? `pays off after ${seconds} s` : "less than the drill costs";
-        return { at: this.on.view().project({ x: d.x, y: d.y + (below ? 0.6 : 0) }, below ? 0 : 0.75), near, below, text: near ? `${d.left} ore · ${gain}` : `${d.left} ore` };
-      });
+    const free = game.state.deposits.filter((d) => !game.drillBlocked(d.x, d.y));
+    return free.map((d) => {
+      const near = same(d, this.hover);
+      // Away from the edges of the board, where the panels are; of two close together in a row, one says it on the other side.
+      const flips = (o: Point): boolean => {
+        const next = [1, 2].map((off) => free.find((n) => n.y === o.y && n.x === o.x - off)).find(Boolean);
+        return !!next && !flips(next);
+      };
+      const below = d.y < game.mission.map.height / 2 !== flips(d);
+      const gain = d.left > price ? `pays off after ${seconds} s` : "less than the drill costs";
+      return { at: this.on.view().project({ x: d.x, y: d.y + (below ? 0.6 : 0) }, below ? 0 : 0.75), near, below, text: near ? `${d.left} ore · ${gain}` : `${d.left} ore` };
+    });
   }
 
   /** The cells that would make a tower better say how, and the one below the pointer says it in full. */

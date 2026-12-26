@@ -29,7 +29,7 @@
   .tool .badge { position: static; grid-area: 1 / 1 / 3 / 2; align-self: end; justify-self: start; margin: 0 0 -3px -3px; width: 16px; height: 16px; font-size: 9.5px; } .tool small { display: block; grid-area: 3 / 1 / 4 / -1; font-size: 11.5px; line-height: 13px; white-space: nowrap; } .tool.poor small { opacity: 0.6; }
   .tool.drill { grid-column: 1 / -1; margin: 0; } .tool.drill::before { left: 8px; right: 8px; top: -1px; bottom: auto; border: 0; border-top: 1px solid var(--line); }
   .tool .mark { position: static; grid-area: 1 / 2; align-self: end; margin-bottom: 2px; font-size: 11px; } .tool.drill { grid-template-columns: 36px auto auto; column-gap: 8px; } .tool.drill .mark { grid-area: 1 / 3 / 3 / 4; align-self: center; margin: 0; font-size: 13px; } .tool.drill b { grid-area: 1 / 2 / 3 / 3; align-self: center; }
-  .learning { margin: 4px 6px 0; } .learns { margin: 6px 0 0; }
+  .learning { margin: 7px 6px 0; } .learns { margin: 6px 0 0; }
   .guide.news { padding: 4px 12px; max-width: calc(100vw - 264px - var(--sl) - var(--sr)); } .news h3, .news p { font-size: 13px; line-height: 1.25; } .side img { width: 30px; height: 30px; } .side b { font-size: 13px; }
   .card .verdict { padding: 3px 6px; margin-bottom: 3px; line-height: 1.15; font-size: 12px; } .labels span { font-size: 12px; padding: 0 5px; }
   .go { height: 46px; padding: 0 8px; justify-content: center; font-size: 16px; }
@@ -67,7 +67,7 @@
   .strip { flex: none; position: relative; padding: 0 74px 0 12px; font-size: 14px; gap: 2px 16px; min-height: 44px; } .strip b { font-size: 16px; } .strip > button, .ends-strip { position: absolute; right: 4px; top: 0; } .strip button { min-height: 44px; } .strip:has(.to-shop) { padding-right: 196px; }
   /* The act and its stops in one line; what comes next is on the cards below. */
   .way { grid-template-columns: auto 1fr; align-items: start; gap: 18px; } .act-name { font-size: 18px !important; white-space: nowrap; } .act-name small { font-size: 12px; }
-  .track { font-size: 11px; line-height: 1.1; } .track li { padding: 17px 2px 0; min-height: 30px; } .track li:not(.ahead) > *, .track .ahead small, .track .ahead small + span { display: none; } .track li::after { top: 0; } .track li::before { top: 5px; }
+  .way { padding-top: 5px; } .track { font-size: 11px; line-height: 1.1; } .track li { padding: 17px 2px 0; min-height: 30px; } .track li:not(.ahead) > *, .track .ahead small, .track .ahead small + span { display: none; } .track li::after { top: 0; } .track li::before { top: 5px; }
   .stops { gap: 10px; flex-direction: row; align-items: stretch; } .stop { padding: 8px 12px 10px; gap: 6px; } .stop h2 { font-size: 19px; } .stop header p { font-size: 13px; line-height: 1.25; margin: 0; column-gap: 10px; } .stop header .facts .special { flex-basis: auto; } .stop header { gap: 10px; } .sketch { width: 92px; height: 62px; }
   .match { gap: 4px; } .match li { padding: 1px 0 4px; } .match img { width: 38px; height: 38px; } .match b { font-size: 14px; }
   .stop-body { gap: 6px; font-size: 13px; } .swarm { gap: 2px; } .swarm span { font-size: 12px; } .stop > .go { align-self: stretch; margin-top: auto; }

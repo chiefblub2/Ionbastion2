@@ -5,9 +5,10 @@ import { modsOf } from "../content/relics";
 import { TOWERS } from "../content/towers";
 import { type Run, actOf, canRepair, canSplice, forecast, stepOf } from "../run/run";
 import { wavesOf } from "../run/waves";
-import { towerStats } from "../sim/combat";
-import { type Game, canCallEarly, earlyBonus } from "../sim/game";
+import { buildPrice, towerStats } from "../sim/combat";
+import { type Game, canCallEarly, earlyBonus, topLevel } from "../sim/game";
 import { boostsFor } from "../sim/ground";
+import { drillPrice } from "../sim/mining";
 import { waveOf } from "../sim/mutation";
 import { dist } from "../sim/path";
 import type { AlienKind, BuilderId, CellKind, Point, TowerKind } from "../sim/types";
@@ -68,22 +69,40 @@ export function spotFor(game: Game, kind: TowerKind): Point | undefined {
   return best;
 }
 
-/** The next thing a first-time player should do. One thought at a time. */
+/** Towers that should stand before the first hint about upgrades: with fewer, aliens get through whatever their level. */
+const FEW = 3;
+/** The last wave the hints of the first mission prepare for. */
+const GUIDED_WAVES = 5;
+
+/** What to build next: a tower against flying aliens when they come and hardly any can hit them, otherwise the damage type there is least of. */
+export function wantedOf({ state: s, mission }: Game): { kind: TowerKind; air: boolean } {
+  const kinds = towersOf(mission);
+  const hits = (layer: "ground" | "air") => (k: TowerKind) => !!TOWERS[k].type && TOWERS[k].targets.includes(layer);
+  const air = !!mission.waves[s.wave]?.some((g) => ALIENS[g.alien].layer === "air") && s.towers.filter((t) => hits("air")(t.kind)).length < 2;
+  const count = (k: TowerKind) => s.towers.filter((t) => t.kind === k).length;
+  return { kind: kinds.filter(hits(air ? "air" : "ground")).reduce((a, b) => (count(b) < count(a) ? b : a)), air };
+}
+
+/** The next thing a first-time player should do. One thought at a time. Whoever only does what stands here gets through the waves it speaks of (`guide.test.ts`). */
 export function guideOf(game: Game, seen: Seen, touch = false): Hint | undefined {
   const { state: s, mission } = game;
-  if (s.status === "won" || s.status === "lost" || s.wave > 4) return;
-  const [first] = towersOf(mission);
-  const { name } = TOWERS[first];
+  if (s.status === "won" || s.status === "lost" || s.wave > GUIDED_WAVES) return;
   const tap = touch ? "Tap" : "Click";
-  const hint = (id: string, text: string, on: Pick<Hint, "at" | "cells"> = {}): Hint => ({ id, topic: "first", text, ...on });
-  if (!s.towers.length) {
-    const spot = seen.tool === first && spotFor(game, first);
-    if (!spot) return hint("build", `Build your first tower. ${tap} the ${name}.`, { at: first });
-    return hint("place", `${touch ? "Tap the marked cell, then tap it again to build." : "Click the marked cell to build."} From there the ${name} reaches a lot of the path. Any other free cell works too.`, { cells: [spot] });
+  const hint = (id: string, text: string, on: Pick<Hint, "at" | "cells" | "next"> = {}): Hint => ({ id, topic: "first", text, ...on });
+  const ready = s.status === "ready";
+  const canPay = (kind: TowerKind) => s.ore >= buildPrice(mission, kind);
+  const { kind, air } = wantedOf(game);
+  const { name } = TOWERS[kind];
+
+  const held = towersOf(mission).find((k) => k === seen.tool);
+  const spot = held && ready && canPay(held) && spotFor(game, held);
+  if (spot) {
+    const how = touch ? "Tap the marked cell, then tap it again to build." : "Click the marked cell to build.";
+    return hint("place", `${how} From there the ${TOWERS[held].name} reaches a lot of the path. Any other free cell works too.`, { cells: [spot] });
   }
-  if (s.wave === 0) return hint("start", `The ${name} attacks automatically. Start the wave.`, { at: "wave" });
-  if (!s.drills.length) {
-    if (s.wave === 1 && s.status === "wave") return hint("kills", "Every kill gives ore. You can build at any time, even during a wave.");
+  if (!s.towers.length) return canPay(kind) ? hint("build", `Build your first tower. ${tap} the ${name}.`, { at: kind }) : undefined;
+
+  if (!s.drills.length && s.ore >= drillPrice(s) && (ready || s.wave > 1)) {
     if (seen.tool === "drill") {
       const free = s.deposits.filter((d) => !game.drillBlocked(d.x, d.y));
       const rich = central(game, free.filter((d) => d.left === Math.max(...free.map((o) => o.left))), (d) => d);
@@ -91,9 +110,26 @@ export function guideOf(game: Game, seen: Seen, touch = false): Hint | undefined
     }
     return hint("drill", `You need ore to build towers. ${tap} the Drill and place it on a green crystal to mine more.`, { at: "drill" });
   }
-  if (s.wave <= 2) return s.status === "ready" ? hint("next", "Drills only work during waves. Start the next wave.", { at: "wave" }) : hint("mining", "Your drill is mining ore. You can spend it right away.");
-  if (!seen.selected) return hint("upgrade", `${tap} a tower to upgrade it or change its target.`, { cells: s.towers.slice(0, 1).map(({ x, y }) => ({ x, y })) });
-  if (s.kills) return hint("adapt", "Aliens become resistant to the damage type you use most. Use different towers.", { at: "learning" });
+  if (!ready) {
+    if (s.wave === 1) return hint("kills", "Every kill gives ore. You can build at any time, even during a wave.");
+    return s.wave === 2 && s.drills.length ? hint("mining", "Your drill is mining ore. You can spend it right away.") : undefined;
+  }
+
+  const build = () => {
+    if (!canPay(kind)) return;
+    if (air) return hint("air", `The next wave has flying aliens. ${tap} the ${name}: it can hit them.`, { at: kind });
+    if (!s.wave) return hint("second", `One tower can't stop the whole wave. ${tap} the ${name} and build it too.`, { at: kind });
+    return hint("more", `You have ${s.ore} ore. ${tap} the ${name} and build it before the next wave.`, { at: kind });
+  };
+  if (s.towers.length < FEW || air) {
+    const more = build();
+    if (more) return more;
+  }
+  if (!s.wave) return hint("start", "Towers attack automatically. Start the wave.", { at: "wave" });
+  if (s.wave > 1 && s.kills && !seen.read.includes("adapt")) return hint("adapt", "Aliens become resistant to the damage type you use most. Use different towers.", { at: "learning", next: true });
+  const weak = s.towers.find((t) => t.level < topLevel(mission) && s.ore >= towerStats(mission, { kind: t.kind, level: t.level + 1 }).cost);
+  if (!seen.selected && weak) return hint("upgrade", `${tap} a tower to upgrade it or change its target.`, { cells: [{ x: weak.x, y: weak.y }] });
+  return build() ?? (s.wave <= 2 ? hint("next", "Drills only work during waves. Start the next wave.", { at: "wave" }) : undefined);
 }
 
 /** What is special about a builder. */

@@ -21,7 +21,7 @@ import { COMPACT, touching } from "./device";
 import { byKeys } from "./keys";
 import { patch } from "./patch";
 import type { Hint } from "./guide";
-import { type Box, Tour } from "./tour";
+import { type Box, Tour, wayOn } from "./tour";
 import { damageBar, sharesOf, towersHtml, verdictOf } from "./swarm";
 import { type newsOf, mostDealt } from "../run/run";
 
@@ -372,21 +372,23 @@ export class Hud {
   }
 
   /** The text stands next to a field while there is time to read; on the board and during a wave it stays at its place, so it covers nothing. */
-  private advise({ hint, spotlight, tool, selected }: HudState) {
+  private advise({ hint, spotlight, tool }: HudState) {
     this.hint = hint;
-    // Whoever holds a tool, looks at a tower or has opened a window is busy with that.
-    const busy = !!selected || WINDOWS.some((w) => this.root.classList.contains(`show-${w}`)) || (!!tool && !!hint?.at);
+    // An open window is read alone: the hint waits until it is closed. The forecast is a window only on phones held sideways.
+    if (WINDOWS.some((w) => (w !== "forecast" || COMPACT.matches) && this.root.classList.contains(`show-${w}`))) hint = undefined;
+    // Whoever holds a tool is busy with that.
+    const busy = !!tool && !!hint?.at;
     const calm = this.game.state.status === "ready" && !busy;
     const field = !!hint?.at;
     const beside = this.tour.show(hint, { spot: spotlight, beside: field && calm, dark: !calm ? "none" : field ? "full" : "half" });
     const text = el(this.root, ".guide");
     text.hidden = !hint || beside;
-    if (hint) this.html("guide", text, `${hint.text}${hint.next ? '<button class="go" data-a="heed">${hint.step === hint.of ? "Got it" : "Next"}</button>' : ""}`);
+    if (hint) this.html("guide", text, `${hint.text}${hint.next ? `<button class="go" data-a="heed">${wayOn(hint)}</button>` : ""}`);
     text.classList.toggle("asks", !!hint?.next);
     // The same news twice, or two texts at once, are one too many.
     const news = el(this.root, ".news");
     if (hint?.topic === "resist") news.hidden = true;
-    news.classList.toggle("later", !!hint);
+    news.classList.toggle("later", !!this.hint);
   }
 
   /** Which damage the swarm is learning to resist. */
@@ -406,12 +408,16 @@ export class Hud {
 
   private labels(labels: Label[]) {
     const host = el(this.root, ".labels");
+    // Beside the columns of the compact layout, never below them.
+    const { left = 0, right = 0 } = (labels.length && this.insets()) || {};
     while (host.children.length > labels.length) host.lastChild!.remove();
     labels.forEach(({ at, text, near, below, boost }, i) => {
       const label = (host.children[i] ?? host.appendChild(document.createElement("span"))) as HTMLElement;
       if (label.textContent !== text) label.textContent = text;
       label.className = `${near ? "near" : ""}${boost ? ` boost ${boost}` : ""}`;
-      label.style.transform = `translate(${Math.round(at.x)}px, ${Math.round(at.y)}px) translate(-50%, ${below ? 0 : -100}%)`;
+      const half = label.offsetWidth / 2;
+      const x = Math.max(left + half, Math.min(innerWidth - right - half, at.x));
+      label.style.transform = `translate(${Math.round(x)}px, ${Math.round(at.y)}px) translate(-50%, ${below ? 0 : -100}%)`;
     });
   }
 

@@ -9,9 +9,10 @@ import { towerStats } from "../sim/combat";
 import { Game, canCallEarly } from "../sim/game";
 import { groundOf } from "../sim/ground";
 import { dist } from "../sim/path";
-import type { State } from "../sim/types";
+import type { State, TowerKind } from "../sim/types";
 import { type Hint, type Seen, type Topic, campGuideOf, guideOf, hintOf, mapGuideOf, spotFor, twinGuideOf } from "./guide";
 import { verdictOf } from "./swarm";
+import { placeBy } from "./tour";
 import { openBench } from "./workshop";
 
 const fresh = (): Seen => ({ selected: false, read: [] });
@@ -22,7 +23,7 @@ const later = onPaper(homeRun(5), (r) => r.phase === "map" && r.column === 1);
 /** Every topic that comes before the first wave, one mission after the other. */
 const after = (...topics: Topic[]) => (t: Topic) => topics.includes(t);
 
-test("hints lead from the first tower over the drill to the aliens, one at a time", () => {
+test("hints lead from the first tower over the drill and a second tower to the aliens, one at a time", () => {
   const seen = fresh();
   const game = landfall();
   const hint = (over: Partial<State>) => {
@@ -34,18 +35,69 @@ test("hints lead from the first tower over the drill to the aliens, one at a tim
   const [spot] = hint({})!.cells!;
   expect(game.blocked(spot.x, spot.y)).toBeFalsy();
   seen.tool = undefined;
-  expect(hint({ towers: [{ x: 3, y: 4 }] as never })?.at).toBe("wave");
-  expect(hint({ wave: 1, status: "wave" })?.text).toMatch(/kill/);
-  expect(hint({ status: "ready" })?.at).toBe("drill");
+  const tower = { kind: "railgun", level: 1, x: 3, y: 4 };
+  expect(hint({ towers: [tower] as never })?.at).toBe("drill");
   seen.tool = "drill";
   const [crystal] = hint({})!.cells!;
   expect(game.drillBlocked(crystal.x, crystal.y)).toBeFalsy();
-  expect(hint({ drills: [{}] as never })?.at).toBe("wave");
-  expect(hint({ wave: 2, status: "wave" })?.text).toMatch(/mining/);
-  expect(hint({ wave: 3 })).toMatchObject({ id: "upgrade", cells: [{ x: 3, y: 4 }] });
+  seen.tool = undefined;
+  // One tower is not enough, and the second one deals other damage.
+  const second = hint({ drills: [{}] as never })!;
+  expect(TOWERS[second.at as TowerKind].type).not.toBe(TOWERS.railgun.type);
+  // Whoever has nothing left to spend can only start.
+  expect(hint({ ore: 0 })?.at).toBe("wave");
+  const towers = [tower, { ...tower, kind: "mortar" }, { ...tower, kind: "arc" }] as never;
+  expect(hint({ ore: 0, towers })?.at).toBe("wave");
+  expect(hint({ wave: 1, status: "wave" })?.text).toMatch(/kill/);
+  expect(hint({ wave: 2 })?.text).toMatch(/mining/);
+  expect(hint({ status: "ready", kills: 5 })).toMatchObject({ next: true, text: expect.stringMatching(/resistant/) });
+  seen.read.push("adapt");
+  expect(hint({ ore: 500 })).toMatchObject({ id: "upgrade", cells: [{ x: 3, y: 4 }] });
   seen.selected = true;
-  expect(hint({ kills: 5 })?.text).toMatch(/resistant/);
-  expect(hint({ wave: 5 })).toBeUndefined();
+  expect(hint({})).toMatchObject({ id: "more", at: "acid" });
+  expect(hint({ wave: 6 })).toBeUndefined();
+});
+
+test("whoever does only what the hints say loses nothing in the waves they speak of, with every builder", () => {
+  for (const builder of BUILDER_IDS) {
+    const game = first(meet(newRun(5, { builder, first: true, races: [] }), "colony"));
+    const { state: s, mission } = game;
+    const seen = fresh();
+    for (let i = 0; i < 200 && s.wave < 6; i++) {
+      const hint = guideOf(game, seen);
+      if (hint?.next) seen.read.push(hint.id);
+      else if (!hint || hint.at === "wave") {
+        game.command({ type: "wave" });
+        while (s.status === "wave") game.tick();
+      } else if (hint.id === "upgrade") {
+        seen.selected = true;
+        expect(game.command({ type: "upgrade", id: s.towers.find((t) => dist(t, hint.cells![0]) === 0)!.id }).ok).toBe(true);
+      } else if (hint.at) seen.tool = hint.at;
+      else {
+        const [at] = hint.cells!;
+        expect(game.command(seen.tool === "drill" ? { type: "drill", ...at } : { type: "build", tower: seen.tool as TowerKind, ...at }).ok).toBe(true);
+        seen.tool = undefined;
+      }
+    }
+    expect(s.wave).toBe(6);
+    expect(s.core, builder).toBeGreaterThanOrEqual(mission.core * 0.9);
+  }
+});
+
+test("flying aliens are announced while hardly any tower can hit them", () => {
+  const game = first(meet(newRun(5, { builder: "trapper", races: [] }), "colony"));
+  const wave = game.mission.waves.findIndex((w) => w.some((g) => ALIENS[g.alien].layer === "air"));
+  Object.assign(game.state, { wave, ore: 500, drills: [{}], towers: [{ kind: "saw", level: 1, x: 3, y: 4 }] });
+  const hint = guideOf(game, fresh())!;
+  expect(hint.id).toBe("air");
+  expect(TOWERS[hint.at as TowerKind].targets).toContain("air");
+});
+
+test("a text never hides the other one of two choices", () => {
+  const view = { width: 874, height: 378 };
+  const field = { left: 380, top: 177, width: 456, height: 128 };
+  expect(placeBy(field, { width: 292, height: 120 }, view, true).side).toBe("above");
+  expect(placeBy(field, { width: 292, height: 120 }, view).side).toBe("left");
 });
 
 test("the cell for the first tower lies away from the edges and covers more path than most", () => {
