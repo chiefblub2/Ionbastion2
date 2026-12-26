@@ -7,6 +7,7 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -14,5 +15,7 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npm test
+      - run: npm test -- --project game
+      # Every tower and part by itself, so a failure names the model; the log says how long the models took.
+      - run: npm test -- --project geometry --reporter=verbose
       - run: npm run build

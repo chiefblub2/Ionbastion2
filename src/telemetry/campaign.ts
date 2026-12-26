@@ -1,4 +1,4 @@
-/** What a link says about the campaign it belongs to. */
+/** What a link says about the campaign it belongs to, exactly as it was written. */
 export interface Campaign {
   source?: string;
   medium?: string;
@@ -6,12 +6,10 @@ export interface Campaign {
   id?: string;
   content?: string;
   term?: string;
-  /** All of the above as one text, always in the same order. */
+  /** All of the above as one text, always in the same order, with every value of a key that comes more than once. */
   utmQuery: string;
 }
 const FIELDS = { utm_source: "source", utm_medium: "medium", utm_campaign: "name", utm_id: "id", utm_content: "content", utm_term: "term" } as const;
-/** Codes only: whatever could be a sentence, an address or a name with a space in it is left out. */
-const CODE = /^[\w.-]{1,80}$/;
 
 /** The value of a key that stands in the address exactly once. */
 export function single(query: URLSearchParams, key: string) {
@@ -19,18 +17,13 @@ export function single(query: URLSearchParams, key: string) {
   return all.length === 1 ? all[0] : undefined;
 }
 
-/** The accepted campaign parameters of an address, in the order of `FIELDS`. */
-export function utmOf(search: string): [key: keyof typeof FIELDS, value: string][] {
-  const query = new URLSearchParams(search);
-  return (Object.keys(FIELDS) as (keyof typeof FIELDS)[]).flatMap((key) => {
-    const value = single(query, key);
-    return value !== undefined && CODE.test(value) ? [[key, value] as [typeof key, string]] : [];
-  });
-}
+/** The campaign parameters of an address in the order of `FIELDS`. Nothing about a value is judged or changed. */
+export const utmOf = (query: URLSearchParams) => Object.keys(FIELDS).flatMap((key) => query.getAll(key).map((value): [key: string, value: string] => [key, value]));
 
-/** Nothing when the address names no campaign. */
-export function readCampaign(search: string): Campaign | undefined {
-  const pairs = utmOf(search);
+/** Nothing when the address names no campaign. Of a key that comes more than once the first value counts. */
+export function readCampaign(query: URLSearchParams): Campaign | undefined {
+  const pairs = utmOf(query);
   if (!pairs.length) return;
-  return { ...Object.fromEntries(pairs.map(([key, value]) => [FIELDS[key], value])), utmQuery: new URLSearchParams(pairs).toString() };
+  const fields = Object.entries(FIELDS).flatMap(([key, field]) => (query.has(key) ? [[field, query.get(key)]] : []));
+  return { ...Object.fromEntries(fields), utmQuery: new URLSearchParams(pairs).toString() };
 }

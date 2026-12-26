@@ -9,11 +9,13 @@ import { RACES } from "../content/races";
 import type { TowerKind } from "../sim/types";
 import type { Journal } from "./journal";
 import { type RunRecord, parseRecord } from "./record";
-import { type Run, actOf, newRun } from "./run";
+import { type Run, actOf, mendOffers, newRun } from "./run";
 
 export const RUN_KEY = "xeno:run";
 export const RECORD_KEY = "xeno:record";
 export const JOURNAL_KEY = "xeno:journal";
+/** Finished runs on their way into the record. */
+const PENDING_KEY = "xeno:pending";
 
 const isObject = (v: unknown) => typeof v === "object" && !!v && !Array.isArray(v);
 const numbers = (v: object) => Object.values(v).every(Number.isFinite);
@@ -35,6 +37,8 @@ export function parseRun(text: string | null): Run | undefined {
   try {
     const stored = JSON.parse(text ?? "");
     const run = { ...newRun(0), ...stored } as Run;
+    // A choice of relics can be put together again, so nothing in it costs the player the run.
+    if (run.phase === "reward" || run.phase === "act") run.offers = Array.isArray(run.offers) ? run.offers.filter((r) => typeof r === "string" && r in RELICS) : [];
     const mine = (t: string) => towersOf(run).includes(t as TowerKind);
     const known =
       stored.v === 2 &&
@@ -51,7 +55,7 @@ export function parseRun(text: string | null): Run | undefined {
       Number.isInteger(run.difficulty ?? 0) &&
       (run.difficulty ?? 0) >= 0 &&
       (run.difficulty ?? 0) <= MAX_DIFFICULTY &&
-      (run.daily === undefined || /^\d{4}-\d\d-\d\d$/.test(run.daily)) &&
+      [run.daily, run.ended].every((day) => day === undefined || /^\d{4}-\d\d-\d\d$/.test(day)) &&
       Object.keys(run.swarm).every((m) => m in MUTATIONS) &&
       (run.potent ?? []).every((t) => t in run.hybrids) &&
       Object.entries(run.twins ?? {}).every(([t, g]) => t in run.hybrids && g in HYBRIDS.railgun) &&
@@ -61,7 +65,7 @@ export function parseRun(text: string | null): Run | undefined {
     if (!known) return;
     // Without its ID it is still the same game.
     if (typeof run.runId !== "string") run.runId = undefined;
-    return run;
+    return mendOffers(run);
   } catch {
     return undefined;
   }
@@ -93,6 +97,39 @@ export function loadRecord(): RunRecord | undefined {
   return text ? parseRecord(text) : undefined;
 }
 export const saveRecord = (record: RunRecord) => store(RECORD_KEY, record);
+/** Writes the copy of the ledger's record, but never over what an older version has just written: the ledger has to take that over first. */
+export function copyRecord(record: RunRecord) {
+  const now = loadRecord();
+  if (!now || now.rev !== undefined) saveRecord(record);
+}
+
+/** Also kept here, so a result waits for its record when nothing can be stored. */
+const waiting = new Map<string, Run>();
+/** Those that are done. When the list cannot be written they still stand in it. */
+const done = new Set<string>();
+/** Finished runs that are not in the record yet, oldest first. They outlive the run of the page: a new one may begin before they are saved. */
+export function pendingRuns(): Run[] {
+  const stored = quietly(() => JSON.parse(localStorage.getItem(PENDING_KEY) ?? "[]") as unknown);
+  for (const item of Array.isArray(stored) ? stored : []) {
+    const run = parseRun(JSON.stringify(item));
+    if (run?.runId && !waiting.has(run.runId) && !done.has(run.runId)) waiting.set(run.runId, run);
+  }
+  return [...waiting.values()];
+}
+export function addPending(run: Run) {
+  pendingRuns();
+  waiting.set(run.runId!, run);
+  store(PENDING_KEY, [...waiting.values()]);
+}
+export function dropPending({ runId }: Run) {
+  pendingRuns();
+  waiting.delete(runId!);
+  done.add(runId!);
+  if (waiting.size) return store(PENDING_KEY, [...waiting.values()]);
+  unsaved.delete(PENDING_KEY);
+  quietly(() => localStorage.removeItem(PENDING_KEY));
+}
+
 /** A new run may have the seed of the last one, so nothing of that may be left. */
 export const dropJournal = () => quietly(() => localStorage.removeItem(JOURNAL_KEY));
 export const saveJournal = (journal: Journal) => store(JOURNAL_KEY, journal);

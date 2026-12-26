@@ -35,13 +35,14 @@ function referrerOf(referrer: string) {
   return REFERRERS.find((site) => url.hostname === site || url.hostname.endsWith(`.${site}`));
 }
 
-export function readPage(address: string, referrer: string): PageInfo | undefined {
+/** `query`: that of the address, read once for the whole page. */
+export function readPage(address: string, query: URLSearchParams, referrer: string): PageInfo | undefined {
   const url = parse(address);
   if (!url) return;
   const home = HOMES.find((h) => h === url.origin + url.pathname.replace(/index\.html$/, ""));
   if (!home) return;
-  const quality = single(url.searchParams, "quality");
-  const queryString = new URLSearchParams([...utmOf(url.search), ...(quality && QUALITIES.includes(quality) ? [["quality", quality]] : [])]).toString();
+  const quality = single(query, "quality");
+  const queryString = new URLSearchParams([...utmOf(query), ...(quality && QUALITIES.includes(quality) ? [["quality", quality]] : [])]).toString();
   const { hostname, pathname } = new URL(home);
   const referrerDomain = referrerOf(referrer);
   return { fullUrl: home + (queryString && `?${queryString}`), hostname, pathname, queryString, ...(referrerDomain && { referrerDomain }), title: TITLE };

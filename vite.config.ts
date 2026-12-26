@@ -10,9 +10,18 @@ const files = (): Plugin => ({
   },
 });
 
+/** Tests that build many models. */
+const GEOMETRY = ["src/render/cell.test.ts", "src/render/fittings.test.ts"];
+
 export default defineConfig({
   base: process.env.VITE_BASE ?? "/",
   plugins: [files()],
   build: { chunkSizeWarningLimit: 1200 },
-  test: { include: ["src/**/*.test.ts"] },
+  test: {
+    projects: [
+      { extends: true, test: { name: "game", include: ["src/**/*.test.ts"], exclude: GEOMETRY, sequence: { groupOrder: 0 } } },
+      // They fill a processor each: more of them at once than there are processors would only make every one slower.
+      { extends: true, test: { name: "geometry", include: GEOMETRY, maxWorkers: 2, sequence: { groupOrder: 1 } } },
+    ],
+  },
 });

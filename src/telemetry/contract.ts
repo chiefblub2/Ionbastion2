@@ -6,36 +6,44 @@ import { PLACES, RACE_IDS } from "../content/races";
 import { RELICS } from "../content/relics";
 import { TOWER_KINDS } from "../content/towers";
 import type { Campaign } from "./campaign";
+import { type Fault, envelopeFaults } from "./diagnostics";
 import { BY_ITSELF, type EventName, type Events, SCHEMA, type StopInfo, type TowerSum } from "./events";
 import type { Entry, Meta } from "./layer";
 
-/** What every event has to look like, checked while testing (`telemetry.test.ts`, `scripts/playtest.ts`). The game itself never loads this. */
-type Check = (v: unknown) => boolean;
+/**
+ * What every event has to look like: checked by the tests, by `scripts/playtest.ts`, and on the page in development and with `?telemetry`. Players never load this.
+ * A check gives the paths at which something is wrong, never what stands there.
+ */
+type Check = (v: unknown, path: string) => Fault[];
 interface Maybe {
   maybe: Check;
 }
 /** Every detail of the type needs its check, and one that may be missing says so: `tsc` compares the two. */
 type Shape<T> = { [K in keyof T]-?: undefined extends T[K] ? Maybe : Check };
 
-const num: Check = Number.isFinite;
-const count: Check = (v) => Number.isInteger(v) && (v as number) >= 0;
-const flag: Check = (v) => typeof v === "boolean";
-const text: Check = (v) => typeof v === "string" && v.length > 0;
-const one = (all: readonly unknown[]): Check => (v) => all.includes(v);
-const list = (of: Check): Check => (v) => Array.isArray(v) && v.every(of);
+const is = (sound: (v: unknown) => boolean): Check => (v, path) => (sound(v) ? [] : [{ path, problem: "invalid" }]);
+const num = is(Number.isFinite);
+const count = is((v) => Number.isInteger(v) && (v as number) >= 0);
+const flag = is((v) => typeof v === "boolean");
+const text = is((v) => typeof v === "string" && v.length > 0);
+/** Also an empty one: what stands in a link is nobody's to judge. */
+const words = is((v) => typeof v === "string");
+const one = (all: readonly unknown[]) => is((v) => all.includes(v));
+const list = (of: Check): Check => (v, path) => (Array.isArray(v) ? v.flatMap((item, i) => of(item, `${path}[${i}]`)) : [{ path, problem: "invalid" }]);
 const maybe = (check: Check): Maybe => ({ maybe: check });
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
-function faults(v: unknown, shape: Record<string, Check | Maybe>): string[] {
-  if (!isObject(v)) return ["is no object"];
-  const wrong = Object.entries(shape).flatMap(([key, check]) => {
-    if (v[key] === undefined) return typeof check === "function" ? [`${key} is missing`] : [];
-    return (typeof check === "function" ? check : check.maybe)(v[key]) ? [] : [`${key} is ${JSON.stringify(v[key])}`];
+function faults(v: unknown, shape: Record<string, Check | Maybe>, path: string): Fault[] {
+  if (!isObject(v)) return [{ path, problem: "invalid" }];
+  const wrong = Object.entries(shape).flatMap(([key, check]): Fault[] => {
+    const at = `${path}.${key}`;
+    if (v[key] === undefined) return typeof check === "function" ? [{ path: at, problem: "missing" }] : [];
+    return (typeof check === "function" ? check : check.maybe)(v[key], at);
   });
-  return [...wrong, ...Object.keys(v).filter((key) => !(key in shape)).map((key) => `${key} is unknown`)];
+  return [...wrong, ...Object.keys(v).filter((key) => !(key in shape)).map((key): Fault => ({ path: `${path}.${key}`, problem: "unknown" }))];
 }
-const object = <T>(shape: Shape<T>): Check => (v) => !faults(v, shape as Record<string, Check | Maybe>).length;
-const each = (keys: readonly string[], of: Check): Check => (v) => isObject(v) && keys.every((k) => of(v[k])) && Object.keys(v).length === keys.length;
+const object = <T>(shape: Shape<T>): Check => (v, path) => faults(v, shape as Record<string, Check | Maybe>, path);
+const each = (keys: readonly string[], of: Check): Check => (v, path) => faults(v, Object.fromEntries(keys.map((k) => [k, of])), path);
 
 const quality = one(["low", "medium", "high"]);
 const screen = one(["title", "new", "daily", "history", "race", "map", "reward", "camp", "workshop", "result", "mission"]);
@@ -55,7 +63,7 @@ const standing = { act: count, column: count, missions: count, phase };
 const CONTRACT: { [K in EventName]: Shape<Events[K]> } = {
   "session.start": {
     schema: one([SCHEMA]), version: text, returning: flag, runs: count, reload: flag, installed: flag, width: count, height: count, pixelRatio: num, touch: flag, calm: flag, quality,
-    campaign: maybe(object<Campaign>({ source: maybe(text), medium: maybe(text), name: maybe(text), id: maybe(text), content: maybe(text), term: maybe(text), utmQuery: text })),
+    campaign: maybe(object<Campaign>({ source: maybe(words), medium: maybe(words), name: maybe(words), id: maybe(words), content: maybe(words), term: maybe(words), utmQuery: words })),
   },
   "session.pause": { screen, seconds: num },
   "session.resume": { screen, seconds: num },
@@ -99,7 +107,7 @@ const CONTRACT: { [K in EventName]: Shape<Events[K]> } = {
   "app.ready": { ms: count, quality },
   "performance.summary": { quality, frames: count, average: num, p95: num, worst: num, aliens: count, towers: count },
   "quality.change": { from: quality, to: quality },
-  "app.error": { message: text, at: maybe(text) },
+  "app.error": { message: text, at: maybe(text), errorCode: maybe(one(["WEBGL_UNAVAILABLE"])), stage: maybe(one(["graphics_init"])), fatal: maybe(flag) },
 };
 const META: Shape<Meta> = { time: count, schemaVersion: one([SCHEMA]), sessionId: text, sequence: count, eventId: text, runId: maybe(text), missionInstanceId: maybe(text), test: maybe(one([true])), input: maybe(one(["mouse", "touch", "key"])) };
 
@@ -107,19 +115,13 @@ export const EVENTS = Object.keys(CONTRACT) as EventName[];
 export const detailsOf = (event: EventName) => Object.keys(CONTRACT[event]);
 export const isMoment = (detail: string) => detail in moment;
 
-/** Events that only happen in a mission, and those that only happen in a run. */
-const inMission = (event: EventName) => /^(mission\.(start|end)$|(wave|tower|drill|build|game)\.)/.test(event);
-const inRun = (event: EventName) => inMission(event) || /^(run|race|mission|relic|part|mutation|camp|workshop)\./.test(event);
-
 /** What is wrong with an event; nothing when all is well. A `recorded` one has lost the words of an error. */
-export function check({ event, eventInfo }: Entry, recorded = false): string[] {
-  if (!(event in CONTRACT)) return [`${event} is unknown`];
+export function check(entry: Entry, recorded = false): Fault[] {
+  const { event, eventInfo } = entry;
+  if (!(event in CONTRACT)) return [{ path: "event", problem: "unknown" }];
   const shape = { ...META, ...CONTRACT[event], ...(recorded && event === "app.error" && { message: maybe(text) }) } as Record<string, Check | Maybe>;
-  const { sessionId, sequence, eventId, runId, missionInstanceId, test, input } = eventInfo;
-  const wrong = faults(eventInfo, shape);
-  if (eventId !== `${sessionId}.${sequence}` || sequence < 1) wrong.push(`eventId is ${eventId}`);
-  if (inRun(event) && !runId && !test) wrong.push("runId is missing");
-  if (inMission(event) && !missionInstanceId) wrong.push("missionInstanceId is missing");
-  if (input && BY_ITSELF.has(event)) wrong.push("input is not the player's");
-  return wrong.map((w) => `${event}: ${w}`);
+  const wrong = [...envelopeFaults(entry), ...faults(eventInfo, shape, "eventInfo")];
+  if (eventInfo?.input && BY_ITSELF.has(event)) wrong.push({ path: "eventInfo.input", problem: "unknown" });
+  // Both look at the IDs.
+  return wrong.filter((f, i) => wrong.findIndex((g) => g.path === f.path) === i);
 }

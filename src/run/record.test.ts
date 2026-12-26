@@ -108,6 +108,11 @@ test("a damaged run is dropped, or it can be shown, counted and played on", () =
     for (const key of ["log", "genomes", "hybrids", "swarm", "harvest", "relics", "offers", "races", "dealt", "counted", "twins", "parts", "owned", "potent"]) {
       for (const bad of [null, 5, "x", [null], { x: null }]) {
         const read = parseRun(JSON.stringify({ ...run, [key]: bad }));
+        // A choice of relics is put together again.
+        if (key === "offers" && (run.phase === "reward" || run.phase === "act")) {
+          expect(read, `${run.phase}: ${key} = ${JSON.stringify(bad)}`).toEqual(JSON.parse(JSON.stringify(run)));
+          continue;
+        }
         // An unknown name in there does no harm.
         if (key === "counted" && JSON.stringify(bad) === '{"x":null}') settle(newRecord(), read!, TODAY);
         else expect(read, `${run.phase}: ${key} = ${JSON.stringify(bad)}`).toBeUndefined();
@@ -121,5 +126,5 @@ test("runs with an unknown difficulty or day are not loaded, those without still
   const read = (extra: object) => parseRun(JSON.stringify({ ...homeRun(1), ...extra }));
   expect(read({})).toBeDefined();
   expect(read({ difficulty: MAX_DIFFICULTY, daily: TODAY })).toBeDefined();
-  for (const bad of [{ difficulty: MAX_DIFFICULTY + 1 }, { difficulty: -1 }, { difficulty: "2" }, { daily: 5 }, { daily: "today" }]) expect(read(bad)).toBeUndefined();
+  for (const bad of [{ ended: "yesterday" }, { difficulty: MAX_DIFFICULTY + 1 }, { difficulty: -1 }, { difficulty: "2" }, { daily: 5 }, { daily: "today" }]) expect(read(bad)).toBeUndefined();
 });

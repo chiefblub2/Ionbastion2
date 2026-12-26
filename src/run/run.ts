@@ -6,6 +6,7 @@ import { HOMES, RACES, RACE_IDS, stageOf } from "../content/races";
 import { ANSWER, MAX_MUTATION, MUTATIONS, MUTATION_KINDS, wildsOf } from "../content/mutations";
 import { RELICS, RELIC_KINDS, modsOf, strongAfter } from "../content/relics";
 import { vary } from "../content/vary";
+import { fnv } from "../sim/hash";
 import { streamOf } from "../sim/rng";
 import type { BuilderId, DamageType, GameMap, Genome, Mission, MutationKind, PartId, RaceId, RelicKind, State, Swarm, TowerKind } from "../sim/types";
 import { wavesOf } from "./waves";
@@ -58,6 +59,8 @@ export interface Run {
   dealt?: State["dealt"];
   relics: RelicKind[];
   offers: RelicKind[];
+  /** Fingerprint of the relics that `offers` were drawn from; absent in runs of older versions. */
+  pool?: number;
   /** Genomes the last mission brought, for the reward screen. */
   harvest: Partial<Record<Genome, number>>;
   /** A camp repairs or gives genomes; with the Field Crew both. */
@@ -69,6 +72,8 @@ export interface Run {
   difficulty?: number;
   /** The day of a daily run. */
   daily?: string;
+  /** The day it ended (UTC). Noted at once, so it stays the same however late the run gets into the record. */
+  ended?: string;
   /** Set once a finished run stands in the record: whether it is the new best, the day's daily result, and which difficulty it opened. */
   counted?: { best?: true; daily?: true; opens?: number };
 }
@@ -208,6 +213,42 @@ function harvestOf(swarm: Swarm, elite: boolean): Partial<Record<Genome, number>
   return out;
 }
 
+const choosing = (run: Run) => run.phase === "reward" || run.phase === "act";
+/** What the relics after a mission are drawn from, before those the player has are left out. */
+const poolOf = (act: number, strong: boolean) => (strong ? strongAfter(act) : RELIC_KINDS);
+const keyOf = (pool: RelicKind[]) => fnv(pool.join());
+/** The relics a stop offers: the same whenever it is asked with the same relics in hand. */
+function drawOffers({ seed, act, column, relics }: Pick<Run, "seed" | "act" | "column" | "relics">, strong: boolean): Pick<Run, "offers" | "pool"> {
+  const random = streamOf(seed, "relics", act, column);
+  const pool = poolOf(act, strong);
+  const left = pool.filter((r) => !relics.includes(r));
+  const offers = Array.from({ length: Math.min(RUN.offers, left.length) }, () => left.splice(Math.floor(random() * left.length), 1)[0]);
+  return { offers, pool: keyOf(pool) };
+}
+
+/**
+ * Puts back what is missing of the choice after a mission. Sound offers keep their places, and nothing but the offers changes.
+ * They stay empty when nothing is left of them and the relics they were drawn from are others now: then the player decides (`renewOffers`).
+ */
+export function mendOffers(run: Run): Run {
+  if (!choosing(run)) return run;
+  const strong = run.phase === "act";
+  const pool = poolOf(run.act, strong);
+  const sound = [...new Set(run.offers)].filter((r) => pool.includes(r) && !run.relics.includes(r));
+  const known = stopOf(run)?.kind === "mission" && (run.pool === undefined || run.pool === keyOf(pool));
+  const drawn = known ? drawOffers(run, strong).offers : [];
+  const offers = [...sound, ...drawn.filter((r) => !sound.includes(r))].slice(0, RUN.offers);
+  return offers.join() === run.offers.join() ? run : { ...run, offers };
+}
+
+/** Whether there is any relic left to offer. */
+export const canRenew = (run: Run) => drawOffers(run, run.phase === "act").offers.length > 0;
+/** The way on when a choice cannot be put back: relics by the rules of today, or none when there are none left. */
+export function renewOffers(run: Run): Run {
+  if (!choosing(run) || run.offers.length) return run;
+  return canRenew(run) ? { ...run, ...drawOffers(run, run.phase === "act") } : passOn(run, run);
+}
+
 export type Outcome = Pick<State, "status" | "core" | "kills" | "mined" | "dealt">;
 
 export function finishMission(run: Run, end: Outcome): Run {
@@ -225,20 +266,22 @@ export function finishMission(run: Run, end: Outcome): Run {
   }
   const genomes = { ...run.genomes };
   for (const g of Object.keys(harvest) as Genome[]) genomes[g] += harvest[g]!;
-  const random = streamOf(run.seed, "relics", run.act, run.column);
-  const left = (boss ? strongAfter(run.act) : RELIC_KINDS).filter((r) => !run.relics.includes(r));
-  const offers = Array.from({ length: RUN.offers }, () => left.splice(Math.floor(random() * left.length), 1)[0]);
   const core = boss ? end.core + Math.round((run.maxCore - end.core) * RUN.actRepair) : end.core;
-  return { ...next, core, phase: boss ? "act" : "reward", genomes, harvest, adapting: ANSWER[mostDealt(end.dealt)], dealt: { ...end.dealt }, offers };
+  return { ...next, core, phase: boss ? "act" : "reward", genomes, harvest, adapting: ANSWER[mostDealt(end.dealt)], dealt: { ...end.dealt }, ...drawOffers(run, boss) };
 }
 
-const advance = (run: Run): Run => ({ ...run, column: run.column + 1, lane: undefined, phase: "map", offers: [], harvest: {}, campUsed: undefined });
+const advance = (run: Run): Run => ({ ...run, column: run.column + 1, lane: undefined, phase: "map", offers: [], pool: undefined, harvest: {}, campUsed: undefined });
+
+/** From the choice after a mission to the next stop, or to the next act. */
+function passOn(run: Run, next: Run): Run {
+  const on = advance(next);
+  return run.phase === "act" ? { ...on, act: run.act + 1, column: 0, phase: "race" } : on;
+}
 
 export function takeRelic(run: Run, relic: RelicKind): Run {
-  if ((run.phase !== "reward" && run.phase !== "act") || !run.offers.includes(relic)) return run;
+  if (!choosing(run) || !run.offers.includes(relic)) return run;
   const gain = RELICS[relic].core ?? 0;
-  const next = advance({ ...run, relics: [...run.relics, relic], core: run.core + gain, maxCore: run.maxCore + gain });
-  return run.phase === "act" ? { ...next, act: run.act + 1, column: 0, phase: "race" } : next;
+  return passOn(run, { ...run, relics: [...run.relics, relic], core: run.core + gain, maxCore: run.maxCore + gain });
 }
 
 /** With the Field Crew a camp does both jobs. */
