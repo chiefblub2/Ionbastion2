@@ -30,7 +30,8 @@ export class Advisor {
     const { selected } = hand;
     if (selected && "kind" in selected) seen.selected = true;
     seen.tool = hand.tool;
-    const next = on && !away ? hintOf(game, seen, knows, { guided, touch: touching() }) : undefined;
+    // The card of a tower is read alone: in the compact layout it covers the fields hints speak of.
+    const next = on && !away && !selected ? hintOf(game, seen, knows, { guided, touch: touching() }) : undefined;
     if (next?.topic !== hint?.topic) {
       // Whoever went on without the button has had the time to read it, or will see it again another time.
       if (hint && hint.topic !== "first" && !away && now - this.since > READING * 1000) learn(hint.topic);
@@ -44,7 +45,8 @@ export class Advisor {
 
   /** The player has read it. */
   heed = ({ id, topic, step, of }: Hint) => {
-    if (step === of) learn(topic);
+    // The hints of the first mission go on after one of them was read.
+    if (step === of && topic !== "first") learn(topic);
     else this.seen.read.push(id);
   };
 

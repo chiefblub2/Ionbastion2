@@ -41,7 +41,8 @@ export function explainOnTap(app: HTMLElement) {
   app.addEventListener("click", (e) => {
     const on = (e.target as HTMLElement).closest<HTMLElement>("[title]");
     const text = on?.title;
-    if (!touching() || !text || on.closest("button") || bubble.textContent === text && !bubble.hidden) return void (bubble.hidden = true);
+    // On phones held sideways a tap on the wave opens its window, which says the same and more.
+    if (!touching() || !text || (COMPACT.matches && on.closest(".wave")) || on.closest("button") || bubble.textContent === text && !bubble.hidden) return void (bubble.hidden = true);
     bubble.textContent = text;
     bubble.hidden = false;
     const at = on.getBoundingClientRect();

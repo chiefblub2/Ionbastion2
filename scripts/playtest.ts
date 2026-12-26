@@ -146,6 +146,7 @@ async function colony({ recorded, page, errors, reload, settle, state, click, fi
   });
   await click(spot);
   assert.equal((await state()).towers.length, 1);
+  await hint(/Click the Drill/);
   step("the marked cell takes the first tower");
   await page.keyboard.press("2");
   await click(await find("path"));
@@ -153,7 +154,6 @@ async function colony({ recorded, page, errors, reload, settle, state, click, fi
   assert.match(await page.locator(".toast").innerText(), /can't build/);
   await page.keyboard.press("Escape");
   step("the path refuses a tower and says why");
-  await hint(/Start the wave/);
   await page.keyboard.press("7");
   await settle(150);
   assert.equal(await page.locator(".labels span").count(), (await state()).deposits.length);
@@ -162,10 +162,12 @@ async function colony({ recorded, page, errors, reload, settle, state, click, fi
   await settle(150);
   assert.equal(await page.locator(".labels span").count(), 0);
   assert.equal((await state()).drills.length, 1);
+  await hint(/One tower can't stop the whole wave/);
   step("the drill shows what every deposit holds and stands on one");
   await click(spot);
   await page.click('[data-a="upgrade"]');
   assert.equal((await state()).towers[0].level, 2);
+  assert.ok(!(await visible(".hud .tour")), "a hint stands beside the card of a tower");
   await page.click('[data-priority="strong"]');
   assert.equal((await state()).towers[0].priority, "strong");
   step("select, upgrade, target priority");
@@ -316,6 +318,7 @@ async function colony({ recorded, page, errors, reload, settle, state, click, fi
   assert.match(await go.innerText(), /Next wave \+\d+ ore/);
   await page.evaluate(() => void ((window as never as Hook).__xeno.game.state.aliens.length = 1));
   await hint(/Only a few aliens are left/);
+  assert.equal(await page.locator('.guide [data-a="heed"]').innerText(), "Got it");
   await page.click('.guide [data-a="heed"]');
   await settle(150);
   assert.ok(!(await visible(".guide:not(.news)")));
@@ -441,7 +444,9 @@ async function colony({ recorded, page, errors, reload, settle, state, click, fi
   assert.equal(of("wave.early").length, 1);
   assert.deepEqual(of("wave.start").map((e) => [e.wave, e.early, e.auto]), [[1, false, false], [1, false, false], [2, true, false], [3, false, true]]);
   assert.deepEqual([of("workshop.preview").length, of("workshop.close").slice(0, 2).map((e) => [e.previews, e.bought])], [3, [[1, 1], [2, 2]]]);
-  assert.deepEqual(of("hint.show").slice(0, 4).map((e) => e.hint), ["build", "place", "start", "mining"]);
+  const hints = of("hint.show").map((e) => e.hint);
+  assert.deepEqual(hints.slice(0, 3), ["build", "place", "drill"]);
+  assert.ok(["deposit", "second"].every((h) => hints.includes(h)), `hints: ${hints}`);
   assert.ok(["title", "mission", "reward", "map", "camp", "workshop"].every((s) => of("screen.view").some((e) => e.screen === s)));
   step("the data layer tells all of it once, also across the reload");
   assert.deepEqual(errors, []);
@@ -792,6 +797,7 @@ async function faults({ page, errors, reload, settle, state, click, find, step }
   assert.ok(small.tall < large.tall * 0.6, `the small build menu is ${small.tall} pixels high, the large one ${large.tall}`);
   assert.equal(large.covered + small.covered, 0, "the interface covers cells of the board");
   await page.click('[data-tool="railgun"]');
+  await settle(150);
   assert.ok(await page.locator('[data-tool="railgun"].active').count(), "the small build menu does not pick a tower");
   await reload();
   assert.equal(await page.locator(".hud.slim").count(), 1, "the size of the build menu is forgotten");

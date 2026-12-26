@@ -30,13 +30,15 @@ const FIELDS: Partial<Record<Field, string>> = {
   gather: ".camp > :last-child",
 };
 const fieldOf = (at: Field) => FIELDS[at] ?? `[data-tool="${at}"]`;
+/** Fields that are one of two choices side by side: a text beside them would hide the other one. */
+const CHOICES: Partial<Record<Field, true>> = { repair: true, gather: true };
 /** Room around the field that is lit, between it and its text, and up to the edge of the screen. */
 const LIT = 5;
 const GAP = 14;
 const EDGE = 8;
 
-/** Where a text stands so that it does not cover the field it is about: beside it when there is room, along the head of the page below it, along its foot above it. */
-export function placeBy(field: Box, text: Size, view: Size): { side: Side; left: number; top: number } {
+/** Where a text stands so that it does not cover the field it is about: beside it when there is room, along the head of the page below it, along its foot above it. One of two choices has it above or below, so the other stays in sight. */
+export function placeBy(field: Box, text: Size, view: Size, choice = false): { side: Side; left: number; top: number } {
   const right = field.left + field.width;
   const bottom = field.top + field.height;
   const room: Record<Side, number> = {
@@ -45,7 +47,7 @@ export function placeBy(field: Box, text: Size, view: Size): { side: Side; left:
     above: field.top - GAP - text.height - EDGE,
     below: view.height - EDGE - bottom - GAP - text.height,
   };
-  const order: Side[] = bottom < 90 ? ["below", "left", "right", "above"] : bottom > view.height - 40 && view.height > 540 ? ["above", "left", "right", "below"] : ["right", "left", "above", "below"];
+  const order: Side[] = choice ? ["above", "below", "right", "left"] : bottom < 90 ? ["below", "left", "right", "above"] : bottom > view.height - 40 && view.height > 540 ? ["above", "left", "right", "below"] : ["right", "left", "above", "below"];
   const side = order.find((s) => room[s] >= 0) ?? order.reduce((a, b) => (room[b] > room[a] ? b : a));
   const within = (at: number, size: number, all: number) => Math.max(EDGE, Math.min(all - EDGE - size, at));
   const beside = side === "right" || side === "left";
@@ -53,6 +55,10 @@ export function placeBy(field: Box, text: Size, view: Size): { side: Side; left:
   const top = side === "below" ? bottom + GAP : side === "above" ? field.top - GAP - text.height : field.top + (field.height - text.height) / 2;
   return { side, left: beside ? left : within(left, text.width, view.width), top: beside ? within(top, text.height, view.height) : top };
 }
+
+const isLast = ({ step, of }: Hint) => step === of;
+/** The button of a hint that only explains. */
+export const wayOn = (hint: Hint) => (isLast(hint) ? "Got it" : "Next");
 
 /** Shows a hint: lights the field it is about, darkens the rest and puts the text next to it. It only points; everything can still be pressed. */
 export class Tour {
@@ -94,11 +100,11 @@ export class Tour {
     if (!hint || !this.on) return false;
     this.root.className = `tour ${dark}`;
     this.el(".lesson").hidden = !beside;
-    const last = hint.step === hint.of;
+    const last = isLast(hint);
     this.write("b", hint.of && hint.of > 1 ? `${hint.step}/${hint.of}` : "");
     this.write("p", hint.text);
-    this.write('[data-a="tour-next"]', last ? "Got it" : "Next").hidden = !hint.next;
-    this.write('[data-a="tour-skip"]', hint.topic === "first" ? "Skip hints" : last ? "Close" : "Skip").hidden = !!hint.next && last;
+    this.write('[data-a="tour-next"]', wayOn(hint)).hidden = !hint.next;
+    this.write('[data-a="tour-skip"]', hint.topic === "first" ? "Skip hints" : last ? "Close" : "Skip").hidden = !!hint.next && last && hint.topic !== "first";
     // The genomes to choose from stand out among the three.
     if (hint.at === "genes") for (const gene of this.page.querySelectorAll(".gene.can")) gene.classList.add("hinted");
     if (hint.id !== old?.id && field) this.reveal(field);
@@ -132,7 +138,7 @@ export class Tour {
     this.placed = key;
     Object.assign(this.el(".lit").style, { left: `${x - LIT}px`, top: `${y - LIT}px`, width: `${width + 2 * LIT}px`, height: `${height + 2 * LIT}px` });
     if (text.hidden) return;
-    const { side, left, top } = placeBy(field, size, { width: innerWidth, height: innerHeight });
+    const { side, left, top } = placeBy(field, size, { width: innerWidth, height: innerHeight }, !!this.hint?.at && CHOICES[this.hint.at]);
     text.dataset.side = side;
     Object.assign(text.style, { left: `${Math.round(left)}px`, top: `${Math.round(top)}px` });
     // The tip points at the middle of the field, as far as the text reaches.

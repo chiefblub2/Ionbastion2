@@ -64,7 +64,7 @@ async function open(width: number, height: number, notch: number, angle?: number
   return page;
 }
 
-/** Visible buttons under 44 pixels, and whatever leaves the screen sideways. */
+/** Visible buttons under 44 pixels, whatever leaves the screen sideways, and code that shows up as text. */
 const flaws = (page: Page) =>
   page.evaluate(() => {
     const seen = (e: Element) => e.getClientRects().length && getComputedStyle(e).visibility !== "hidden";
@@ -73,6 +73,7 @@ const flaws = (page: Page) =>
     return [
       ...all.filter((e) => e.matches("button")).filter((e) => { const r = e.getBoundingClientRect(); return r.width < 43.5 || r.height < 43.5; }).map((e) => `small: ${name(e)}`),
       ...all.filter((e) => { const r = e.getBoundingClientRect(); return r.right > innerWidth + 1 || r.left < -1; }).map((e) => `outside: ${name(e)}`),
+      ...all.filter((e) => !e.children.length && /\$\{|\bundefined\b|\bNaN\b|\[object/.test(e.textContent!)).map((e) => `code: ${name(e)}`),
     ];
   });
 
@@ -289,6 +290,79 @@ async function mission(width: number, height: number, notch: number, angle: numb
   console.log("ok", size, "mission");
 }
 
+/** A first mission in which the player does only what the hints say: nothing gets through, and no two texts lie on each other. */
+async function guide(width: number, height: number, notch: number, angle?: number) {
+  const size = `${width}x${height}`;
+  const page = await open(width, height, notch, angle);
+  await page.tap('[data-a="new"]');
+  await page.tap('[data-a="start"]');
+  const state = () => page.evaluate(() => (window as never as Hook).__xeno.game.state);
+  const shown = new Set<string>();
+  /** Looks at the screen, the first time a text is there. */
+  const look = async (name: string) => {
+    if (shown.has(name)) return;
+    shown.add(name);
+    await picture(page, `${size}-guide-${shown.size}-${name}`);
+    assert.deepEqual(await flaws(page), [], `${size} ${name}`);
+    const boxes = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>(".lesson, .guide, .tip, .next, .card")].filter((e) => e.checkVisibility() && (e.className !== "next" || getComputedStyle(e).position === "absolute")).map((e) => ({ is: e.className, ...e.getBoundingClientRect().toJSON() })) as { is: string; left: number; right: number; top: number; bottom: number }[]);
+    for (const [i, a] of boxes.entries()) for (const b of boxes.slice(i + 1)) assert.ok(Math.min(a.right, b.right) <= Math.max(a.left, b.left) || Math.min(a.bottom, b.bottom) <= Math.max(a.top, b.top), `${size} ${name}: ${a.is} lies on ${b.is}`);
+  };
+  for (let i = 0; (await state()).wave < 5; i++) {
+    assert.ok(i < 80, `${size}: the hints lead nowhere`);
+    await page.waitForTimeout(250);
+    // The hint follows the next picture, which may take a while with three windows at work.
+    await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+    const { status, core, wave } = await state();
+    assert.equal(core, 20, `${size}: aliens got through in wave ${wave}`);
+    if (status === "wave") {
+      await page.waitForTimeout(400);
+      await look(`wave-${wave}`);
+      // The rest of the wave without pictures.
+      await page.evaluate(() => {
+        const { game } = (window as never as Hook).__xeno;
+        while (game.state.status === "wave") game.tick();
+      });
+      continue;
+    }
+    const next = page.locator('.hud [data-a="tour-next"]:visible, .guide [data-a="heed"]:visible');
+    const text = await page.locator(".hud .lesson p:visible, .guide:not(.news):visible").allInnerTexts();
+    const name = (text[0] ?? "none").replace(/[^a-z]+/gi, "-").slice(0, 28);
+    await look(name);
+    if (await next.count()) {
+      // The wave's window is read alone.
+      await page.tap(".learning");
+      await page.locator(".forecast").waitFor({ timeout: 4000 });
+      await page.waitForTimeout(200);
+      await look("forecast");
+      await page.tap(".wave");
+      await page.waitForTimeout(200);
+      await next.tap();
+      continue;
+    }
+    if (!text.length) {
+      await page.tap('footer [data-a="wave"]');
+      continue;
+    }
+    // Presses what is lit: a button, or a cell of the board, there twice to build.
+    const lit = (await page.locator(".hud .lit").boundingBox())!;
+    const [x, y] = [lit.x + lit.width / 2, lit.y + lit.height / 2];
+    const placing = await page.evaluate(() => !!document.querySelector(".tool.active"));
+    await page.touchscreen.tap(x, y);
+    await page.waitForTimeout(200);
+    if (placing) {
+      await page.locator(".confirm").waitFor({ timeout: 4000 });
+      await page.touchscreen.tap(x, y);
+    } else if (await page.locator(".card").isVisible()) {
+      await look("card");
+      assert.ok(!(await page.locator(".hud .lit").isVisible()), `${size}: something is lit below the card`);
+      await page.tap('.card [data-a="upgrade"]');
+      await page.tap('.card [data-a="close"]');
+    }
+  }
+  await page.context().close();
+  console.log("ok", size, "guide", shown.size);
+}
+
 async function menus(width: number, height: number, notch: number, angle?: number) {
   const size = `${width}x${height}`;
   const page = await open(width, height, notch, angle);
@@ -421,11 +495,11 @@ async function tablet(width: number, height: number) {
 
 /** The last ones are narrow windows, just wider than a phone held upright. */
 const TABLETS: [number, number][] = [[1180, 820], [820, 1180], [744, 1133], [610, 900]];
-/** `-- mission` or `-- menus` runs one half, a number like `874` one size. */
+/** `-- mission`, `-- guide` (the first mission by its hints) or `-- menus` runs one part, a number like `874` one size. */
 const [what = "", only = ""] = [/^[a-z]+$/, /^\d+$/].map((r) => process.argv.slice(2).find((a) => r.test(a)));
 const sizes = SIZES.filter(([w]) => !only || w === Number(only));
-const jobs = [...(what === "menus" ? [] : sizes.map((s) => () => mission(...s))), ...(what === "mission" ? [] : [...sizes, ...(only && only !== "402" ? [] : [[402, 740, 0] as const])].map((s) => () => menus(...(s as unknown as [number, number, number, number | undefined]))))];
-for (const [w, h] of TABLETS) if (!only || w === Number(only)) jobs.push(...(what === "menus" ? [] : [() => tablet(w, h)]), ...(what === "mission" ? [] : [() => menus(w, h, 0)]));
+const jobs = [...(what && what !== "guide" ? [] : sizes.map(([w, h, notch, angle]) => () => guide(w, h, notch, angle))), ...(what && what !== "mission" ? [] : sizes.map((s) => () => mission(...s))), ...(what && what !== "menus" ? [] : [...sizes, ...(only && only !== "402" ? [] : [[402, 740, 0] as const])].map((s) => () => menus(...(s as unknown as [number, number, number, number | undefined]))))];
+for (const [w, h] of TABLETS) if (!only || w === Number(only)) jobs.push(...(what && what !== "mission" ? [] : [() => tablet(w, h)]), ...(what && what !== "menus" ? [] : [() => menus(w, h, 0)]));
 const failed: unknown[] = [];
 // Three at a time: software WebGL is hungry.
 await Promise.all([0, 1, 2].map(async () => { for (let job = jobs.shift(); job; job = jobs.shift()) await job().catch((e) => failed.push(e)); }));

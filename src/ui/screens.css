@@ -61,7 +61,8 @@
 .stop > section { width: 100%; }
 /* The same towers at the same places on every card, so two missions can be compared at a glance. */
 .match { list-style: none; margin: 0; padding: 0; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; } .match li { display: grid; justify-items: center; padding: 4px 0 6px; border-radius: 3px; background: color-mix(in srgb, currentColor 9%, transparent); } .match img { width: 48px; height: 48px; } .match b { font-size: 16px; line-height: 1; font-variant-numeric: tabular-nums; } .match .even { color: var(--dim); } .match .even b { font-weight: 500; }
-.stop-acts { display: flex; gap: 8px; width: 100%; margin-top: auto; } .stop-acts .go { flex: 1; justify-content: center; } .stop-acts .plain { flex: none; font-size: 15px; font-weight: 600; padding: 0 16px; }
+.stop-acts { display: flex; gap: 8px; width: 100%; margin-top: auto; } .stop-acts .go { flex: 1; justify-content: center; } /* With the details open both ways to start stay side by side, however long the details are. */
+.stop-acts:has(+ .stop-body) { margin-top: 0; } .stop-acts .plain { flex: none; font-size: 15px; font-weight: 600; padding: 0 16px; }
 .stop-body { display: grid; gap: 14px; width: 100%; align-content: start; }
 .aliens { display: flex; flex-wrap: wrap; gap: 2px 14px; }
 .sketch { flex: none; width: 168px; } .sketch polyline { fill: none; stroke: #a43a86; stroke-width: 0.8; stroke-linejoin: round; stroke-linecap: round; }

@@ -304,6 +304,8 @@ function command(c: Command) {
   }
   telemetry.after(c, result.ok ? undefined : result.reason);
   if (!result.ok) hud.refuse(result.reason);
+  // What the tower in hand does was said when it was picked up.
+  else if ((c.type === "build" || c.type === "drill") && !paused) hud.quiet();
   hand.refresh();
   return result;
 }
