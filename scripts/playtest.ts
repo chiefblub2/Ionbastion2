@@ -767,6 +767,32 @@ async function faults({ page, errors, reload, settle, state, click, find, step }
   assert.equal(await shown(), holding, "after a change of the graphics the tower in hand is gone");
   step("a new view shows what the player holds");
 
+  // The build menu in both sizes: every cell stays in reach, and the choice outlives a reload.
+  const menu = async () => {
+    await settle(900);
+    return page.evaluate(() => {
+      const { view, game } = (window as never as Hook).__xeno;
+      const { width, height } = game.mission.map;
+      const { top, height: tall } = document.querySelector(".tools")!.getBoundingClientRect();
+      const covered = Array.from({ length: width }, (_, x) => view.project({ x, y: height - 1 }).y).filter((y) => y >= top).length;
+      return { tall, covered };
+    });
+  };
+  await page.keyboard.press("Escape");
+  const large = await menu();
+  await page.click(".fold");
+  const small = await menu();
+  assert.ok(small.tall < large.tall * 0.6, `the small build menu is ${small.tall} pixels high, the large one ${large.tall}`);
+  assert.equal(large.covered + small.covered, 0, "the build menu covers cells of the board");
+  await page.click('[data-tool="railgun"]');
+  assert.ok(await page.locator('[data-tool="railgun"].active').count(), "the small build menu does not pick a tower");
+  await reload();
+  assert.equal(await page.locator(".hud.slim").count(), 1, "the size of the build menu is forgotten");
+  await page.evaluate((run) => (window as never as Hook).__xeno.go(run), choose(newRun(seed++, { builder: "gunner", races: ["colony"] }), 0));
+  await page.keyboard.press("b");
+  assert.equal((await menu()).tall, large.tall);
+  step("the build menu can be made small and covers no cell");
+
   // Two seconds of the same fight, drawn at 30 and at 60 pictures a second.
   const puffs = await page.evaluate(() => {
     const { view, game } = (window as never as Hook).__xeno as never as { view: { fx: Record<string, unknown>; render(alpha: number, dt: number, real: number): void }; game: Game };

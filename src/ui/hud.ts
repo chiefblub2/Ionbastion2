@@ -59,6 +59,8 @@ export interface HudActions {
   sound: () => void;
   quality: () => void;
   auto: () => void;
+  /** Makes the build menu small or large. */
+  slim: () => void;
   /** Builds on the spot a finger chose. */
   place: () => void;
   /** Shows the whole board again. */
@@ -175,8 +177,8 @@ export class Hud {
           const role = t === "drill" ? "Mines ore during waves. Place it on an ore crystal" : TOWERS[t].role;
           const verdict = t === "drill" ? undefined : verdictOf(game.mission, t);
           const mark = t === "drill" ? '<em class="mark good">+Ore</em>' : verdict ? `<em class="mark ${verdict.factor < 1 ? "bad" : "good"}">${verdict.short}</em>` : "";
-          return `<button class="tool ${t}" data-tool="${t}" title="${role}${verdict ? `. ${verdict.text}` : ""}">${mark}<kbd>${i + 1}</kbd><img src="${icon(t)}" alt="">${genome ? genomeBadge(genome) : ""}<span>${name}</span><small>${t === "drill" ? "Drill" : TOWERS[t].name}</small><b data-t="price-${t}"></b></button>`;
-        }).join("")}</div>
+          return `<button class="tool ${t}" data-tool="${t}" title="${name}: ${role}${verdict ? `. ${verdict.text}` : ""}">${mark}<kbd>${i + 1}</kbd><img src="${icon(t)}" alt="">${genome ? genomeBadge(genome) : ""}<span>${name}</span><small>${t === "drill" ? "Drill" : TOWERS[t].name}</small><b data-t="price-${t}"></b></button>`;
+        }).join("")}<button class="fold" data-a="slim"></button></div>
         <button class="go" data-a="wave"><span data-t="go"></span><kbd>N</kbd></button>
       </footer>
       <div class="turn"><svg viewBox="0 0 48 48" aria-hidden="true"><rect x="15" y="5" width="18" height="34" rx="3"/><path d="M8 30a18 18 0 0 0 16 15l-4-4m4 4-4 3"/></svg><p>Rotate your phone to play</p><button class="go plain" data-a="menu">Menu</button></div>
@@ -198,7 +200,7 @@ export class Hud {
         return actions.pick(this.tool === tool ? undefined : (tool as Tool));
       }
       if (a === "wave") return actions.command({ type: "wave" });
-      if (a === "pause" || a === "speed" || a === "next" || a === "quality" || a === "auto" || a === "sound" || a === "menu" || a === "place" || a === "whole") return actions[a]();
+      if (a === "pause" || a === "speed" || a === "next" || a === "quality" || a === "auto" || a === "slim" || a === "sound" || a === "menu" || a === "place" || a === "whole") return actions[a]();
       if (a === "heed") return actions.heed(this.hint!);
       if (a === "close") return actions.deselect();
       if (a === "upgrade" || a === "sell" || a === "repair") return actions.command({ type: a, id: Number(id) });
@@ -490,6 +492,21 @@ export class Hud {
     const left = el(this.root, ".top").getBoundingClientRect();
     const right = el(this.root, ".bottom").getBoundingClientRect();
     return { left: left.right + 3, right: innerWidth - right.left + 3, top: right.top, bottom: innerHeight - right.bottom };
+  }
+
+  /** Pixels at the bottom of the screen that the build menu covers, with a small gap; none where it stands beside the board. */
+  foot() {
+    return COMPACT.matches || this.root.hidden ? 0 : innerHeight - el(this.root, ".tools").getBoundingClientRect().top + 4;
+  }
+
+  /** A small build menu shows pictures and prices only. Phones held sideways have it beside the board, always at one size. */
+  slim(on: boolean) {
+    this.root.classList.toggle("slim", on);
+    const b = el(this.root, ".fold");
+    b.textContent = on ? "▴" : "▾";
+    b.title = `${on ? "Expand" : "Minimize"} build menu (B)`;
+    b.ariaLabel = b.title;
+    b.ariaExpanded = String(!on);
   }
 
   hide(hidden: boolean) {

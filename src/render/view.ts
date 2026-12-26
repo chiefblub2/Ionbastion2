@@ -86,9 +86,9 @@ export class BoardView implements Players {
     this.resize();
   }
 
-  resize(insets?: Insets) {
+  resize(insets?: Insets, foot?: number) {
     const { clientWidth: w, clientHeight: h } = this.host;
-    this.camera.resize(w, h, insets);
+    this.camera.resize(w, h, insets, foot);
     this.stage.resize(w, h);
   }
 

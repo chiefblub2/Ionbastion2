@@ -1,6 +1,6 @@
 import { PerspectiveCamera, Plane, Raycaster, Vector2, Vector3 } from "three";
 import { CALM } from "../ui/device";
-import { frame, type Insets } from "./frame";
+import { type Insets, clearOf, frame } from "./frame";
 
 const GROUND = new Plane(new Vector3(0, 1, 0), 0);
 const MIN_ZOOM = 0.28;
@@ -19,14 +19,14 @@ export class BoardCamera {
   private now = { ...this.goal };
   private fit = 24;
   private shake = 0;
-  /** How far the view looks below the middle of the board, so a toolbar at the bottom hides none of it. */
+  /** How far the view looks below the middle of the board, so the build menu at the bottom hides none of it. */
   private low = 1;
   private pitch = WIDE.pitch;
 
   constructor(private board: { width: number; height: number }) {}
 
-  /** `free`: a phone keeps the board between the columns of the interface; without it the board has the whole screen. */
-  resize(width: number, height: number, free?: Insets) {
+  /** `free`: a phone keeps the board between the columns of the interface; without it the board has the whole screen but the `foot` pixels at the bottom, where the build menu is. */
+  resize(width: number, height: number, free?: Insets, foot = 0) {
     const { pitch, fov } = free ? TIGHT : WIDE;
     this.pitch = pitch;
     this.camera.fov = fov;
@@ -41,9 +41,9 @@ export class BoardCamera {
       return;
     }
     const v = Math.tan((fov * Math.PI) / 360);
-    this.low = 1;
     // The whole board plus the interface around it fits at zoom 1.
-    this.fit = Math.max((this.board.width / 2 + 0.6) / (v * this.camera.aspect) + 4.5, (this.board.height * 0.56) / v + 3);
+    const distance = Math.max((this.board.width / 2 + 0.6) / (v * this.camera.aspect) + 4.5, (this.board.height * 0.56) / v + 3);
+    ({ distance: this.fit, low: this.low } = clearOf(this.board, width, height, { distance, low: 1 }, foot, pitch, fov));
   }
 
   pan(right: number, down: number) {

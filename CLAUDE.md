@@ -151,6 +151,7 @@ Run `npm test` and `npm run build` before every push. Every push to `main` deplo
 - `touching()` follows the last pointer used, independent of the layout. Texts say "tap" then, keys are hidden, and anything with a `title` explains itself on tap.
 - `touch.ts` is the pure part (taps, moves, zooms, snapping to a cell), `input.ts` binds mouse and fingers to the board. Fingers build in two steps: the first tap shows the tower, the second or the check mark builds. A gesture never builds.
 - In the compact layout `render/frame.ts` computes the camera from the space between the columns (`Hud.insets`), so the whole board just fits. A wider column makes the board smaller.
+- Everywhere but in the compact layout the player can make the build menu small (`Hud.slim`, key `B`, flag `slim`): pictures and prices only. `Hud.foot` tells the camera what the menu covers, and `clearOf` (`render/frame.ts`) shows the board smaller when it would cover cells.
 - Buttons are at least 44 pixels in compact and upright layouts; distances to the screen edge include `--sl`, `--sr`, `--st`, `--sb` (notch and home bar). iPhones report the camera cutout on both sides; `watchNotch` names the real one (`data-notch`) and the other keeps a slim edge. After interface changes run `phone.ts`.
 
 ## Release

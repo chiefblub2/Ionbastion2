@@ -1,6 +1,6 @@
 import { PerspectiveCamera, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
-import { frame } from "./frame";
+import { clearOf, frame } from "./frame";
 
 const board = { width: 20, height: 13 };
 const pitch = 1.12;
@@ -34,5 +34,12 @@ describe("frame", () => {
     expect(top).toBeCloseTo(6, 0);
     expect(bottom).toBeCloseTo(334, 0);
     expect(left).toBeGreaterThan(100);
+  });
+  it("makes the board smaller only when a menu at the bottom would cover it", () => {
+    const at = { distance: 27, low: 1 };
+    expect(clearOf(board, 1280, 720, at, 0, pitch, fov)).toEqual(at);
+    const { distance } = clearOf(board, 1280, 720, at, 200, pitch, fov);
+    expect(distance).toBeGreaterThan(at.distance);
+    expect(clearOf(board, 1280, 720, at, 260, pitch, fov).distance).toBeGreaterThan(distance);
   });
 });

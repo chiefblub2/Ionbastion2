@@ -58,6 +58,7 @@ Before each act you choose one of two.
 | `N` · `T` | Start the next wave · Auto-start |
 | `Space` · `X` | Pause · speed 1–3× |
 | Drag · right drag · wheel · `R` | Move · turn · zoom · reset the camera |
+| `B` | Minimize or expand the build menu |
 | `I` | Active mutations, mutated towers and relics |
 
 On a phone, hold it sideways and tap a cell twice to build.

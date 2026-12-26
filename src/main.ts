@@ -28,7 +28,7 @@ import { JOURNAL_KEY, RECORD_KEY, RUN_KEY, dropJournal, forget, hinted, knows, l
 import { Game, STEP } from "./sim/game";
 import { genesOf, towerFactor } from "./sim/mutation";
 import type { Command, GameEvent, Point } from "./sim/types";
-import { CALM, UPRIGHT, explainOnTap, touching, watchNotch } from "./ui/device";
+import { CALM, COMPACT, UPRIGHT, explainOnTap, touching, watchNotch } from "./ui/device";
 import { wayInto } from "./run/sample";
 import { Telemetry, harmless } from "./telemetry/telemetry";
 import { Hud, type Tool, toolsOf } from "./ui/hud";
@@ -73,6 +73,8 @@ let debt = 0;
 /** Waves that start by themselves: whether the player wants it, and how long this pause has lasted. */
 let auto = readFlag("auto") === "on";
 let waited = 0;
+/** Whether the player has made the build menu small. */
+let slim = readFlag("slim") === "on";
 const AUTO_DELAY = 5;
 /** Whether the wave about to start was not the player's doing. */
 let unasked = false;
@@ -288,7 +290,7 @@ const guided = () => !!journal && !!run?.first && run.act === 1 && run.column ==
 
 /** Gives the board the room the interface leaves. */
 const fit = () => {
-  view.resize(hud.insets());
+  view.resize(hud.insets(), hud.foot());
   showcase?.resize();
 };
 
@@ -311,6 +313,7 @@ function show() {
     menu: title,
     sound: () => sound.toggle(),
     auto: toggleAuto,
+    slim: toggleSlim,
     quality: () => {
       const from = level;
       telemetry.performance();
@@ -329,6 +332,7 @@ function show() {
     relics: run.relics,
     difficulty: run.difficulty,
   } : {});
+  hud.slim(slim);
   hud.hide(hidden);
   fit();
   // A new view knows nothing yet of what the player holds or has selected.
@@ -350,6 +354,13 @@ function faster() {
 function toggleAuto() {
   auto = !auto;
   writeFlag("auto", auto ? "on" : "off");
+}
+
+function toggleSlim() {
+  slim = !slim;
+  writeFlag("slim", slim ? "on" : "off");
+  hud.slim(slim);
+  fit();
 }
 
 /** The first wave of a mission waits for the player, and so does the first mission of all. */
@@ -392,6 +403,7 @@ function press(key: string, e: KeyboardEvent) {
   } else if (key === "i") hud.modifiers();
   else if (key === "n") command({ type: "wave" });
   else if (key === "x") faster();
+  else if (key === "b" && !COMPACT.matches) toggleSlim();
   else if (key === "t" && !guided()) toggleAuto();
   else if (key === "enter" && hint?.next && !(e.target as Element).closest("button")) advisor.heed(hint);
   else if (key === "u" && selected) command({ type: "upgrade", id: selected.id });
