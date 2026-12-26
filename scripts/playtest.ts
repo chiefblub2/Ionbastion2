@@ -4,10 +4,10 @@ import type { Game } from "../src/sim/game";
 import type { BoardView } from "../src/render/view";
 import type { Run } from "../src/run/run";
 import type { EventName, Events } from "../src/telemetry/events";
-import { wayInto } from "../src/run/sample";
+import { onPaper, wayInto } from "../src/run/sample";
 import { BUILDERS, BUILDER_IDS } from "../src/content/builders";
 import { RACES, RACE_IDS } from "../src/content/races";
-import { choose, meet, newRun } from "../src/run/run";
+import { choose, meet, newRun, takeRelic } from "../src/run/run";
 import { launch } from "./browser";
 
 /** Plays a whole run through the interface with real mouse and keyboard input (`npm run dev` running). Fails on any page error. Prints how long every step took. `-- acts`, `-- builders`, `-- races` or `-- faults` runs one part. */
@@ -767,14 +767,15 @@ async function faults({ page, errors, reload, settle, state, click, find, step }
   assert.equal(await shown(), holding, "after a change of the graphics the tower in hand is gone");
   step("a new view shows what the player holds");
 
+  const third = wayInto(3, 5);
   // The build menu in both sizes: every cell stays in reach, and the choice outlives a reload.
   const menu = async () => {
     await settle(900);
     return page.evaluate(() => {
       const { view, game } = (window as never as Hook).__xeno;
       const { width, height } = game.mission.map;
-      const { top, height: tall } = document.querySelector(".tools")!.getBoundingClientRect();
-      const covered = Array.from({ length: width }, (_, x) => view.project({ x, y: height - 1 }).y).filter((y) => y >= top).length;
+      const { height: tall } = document.querySelector(".tools")!.getBoundingClientRect();
+      const covered = Array.from({ length: width * height }, (_, i) => view.project({ x: i % width, y: Math.floor(i / width) })).filter((p) => !document.elementFromPoint(p.x, p.y)?.closest(".board")).length;
       return { tall, covered };
     });
   };
@@ -783,7 +784,7 @@ async function faults({ page, errors, reload, settle, state, click, find, step }
   await page.click(".fold");
   const small = await menu();
   assert.ok(small.tall < large.tall * 0.6, `the small build menu is ${small.tall} pixels high, the large one ${large.tall}`);
-  assert.equal(large.covered + small.covered, 0, "the build menu covers cells of the board");
+  assert.equal(large.covered + small.covered, 0, "the interface covers cells of the board");
   await page.click('[data-tool="railgun"]');
   assert.ok(await page.locator('[data-tool="railgun"].active').count(), "the small build menu does not pick a tower");
   await reload();
@@ -792,6 +793,14 @@ async function faults({ page, errors, reload, settle, state, click, find, step }
   await page.keyboard.press("b");
   assert.equal((await menu()).tall, large.tall);
   step("the build menu can be made small and covers no cell");
+
+  // The panels at the top at their highest: the mutations of the third act, and the lines that come with the first damage.
+  await page.evaluate((run) => (window as never as Hook).__xeno.go(run), onPaper(meet(takeRelic(third, third.offers[0]), "hive"), (r) => r.phase === "mission" && r.column === 3));
+  await page.keyboard.press("n");
+  await page.evaluate(() => void ((window as never as Hook).__xeno.game.state.dealt.kinetic = 50));
+  await page.keyboard.press("Space");
+  assert.equal((await menu()).covered, 0, "the panels at the top cover cells of the board");
+  step("many mutations at the top cover no cell either");
 
   // Two seconds of the same fight, drawn at 30 and at 60 pictures a second.
   const puffs = await page.evaluate(() => {

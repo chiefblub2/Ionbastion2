@@ -61,6 +61,8 @@ export interface HudActions {
   auto: () => void;
   /** Makes the build menu small or large. */
   slim: () => void;
+  /** The panels at the top cover more than before. */
+  grown: () => void;
   /** Builds on the spot a finger chose. */
   place: () => void;
   /** Shows the whole board again. */
@@ -123,6 +125,7 @@ export class Hud {
   private cache = new Map<string, string>();
   private toastTimer = 0;
   private tour: Tour;
+  private watch: ResizeObserver;
   private hint?: Hint;
 
   constructor(host: HTMLElement, private game: Game, actions: HudActions, private icon: (tool: Tool) => string, private run: HudRun) {
@@ -188,6 +191,8 @@ export class Hud {
     news.hidden = !news.innerHTML;
     this.tour = new Tour(this.root, this.root, { next: actions.heed, skip: actions.skip });
     addEventListener("pointerdown", this.read, true);
+    this.watch = new ResizeObserver(() => !COMPACT.matches && !this.root.hidden && this.reach() > this.head.top && actions.grown());
+    this.watch.observe(el(this.root, ".top"));
     this.root.addEventListener("click", (e) => {
       const b = (e.target as HTMLElement).closest<HTMLElement>("button, .wave");
       // Small windows of the compact layout close with the next press anywhere.
@@ -494,9 +499,21 @@ export class Hud {
     return { left: left.right + 3, right: innerWidth - right.left + 3, top: right.top, bottom: innerHeight - right.bottom };
   }
 
-  /** Pixels at the bottom of the screen that the build menu covers, with a small gap; none where it stands beside the board. */
-  foot() {
-    return COMPACT.matches || this.root.hidden ? 0 : innerHeight - el(this.root, ".tools").getBoundingClientRect().top + 4;
+  /** Pixels that the panels at the top and the build menu cover, with a small gap; none where they stand beside the board. */
+  covered() {
+    if (COMPACT.matches || this.root.hidden) return { top: 0, bottom: 0 };
+    // The panels are as high as what the next wave brings. The board makes room for the highest so far, so it does not move with every wave.
+    const screen = `${innerWidth} ${innerHeight}`;
+    if (this.head.screen !== screen) this.head = { screen, top: 0 };
+    this.head.top = Math.max(this.head.top, this.reach());
+    return { top: this.head.top, bottom: innerHeight - el(this.root, ".bottom").getBoundingClientRect().top + 4 };
+  }
+  private head = { screen: "", top: 0 };
+  /** Lower edge of the panels at the top, with room for the lines about the damage that come with the first hit. */
+  private reach() {
+    const later = this.run.learns && el(this.root, ".learning").hidden ? 34 : 0;
+    const bottom = (q: string) => el(this.root, q).getBoundingClientRect().bottom;
+    return Math.ceil(Math.max(bottom(".stats"), bottom(".controls"), bottom(".wave") + later)) + 4;
   }
 
   /** A small build menu shows pictures and prices only. Phones held sideways have it beside the board, always at one size. */
@@ -520,6 +537,7 @@ export class Hud {
   dispose() {
     removeEventListener("pointerdown", this.read, true);
     this.tour.dispose();
+    this.watch.disconnect();
     this.root.remove();
   }
 }

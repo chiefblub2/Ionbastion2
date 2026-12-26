@@ -290,7 +290,7 @@ const guided = () => !!journal && !!run?.first && run.act === 1 && run.column ==
 
 /** Gives the board the room the interface leaves. */
 const fit = () => {
-  view.resize(hud.insets(), hud.foot());
+  view.resize(hud.insets(), hud.covered());
   showcase?.resize();
 };
 
@@ -314,6 +314,7 @@ function show() {
     sound: () => sound.toggle(),
     auto: toggleAuto,
     slim: toggleSlim,
+    grown: () => fit(),
     quality: () => {
       const from = level;
       telemetry.performance();

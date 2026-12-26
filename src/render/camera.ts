@@ -1,6 +1,6 @@
 import { PerspectiveCamera, Plane, Raycaster, Vector2, Vector3 } from "three";
 import { CALM } from "../ui/device";
-import { type Insets, clearOf, frame } from "./frame";
+import { type Covered, type Insets, clearOf, frame } from "./frame";
 
 const GROUND = new Plane(new Vector3(0, 1, 0), 0);
 const MIN_ZOOM = 0.28;
@@ -17,16 +17,21 @@ export class BoardCamera {
   readonly camera = new PerspectiveCamera(32, 1, 0.5, 140);
   private goal = { x: 0, z: 0, yaw: 0, zoom: 1 };
   private now = { ...this.goal };
+  /** Distance at zoom 1. */
   private fit = 24;
   private shake = 0;
-  /** How far the view looks below the middle of the board, so the build menu at the bottom hides none of it. */
+  /** How far the view looks below the middle of the board, so the panels at the top and the build menu hide none of it. */
   private low = 1;
+  /** Where both are on their way to. */
+  private stand = { fit: 24, low: 1 };
+  /** Size of the screen in the last picture; none before the first. */
+  private drawn = "";
   private pitch = WIDE.pitch;
 
   constructor(private board: { width: number; height: number }) {}
 
-  /** `free`: a phone keeps the board between the columns of the interface; without it the board has the whole screen but the `foot` pixels at the bottom, where the build menu is. */
-  resize(width: number, height: number, free?: Insets, foot = 0) {
+  /** `free`: a phone keeps the board between the columns of the interface; without it the board has the whole screen but what is `covered`. */
+  resize(width: number, height: number, free?: Insets, covered: Covered = { top: 0, bottom: 0 }) {
     const { pitch, fov } = free ? TIGHT : WIDE;
     this.pitch = pitch;
     this.camera.fov = fov;
@@ -36,14 +41,23 @@ export class BoardCamera {
     this.camera.updateProjectionMatrix();
     if (free) {
       const { distance, low } = frame(this.board, width, height, free, pitch, fov);
-      this.fit = distance;
-      this.low = low;
+      this.stand = { fit: distance, low };
+      this.settle();
       return;
     }
     const v = Math.tan((fov * Math.PI) / 360);
     // The whole board plus the interface around it fits at zoom 1.
     const distance = Math.max((this.board.width / 2 + 0.6) / (v * this.camera.aspect) + 4.5, (this.board.height * 0.56) / v + 3);
-    ({ distance: this.fit, low: this.low } = clearOf(this.board, width, height, { distance, low: 1 }, foot, pitch, fov));
+    const clear = clearOf(this.board, width, height, { distance, low: 1 }, covered, pitch, fov);
+    this.stand = { fit: clear.distance, low: clear.low };
+    // In the same window only the interface has changed: the view glides.
+    if (this.drawn !== `${width} ${height}`) this.settle();
+    this.size = `${width} ${height}`;
+  }
+
+  private size = "";
+  private settle() {
+    ({ fit: this.fit, low: this.low } = this.stand);
   }
 
   pan(right: number, down: number) {
@@ -67,6 +81,7 @@ export class BoardCamera {
   }
 
   look(x: number, z: number, zoom: number, yaw = 0) {
+    this.settle();
     this.goal = { x, z, zoom, yaw };
     this.now = { ...this.goal };
   }
@@ -111,6 +126,8 @@ export class BoardCamera {
   update(dt: number, time: number) {
     const k = 1 - Math.exp(-dt * 9);
     for (const key of ["x", "z", "yaw", "zoom"] as const) this.now[key] += (this.goal[key] - this.now[key]) * k;
+    for (const key of ["fit", "low"] as const) this[key] += (this.stand[key] - this[key]) * k;
+    this.drawn = this.size;
     this.shake = Math.max(0, this.shake - dt * 1.6);
     const s = this.shake * 0.14;
     this.place(Math.sin(time * 61) * s, Math.cos(time * 53) * s);

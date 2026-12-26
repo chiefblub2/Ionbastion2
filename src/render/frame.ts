@@ -46,9 +46,15 @@ export function frame(board: { width: number; height: number }, width: number, h
   return { distance: far, low: at(far).low };
 }
 
-/** The same camera while the board ends above a menu that covers `foot` pixels at the bottom; otherwise one that sees it smaller, with its far edge where it was. */
-export function clearOf(board: { width: number; height: number }, width: number, height: number, { distance, low }: { distance: number; low: number }, foot: number, pitch: number, fov: number) {
+/** What the interface covers of the whole width of the screen, in pixels from its upper and lower edge. */
+export type Covered = Pick<Insets, "top" | "bottom">;
+
+/** The same camera while the board lies between what is covered; otherwise one that moves the board into the free part, and shows it smaller only when there is not enough room. */
+export function clearOf(board: { width: number; height: number }, width: number, height: number, { distance, low }: { distance: number; low: number }, covered: Covered, pitch: number, fov: number) {
   const edge = (side: number) => rowAt(height, (side * board.height) / 2, distance, low, pitch, fov).y;
-  if (edge(1) <= height - foot) return { distance, low };
-  return frame(board, width, height, { left: 0, right: 0, top: Math.max(0, edge(-1)), bottom: foot }, pitch, fov);
+  const [back, front] = [edge(-1), edge(1)];
+  const end = height - covered.bottom;
+  if (back >= covered.top && front <= end) return { distance, low };
+  const top = Math.max(covered.top, Math.min(back, end - (front - back)));
+  return frame(board, width, height, { left: 0, right: 0, top, bottom: height - Math.min(end, top + front - back) }, pitch, fov);
 }
