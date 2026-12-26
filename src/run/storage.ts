@@ -58,7 +58,10 @@ export function parseRun(text: string | null): Run | undefined {
       Object.entries(run.parts ?? {}).every(([t, list]) => list.every((p) => run.owned?.[t as TowerKind]?.includes(p))) &&
       Object.entries(run.owned ?? {}).every(([t, list]) => mine(t) && list.every((p) => p in PARTS && (PARTS[p].tower ?? t) === t)) &&
       Object.entries(run.hybrids).every(([t, g]) => mine(t) && g in HYBRIDS.railgun);
-    return known ? run : undefined;
+    if (!known) return;
+    // Without its ID it is still the same game.
+    if (typeof run.runId !== "string") run.runId = undefined;
+    return run;
   } catch {
     return undefined;
   }
@@ -95,7 +98,8 @@ export const dropJournal = () => quietly(() => localStorage.removeItem(JOURNAL_K
 export const saveJournal = (journal: Journal) => store(JOURNAL_KEY, journal);
 export function loadJournal(): Journal | undefined {
   const journal = quietly(() => JSON.parse(localStorage.getItem(JOURNAL_KEY) ?? "null") as Journal | null);
-  return journal && Array.isArray(journal.entries) ? journal : undefined;
+  if (!journal || !Array.isArray(journal.entries)) return;
+  return typeof journal.attempt === "string" ? journal : { ...journal, attempt: undefined };
 }
 export const readFlag = (key: string) => quietly(() => localStorage.getItem(`xeno:${key}`)) ?? undefined;
 export const writeFlag = (key: string, value: string) => quietly(() => localStorage.setItem(`xeno:${key}`, value));

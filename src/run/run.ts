@@ -26,6 +26,10 @@ export interface MissionLog {
 
 export interface Run {
   v: 2;
+  /** Tells this run from any other, also one with the same seed (`docs/data-layer.md`). The page gives it; the rules never ask for it. */
+  runId?: string;
+  /** Begun with a switch in the address. */
+  test?: true;
   seed: number;
   builder: BuilderId;
   /** From 1 on. */

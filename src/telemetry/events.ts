@@ -2,9 +2,11 @@ import type { BuilderId, RaceId, SpecialKind } from "../sim/types";
 import type { Refusal, AlienKind, CellKind, DamageType, Genome, MutationKind, PartId, Priority, RelicKind, Slot, TowerKind } from "../sim/types";
 import type { QualityLevel } from "../render/quality";
 import type { Step } from "../run/run";
+import type { Campaign } from "./campaign";
+import type { PageInfo } from "./page";
 
 /** Grows whenever an event or a detail changes its meaning, so old and new recordings can be told apart. */
-export const SCHEMA = 1;
+export const SCHEMA = 2;
 
 export type Input = "mouse" | "touch" | "key";
 export type ScreenName = "title" | "new" | "daily" | "history" | "race" | "map" | "reward" | "camp" | "workshop" | "result" | "mission";
@@ -47,7 +49,7 @@ export interface StopInfo {
 /** Every event of the game with its details (`eventInfo`). `docs/data-layer.md` explains them; `events.test.ts` compares the two. */
 export interface Events {
   /* Where players stop */
-  "session.start": { schema: number; version: string; returning: boolean; runs: number; reload: boolean; installed: boolean; width: number; height: number; pixelRatio: number; touch: boolean; calm: boolean; quality: QualityLevel };
+  "session.start": { schema: number; version: string; returning: boolean; runs: number; reload: boolean; installed: boolean; width: number; height: number; pixelRatio: number; touch: boolean; calm: boolean; quality: QualityLevel; /** From the link the player came with. */ campaign?: Campaign };
   "session.pause": { screen: ScreenName; seconds: number };
   "session.resume": { screen: ScreenName; seconds: number };
   "screen.view": { screen: ScreenName; from?: ScreenName; /** Spent on the screen before. */ seconds: number };
@@ -61,7 +63,7 @@ export interface Events {
   "builder.view": { builder: BuilderId; offered: BuilderId[]; daily: boolean };
   "race.choose": { race: RaceId; offered: RaceId[]; act: number };
   "mission.choose": StopInfo & { act: number; column: number; offered: StopInfo[] };
-  "mission.start": { map: string; act: number; column: number; elite: boolean; boss: boolean; waves: number; ore: number; core: number; /** The game was updated while the mission was open. */ again: boolean };
+  "mission.start": { map: string; act: number; column: number; elite: boolean; boss: boolean; waves: number; ore: number; core: number; /** The game was updated while the mission was open, so it starts over. */ again: boolean };
   "mission.end": Moment & {
     won: boolean;
     map: string;
@@ -130,10 +132,16 @@ export type EventName = keyof Events;
 /** Events nobody pressed anything for: they do not say `input`. */
 export const BY_ITSELF: ReadonlySet<EventName> = new Set<EventName>(["session.start", "session.pause", "session.resume", "screen.view", "run.end", "mission.start", "mission.end", "wave.end", "drill.lost", "hint.show", "workshop.close", "app.ready", "app.error", "performance.summary"]);
 
+/** Events about the page or its menus. While a menu outside the run is open they belong to no run. */
+export const GENERAL: ReadonlySet<EventName> = new Set<EventName>(["session.start", "session.pause", "session.resume", "screen.view", "ui.click", "builder.view", "hint.show", "hint.skip", "hint.reset", "app.ready", "app.error"]);
+export const OUTSIDE: ReadonlySet<ScreenName> = new Set<ScreenName>(["title", "new", "daily", "history"]);
+
 /** The state that goes with the events; tools read it with `adobeDataLayer.getState()`. */
 export interface Context {
   app: { version: string; screen: ScreenName; quality: QualityLevel };
-  /** Absent before the first run. */
+  /** The page that loaded the game; the same until it is loaded again. Absent on an unknown address. */
+  page?: PageInfo;
+  /** Absent before the first run, and while a mission is tested outside of one. */
   run?: {
     seed: number;
     builder: BuilderId;

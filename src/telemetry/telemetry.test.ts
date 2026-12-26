@@ -1,24 +1,54 @@
 import { stagesOf } from "../content/races";
 import { readFileSync } from "node:fs";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { GENOME_KINDS } from "../content/genomes";
 import { type Run, buyPart, choose, finishMission, fitPart, gather, leaveCamp, splice, takeRelic } from "../run/run";
 import { onPaper, homeRun } from "../run/sample";
 import { Game } from "../sim/game";
 import type { Command, GameEvent } from "../sim/types";
-import type { Context, Events } from "./events";
+import { type Context, type Events, SCHEMA } from "./events";
 import { Frames } from "./frames";
-import { type Entry, delta, describe as describeState, track } from "./layer";
+import { readCampaign } from "./campaign";
+import { EVENTS, check, detailsOf, isMoment } from "./contract";
+import { type Entry, Publisher, delta } from "./layer";
+import { TITLE, readPage } from "./page";
+import { clean } from "./panel";
 import { Battle, type Tracked, commandEvent, noteBefore, refusalEvent, runContext, runEvents } from "./snapshot";
 import { harmless } from "./telemetry";
 import { Visit } from "./visit";
 
-const names = (events: Tracked[]) => events.map(([name]) => name);
+/** Real events of a mission or run fulfil their contract. */
+const sound = (events: Tracked[]) => {
+  const { publisher } = open();
+  globalThis.adobeDataLayer = [];
+  for (const e of events) publisher.track(...(e as ["game.speed", never]), { runId: "R", missionInstanceId: "M" });
+  expect((adobeDataLayer as Entry[]).flatMap((e) => check(e))).toEqual([]);
+  return events;
+};
+const names = (events: Tracked[]) => sound(events).map(([name]) => name);
 const only = <K extends Tracked[0]>(events: Tracked[], name: K) => events.filter((e) => e[0] === name).map((e) => e[1] as Events[K]);
 
+const ADOBE = readFileSync("node_modules/@adobe/adobe-client-data-layer/dist/adobe-client-data-layer.min.js", "utf8");
+/** The real library on an empty data layer. */
+function adobe() {
+  globalThis.adobeDataLayer ??= [];
+  // A module would only run once.
+  new Function(ADOBE)();
+  return globalThis.adobeDataLayer!;
+}
+/** A page with a state to change at will. */
+function open(state: object = {}, sessionId = "S1") {
+  const page = { state };
+  const publisher = new Publisher(() => page.state as Context, sessionId);
+  return Object.assign(page, { hint: (hint: string) => publisher.track("hint.show", { hint }), publisher });
+}
+const hints = (entries: unknown[]) => (entries as Entry[]).map((e) => e.eventInfo.hint);
+
+beforeEach(() => void vi.stubGlobal("window", globalThis));
 afterEach(() => {
   globalThis.adobeDataLayer = undefined;
-  describeState(() => undefined);
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 test("only what changed of the state goes along, and what is gone is null", () => {
@@ -27,29 +57,128 @@ test("only what changed of the state goes along, and what is gone is null", () =
   expect(delta({ run: { seed: 1 } }, {})).toEqual({ run: null });
 });
 
-test("Adobe's library takes over what happened before it was there and keeps the state", async () => {
-  vi.stubGlobal("window", globalThis);
-  let run = runContext(homeRun(5));
-  describeState(() => ({ run }) as Context);
-  track("game.speed", { wave: 1, fighting: true, clock: 1, ore: 1, core: 1, speed: 2 });
-  await import("@adobe/adobe-client-data-layer/dist/adobe-client-data-layer.min.js" as string);
-  run = { ...run, relics: ["stockpile"], mutations: { railgun: "chitin-1" } };
-  track("hint.show", { hint: "build", wave: 0 });
-  run = { ...run, relics: [], mutations: {} };
-  track("hint.show", { hint: "start", wave: 0 });
+test("Adobe's library takes over what happened before it was there and keeps the state", () => {
+  const run = runContext(homeRun(5));
+  const page = open({ run });
+  page.hint("a");
+  const layer = adobe();
+  page.state = { run: { ...run, relics: ["stockpile"], mutations: { railgun: "chitin-1" } } };
+  page.hint("b");
+  page.state = { run: { ...run, relics: [], mutations: {} } };
+  page.hint("c");
   const heard: Entry[] = [];
-  adobeDataLayer!.addEventListener!("adobeDataLayer:event", (e) => void heard.push(e));
-  expect(heard.map((e) => e.event)).toEqual(["game.speed", "hint.show", "hint.show"]);
-  expect(adobeDataLayer!.getState!("run")).toEqual(run);
-  vi.unstubAllGlobals();
+  layer.addEventListener!("adobeDataLayer:event", (e) => void heard.push(e));
+  expect(hints(heard)).toEqual(["a", "b", "c"]);
+  expect(layer.getState!("run")).toEqual(run);
 });
 
-test("a broken tool never stops the game", () => {
+test("every event says which page it comes from and in what order", () => {
+  vi.spyOn(Date, "now").mockReturnValue(5);
+  const [one, two] = [open(), open({}, "S2")];
+  one.hint("a");
+  one.publisher.track("hint.show", { hint: "b" }, { runId: "R1", missionInstanceId: "M1" });
+  two.hint("c");
+  const entries = adobeDataLayer as Entry[];
+  expect(entries.map((e) => e.eventInfo.eventId)).toEqual(["S1.1", "S1.2", "S2.1"]);
+  expect(entries[0].eventInfo).toEqual({ time: 5, schemaVersion: SCHEMA, sessionId: "S1", sequence: 1, eventId: "S1.1", hint: "a" });
+  expect(entries[1].eventInfo).toMatchObject({ runId: "R1", missionInstanceId: "M1" });
+});
+
+test("a tool that breaks costs one event, but never the state or the game", () => {
   const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-  globalThis.adobeDataLayer = Object.assign([], { push: () => { throw new Error("tool"); } });
-  expect(() => track("hint.show", { hint: "build", wave: 0 })).not.toThrow();
+  const page = open({ run: { core: 20 }, mission: { map: "a" } });
+  const layer = adobe();
+  page.hint("a");
+  layer.push({ other: "tool" });
+  const push = layer.push;
+  layer.push = () => { throw new Error("tool"); };
+  page.state = { run: { core: 7 }, mission: { map: "a", boss: true } };
+  expect(() => page.hint("b")).not.toThrow();
   expect(warn).toHaveBeenCalled();
-  warn.mockRestore();
+  layer.push = push;
+  page.state = { run: { core: 7 } };
+  page.hint("c");
+  expect(layer.getState!()).toEqual({ run: { core: 7 }, other: "tool" });
+  // This time the state has arrived before a listener breaks.
+  layer.addEventListener!("hint.show", () => { throw new Error("listener"); }, { scope: "future" });
+  page.state = { run: { core: 5 }, mission: { map: "b" } };
+  page.hint("d");
+  page.state = { run: { core: 5 } };
+  page.hint("e");
+  expect(layer.getState!()).toEqual({ run: { core: 5 }, other: "tool" });
+  // The one that failed is not sent again.
+  expect(hints(layer.filter((e) => (e as Entry).event))).toEqual(["a", "c"]);
+});
+
+test("an event set off by another one waits for its turn, and none can go on for ever", () => {
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  const page = open({ run: { core: 1 } });
+  const layer = adobe();
+  const heard: Entry[] = [];
+  let more = 1;
+  layer.addEventListener!("hint.show", () => {
+    if (more-- <= 0) return;
+    page.state = { run: { core: 2 } };
+    page.hint("inner");
+  });
+  layer.addEventListener!("hint.show", (e) => void heard.push({ ...e, core: layer.getState!("run.core") }));
+  page.hint("outer");
+  expect(hints(heard)).toEqual(["outer", "inner"]);
+  expect(heard.map((e) => [e.core, e.eventInfo.sequence])).toEqual([[1, 1], [2, 2]]);
+  more = Infinity;
+  page.hint("again");
+  expect(heard.length).toBeLessThan(1000);
+  expect(warn).toHaveBeenCalled();
+});
+
+test("a new data layer gets the whole state, and nobody can change what the game remembers", () => {
+  const page = open({ run: { relics: ["a"] } });
+  page.hint("a");
+  ((adobeDataLayer as Entry[])[0].run as { relics: string[] }).relics.push("b");
+  page.hint("b");
+  expect((adobeDataLayer as Entry[])[1].run).toBeUndefined();
+  globalThis.adobeDataLayer = [];
+  page.hint("c");
+  expect((adobeDataLayer as Entry[])[0].run).toEqual({ relics: ["a"] });
+});
+
+const LIVE = "https://chiefblub2.github.io/Ionbastion2/";
+const LINK = "?utm_source=reddit&utm_medium=paid_social&utm_campaign=winter_launch&utm_id=ib2_winter_01&utm_content=trailer_a&quality=low";
+test("a link says which campaign it belongs to", () => {
+  const utm = LINK.slice(1).replace("&quality=low", "");
+  expect(readCampaign(LINK)).toEqual({ source: "reddit", medium: "paid_social", name: "winter_launch", id: "ib2_winter_01", content: "trailer_a", utmQuery: utm });
+  expect(readCampaign(`?${utm.split("&").reverse().join("&")}`)?.utmQuery).toBe(utm);
+  const long = "a".repeat(80);
+  const full = readCampaign(`?${["term", "content", "id", "campaign", "medium", "source"].map((k) => `utm_${k}=${long}`).join("&")}`)!;
+  expect(full.utmQuery).toHaveLength(548);
+  expect(full.utmQuery.endsWith(`&utm_term=${long}`)).toBe(true);
+  expect(readCampaign("")).toBeUndefined();
+  // Twice, too long, an address, a sentence, another spelling, something else.
+  expect(readCampaign(`?utm_source=a&utm_source=b&utm_medium=${long}a&utm_id=me@home.org&utm_term=two+words&UTM_CONTENT=x&gclid=1&utmQuery=x`)).toBeUndefined();
+});
+
+test("the page tells its address without anything unknown in it", () => {
+  const { hostname, pathname } = new URL(LIVE);
+  expect(readPage(LIVE + LINK, "https://www.reddit.com/r/games?x=1")).toEqual({ fullUrl: LIVE + LINK, hostname, pathname, queryString: LINK.slice(1), referrerDomain: "reddit.com", title: TITLE });
+  const plain = { fullUrl: LIVE, hostname, pathname, queryString: "", title: TITLE };
+  expect(readPage(`${LIVE}index.html?telemetry&quality=ultra&gclid=7&token=x#secret`, "https://jira.example.org/private")).toEqual(plain);
+  expect(readPage(LIVE, "https://notreddit.com/")).toEqual(plain);
+  expect(readPage(`${LIVE}?quality=low`, "")?.queryString).toBe("quality=low");
+  for (const other of [`${LIVE}other/`, "https://example.org/Ionbastion2/", "nonsense"]) expect(readPage(other, "")).toBeUndefined();
+  expect(readFileSync("index.html", "utf8")).toContain(`<title>${TITLE}</title>`);
+});
+
+test("a recording forgets where the player came from and the words of an error", () => {
+  expect(clean({ page: {}, run: { seed: 1 } })).toEqual({ run: { seed: 1 } });
+  expect(clean({ event: "app.error", eventInfo: { message: "x", campaign: {}, at: "a.js:1:1" }, page: {} })).toEqual({ event: "app.error", eventInfo: { at: "a.js:1:1" } });
+});
+
+test("the check of an event finds what is missing, wrong or unknown", () => {
+  open().publisher.track("wave.early", { wave: 1, fighting: true, clock: 1, ore: 1, core: 1, bonus: 1, alive: 1 }, { runId: "R", missionInstanceId: "M" });
+  const [good] = adobeDataLayer as Entry[];
+  expect(check(good)).toEqual([]);
+  const { alive: _, runId: __, ...rest } = good.eventInfo;
+  expect(check({ ...good, eventInfo: { ...rest, bonus: NaN, more: 1 } })).toHaveLength(4);
 });
 
 test("every event is explained in the docs, and nothing else is", () => {
@@ -57,6 +186,13 @@ test("every event is explained in the docs, and nothing else is", () => {
   const told = [...readFileSync("docs/data-layer.md", "utf8").matchAll(/^\| `([\w]+\.[\w]+)` \|/gm)].map((m) => m[1]);
   expect(known.length).toBeGreaterThan(30);
   expect([...told].sort()).toEqual([...known].sort());
+  expect([...EVENTS].sort()).toEqual([...known].sort());
+  const rows = readFileSync("docs/data-layer.md", "utf8").split("\n");
+  for (const event of EVENTS) {
+    const row = rows.find((r) => r.startsWith(`| \`${event}\` |`))!;
+    const details = detailsOf(event).filter((d) => !isMoment(d) || !row.includes("*moment*"));
+    expect(details.filter((d) => !row.includes(`\`${d}\``)), event).toEqual([]);
+  }
 });
 
 /** Plays commands the way the page does. */

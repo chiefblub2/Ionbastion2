@@ -3,10 +3,12 @@ import type { QualityLevel } from "../render/quality";
 import type { Run } from "../run/run";
 import type { Game } from "../sim/game";
 import type { Command, GameEvent, Refusal } from "../sim/types";
-import type { Context, ScreenName } from "./events";
-import { SCHEMA } from "./events";
+import { readCampaign } from "./campaign";
+import { type Context, GENERAL, OUTSIDE, SCHEMA, type ScreenName } from "./events";
 import { Frames } from "./frames";
-import { describe, handled, openLayer, track } from "./layer";
+import { newId } from "./id";
+import { type Belongs, Publisher, openLayer } from "./layer";
+import { readPage } from "./page";
 import { Battle, type Tracked, commandEvent, missionContext, missionStart, momentOf, noteBefore, refusalEvent, runContext, runEvents } from "./snapshot";
 import { Visit } from "./visit";
 
@@ -15,6 +17,8 @@ interface Page {
   game: Game;
   run?: Run;
   quality: QualityLevel;
+  /** Whether the mission was opened by itself with a switch in the address. */
+  test: boolean;
 }
 const MAX_ERRORS = 5;
 const standing = ({ act, column, log, phase }: Run) => ({ act, column, missions: log.length, phase });
@@ -26,18 +30,24 @@ export class Telemetry {
   private noted?: ReturnType<typeof noteBefore>;
   /** Holds for the whole mission, and takes a while to find out. */
   private place?: Context["mission"];
+  /** ID of this attempt at the mission. */
+  private attempt?: string;
+  /** Read once: the address belongs to the loading of the page. */
+  private landing = readPage(location.href, document.referrer);
+  private campaign = readCampaign(location.search);
+  private publisher: Publisher;
   private frames = new Frames();
   private hint?: string;
   private errors = new Set<string>();
 
   constructor(private page: () => Page) {
-    describe(() => {
+    this.publisher = new Publisher(() => {
       const { run, quality } = page();
-      return { app: { version, screen: this.visit.name, quality }, ...(run && { run: runContext(run) }), ...(this.place && { mission: this.place }) };
-    });
+      return { app: { version, screen: this.visit.name, quality }, ...(this.landing && { page: this.landing }), ...(run && { run: runContext(run) }), ...(this.place && { mission: this.place }) };
+    }, newId());
     const phase = { capture: true, passive: true };
-    addEventListener("pointerdown", (e) => handled(e.pointerType === "mouse" ? "mouse" : "touch"), phase);
-    addEventListener("keydown", () => handled("key"), phase);
+    addEventListener("pointerdown", (e) => this.publisher.handled(e.pointerType === "mouse" ? "mouse" : "touch"), phase);
+    addEventListener("keydown", () => this.publisher.handled("key"), phase);
     // First of all, so the event names the screen the button was on.
     document.querySelector("#app")!.addEventListener("click", (e) => this.click(e.target as HTMLElement), phase);
     document.addEventListener("visibilitychange", () => (document.hidden ? this.away() : this.visit.show(performance.now())));
@@ -47,17 +57,26 @@ export class Telemetry {
 
   tell(...event: Tracked) {
     this.visit.note(event[0]);
+    this.publish(event, this.belongs(event[0]));
+  }
+  private publish(event: Tracked, belongs: Belongs) {
     // The pair belongs together, which the type of `track` cannot see.
-    track(...(event as ["game.speed", never]));
+    this.publisher.track(...(event as ["game.speed", never]), belongs);
+  }
+  private belongs(event: Tracked[0]): Belongs {
+    const { run, test } = this.page();
+    if (test) return { ...(this.attempt && { missionInstanceId: this.attempt }), test };
+    if (GENERAL.has(event) && OUTSIDE.has(this.visit.name)) return {};
+    return { ...(run?.runId && { runId: run.runId }), ...(this.attempt && { missionInstanceId: this.attempt }), ...(run?.test && { test: true }) };
   }
 
-  /** `finished` runs so far; `panel` shows the events on the page. */
-  start(finished: number, panel: boolean) {
+  /** `finished` runs so far, `open` whether one can be continued; `panel` shows the events on the page. */
+  start(finished: number, open: boolean, panel: boolean) {
     const [entry] = performance.getEntriesByType("navigation") as PerformanceNavigationTiming[];
     this.tell("session.start", {
       schema: SCHEMA,
       version,
-      returning: finished > 0 || !!this.page().run,
+      returning: finished > 0 || open,
       runs: finished,
       reload: entry?.type === "reload",
       installed: matchMedia("(display-mode: fullscreen), (display-mode: standalone)").matches,
@@ -67,6 +86,7 @@ export class Telemetry {
       touch: matchMedia("(pointer: coarse)").matches,
       calm: matchMedia("(prefers-reduced-motion: reduce)").matches,
       quality: this.page().quality,
+      ...(this.campaign && { campaign: this.campaign }),
     });
     void openLayer().then((library) => library && panel && import("./panel").then((p) => p.openPanel()));
   }
@@ -88,10 +108,12 @@ export class Telemetry {
     this.visit.see(name, performance.now(), this.page().run?.genomes, auto);
   }
 
-  /** A run begins, `open` is the one given up for it. */
-  begin(next: Run, open?: Run) {
-    if (open) this.tell("run.abandon", { ...standing(open), core: open.core });
+  /** A run is given up for a new one. Told while it is still the run of the page. `attempt`: the mission it was in the middle of. */
+  abandon(run: Run, attempt?: string) {
+    this.publish(["run.abandon", { ...standing(run), core: run.core }], { ...this.belongs("run.abandon"), ...(attempt && { missionInstanceId: attempt }) });
     this.leave();
+  }
+  begin(next: Run) {
     this.tell("run.start", { seed: next.seed, builder: next.builder, difficulty: next.difficulty ?? 0, daily: !!next.daily, first: !!next.first });
   }
   resume(run: Run) {
@@ -103,8 +125,9 @@ export class Telemetry {
   }
 
   /** A mission opens; one that goes on after a reload has been announced before. */
-  mission(how: "new" | "again" | "restored") {
+  mission(how: "new" | "again" | "restored", attempt: string) {
     const { game, run } = this.page();
+    this.attempt = attempt;
     this.battle = new Battle(game, performance.now() / 1000);
     this.place = missionContext(game, run);
     this.hint = undefined;
@@ -121,7 +144,7 @@ export class Telemetry {
   }
 
   leave() {
-    this.battle = this.place = undefined;
+    this.battle = this.place = this.attempt = undefined;
   }
 
   /** What happened in the mission since the last picture. */

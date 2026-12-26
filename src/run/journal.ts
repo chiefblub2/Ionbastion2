@@ -4,12 +4,14 @@ import type { Command, Mission } from "../sim/types";
 /** A mission under way as its commands and the tick each was given at: enough to rebuild it exactly. */
 export interface Journal {
   mission: string;
+  /** Tells this attempt from any other (`docs/data-layer.md`); absent in journals of older versions. */
+  attempt?: string;
   entries: [tick: number, command: Command][];
   tick: number;
   hash: number;
 }
 
-export const newJournal = (mission: Mission): Journal => ({ mission: mission.id, entries: [], tick: 0, hash: 0 });
+export const newJournal = (mission: Mission, attempt?: string): Journal => ({ mission: mission.id, attempt, entries: [], tick: 0, hash: 0 });
 
 /** Rebuilds the mission, or gives `undefined` when the outcome differs (the game's rules changed since) or something breaks on the way, so nobody is stuck in it. */
 export function replay(mission: Mission, journal: Journal): Game | undefined {
