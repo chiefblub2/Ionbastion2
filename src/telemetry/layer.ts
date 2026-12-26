@@ -1,4 +1,4 @@
-import { BY_ITSELF, type Context, type EventName, type Events, type Input } from "./events";
+import { BY_ITSELF, type Context, type EventName, type Events, type Input, SCHEMA } from "./events";
 
 /** The data layer as every tool finds it on the page: an array until Adobe's library has loaded, which then takes over what is in it. */
 interface DataLayer extends Array<unknown> {
@@ -8,54 +8,135 @@ interface DataLayer extends Array<unknown> {
 declare global {
   var adobeDataLayer: DataLayer | undefined;
 }
+/** Which run and which attempt at a mission an event belongs to. */
+export interface Belongs {
+  runId?: string;
+  missionInstanceId?: string;
+  /** A mission or run opened by a switch in the address. */
+  test?: true;
+}
+/** What every event says besides its details. */
+export interface Meta extends Belongs {
+  time: number;
+  schemaVersion: number;
+  /** One loading of the page. */
+  sessionId: string;
+  /** Counts the events of the page from 1 on. */
+  sequence: number;
+  /** `sessionId` and `sequence`: the same for the same event, however often it is delivered. */
+  eventId: string;
+  input?: Input;
+}
 /** One event as it lies in the data layer: details in `eventInfo`, and whatever changed of the state. */
 export interface Entry {
   event: EventName;
-  eventInfo: { time: number; input?: Input } & Record<string, unknown>;
+  eventInfo: Meta & Record<string, unknown>;
   [state: string]: unknown;
 }
 
 type Plain = Record<string, unknown>;
 const isPlain = (v: unknown): v is Plain => typeof v === "object" && v !== null && !Array.isArray(v);
 
-/** What has to be merged into `old` to get `next`: Adobe's library merges objects, so whatever is gone has to be `null`. Lists are replaced as a whole. */
-export function delta(old: Plain, next: Plain): Plain {
+/**
+ * What has to be merged into `old` to get `next`: Adobe's library merges objects, so whatever is gone has to be `null`. Lists are replaced as a whole.
+ * With `all` also what has stayed the same.
+ */
+export function delta(old: Plain, next: Plain, all = false): Plain {
   const out: Plain = {};
   for (const key of new Set([...Object.keys(old), ...Object.keys(next)])) {
     const [was, is] = [old[key], next[key]];
     if (is === undefined) {
       if (was !== undefined) out[key] = null;
     } else if (isPlain(was) && isPlain(is)) {
-      const inner = delta(was, is);
-      if (Object.keys(inner).length) out[key] = inner;
-    } else if (JSON.stringify(was) !== JSON.stringify(is)) out[key] = is;
+      const inner = delta(was, is, all);
+      if (all || Object.keys(inner).length) out[key] = inner;
+    } else if (all || JSON.stringify(was) !== JSON.stringify(is)) out[key] = is;
   }
   return out;
 }
 
-let context: () => Context | undefined = () => undefined;
-let sent: Plain = {};
-let input: Input | undefined;
+/** Everything that is in one of them. */
+function union(a: Plain, b: Plain): Plain {
+  const out = { ...a };
+  for (const [key, is] of Object.entries(b)) {
+    const was = a[key];
+    out[key] = isPlain(was) && isPlain(is) ? union(was, is) : (is ?? was);
+  }
+  return out;
+}
 
-/** Where the state comes from. */
-export const describe = (from: typeof context) => void (context = from);
-/** What the player used last. */
-export const handled = (by: Input) => void (input = by);
+/** Events that one event may set off through a tool that listens. */
+const MOST_AT_ONCE = 256;
 
 /**
- * The only way into the data layer. Nothing here leaves the device: a tool has to be connected for that (`docs/data-layer.md`).
+ * The only way into the data layer, one for each loading of the page. Nothing here leaves the device: a tool has to be connected for that (`docs/data-layer.md`).
  * Whatever goes wrong, also inside a tool that listens, the game plays on.
  */
-export function track<K extends EventName>(event: K, info: Events[K]) {
-  try {
+export class Publisher {
+  private sequence = 0;
+  private input?: Input;
+  /** The state the data layer has. */
+  private sent: Plain = {};
+  /** After a failure: everything the data layer may have. */
+  private doubt?: Plain;
+  private layer?: DataLayer;
+  private queue: { entry: Entry; state: Plain }[] = [];
+  private busy = false;
+
+  /** `context`: the state to go with an event. */
+  constructor(private context: () => Context, readonly sessionId: string) {}
+
+  /** What the player used last. */
+  handled(by: Input) {
+    this.input = by;
+  }
+
+  track<K extends EventName>(event: K, info: Events[K], belongs: Belongs = {}) {
+    try {
+      // Everything is noted now, also when the event has to wait. Copies: details may share lists with the game, and entries must stay as they were.
+      const state = structuredClone(this.context()) as unknown as Plain;
+      const details = structuredClone(info);
+      const { input } = this;
+      const sequence = ++this.sequence;
+      const meta: Meta = {
+        time: Date.now(),
+        schemaVersion: SCHEMA,
+        sessionId: this.sessionId,
+        sequence,
+        eventId: `${this.sessionId}.${sequence}`,
+        ...belongs,
+        ...(input && !BY_ITSELF.has(event) && !("auto" in info && info.auto) && { input }),
+      };
+      this.queue.push({ entry: { event, eventInfo: { ...meta, ...details } }, state });
+    } catch (e) {
+      console.warn("Telemetry", e);
+    }
+    // A tool may set off another event while it hears of one: that one waits, so all tools hear them in order.
+    if (this.busy) return;
+    this.busy = true;
+    for (let n = 0; this.queue.length && n < MOST_AT_ONCE; n++) this.publish(this.queue.shift()!);
+    if (this.queue.length) console.warn("Telemetry", `${this.queue.length} events dropped`);
+    this.queue = [];
+    this.busy = false;
+  }
+
+  private publish({ entry, state }: { entry: Entry; state: Plain }) {
     const layer = (globalThis.adobeDataLayer ??= []);
-    // A copy: details may share lists with the game, and entries must stay as they were.
-    const now = structuredClone(context() ?? {}) as Plain;
-    const state = delta(sent, now);
-    sent = now;
-    layer.push({ event, eventInfo: { time: Date.now(), ...(input && !BY_ITSELF.has(event) && !("auto" in info && info.auto) && { input }), ...structuredClone(info) }, ...state });
-  } catch (e) {
-    console.warn("Telemetry", e);
+    if (layer !== this.layer) {
+      this.layer = layer;
+      this.sent = {};
+      this.doubt = undefined;
+    }
+    const { doubt } = this;
+    try {
+      layer.push({ ...entry, ...structuredClone(doubt ? delta(doubt, state, true) : delta(this.sent, state)) });
+      this.sent = state;
+      this.doubt = undefined;
+    } catch (e) {
+      // Nobody knows whether the state has arrived. The event is not sent again, but the next one brings the whole state.
+      this.doubt = union(doubt ?? this.sent, state);
+      console.warn("Telemetry", e);
+    }
   }
 }
 

@@ -3,22 +3,26 @@ import { PARTS } from "../src/content/parts";
 import type { Game } from "../src/sim/game";
 import type { BoardView } from "../src/render/view";
 import type { Run } from "../src/run/run";
+import { check } from "../src/telemetry/contract";
 import type { EventName, Events } from "../src/telemetry/events";
+import type { Entry } from "../src/telemetry/layer";
 import { onPaper, wayInto } from "../src/run/sample";
 import { BUILDERS, BUILDER_IDS } from "../src/content/builders";
 import { RACES, RACE_IDS } from "../src/content/races";
 import { choose, meet, newRun, takeRelic } from "../src/run/run";
+import { newRecord, settle } from "../src/run/record";
 import { launch } from "./browser";
 
-/** Plays a whole run through the interface with real mouse and keyboard input (`npm run dev` running). Fails on any page error. Prints how long every step took. `-- acts`, `-- builders`, `-- races` or `-- faults` runs one part. */
+/** Plays a whole run through the interface with real mouse and keyboard input (`npm run dev` running). Fails on any page error. Prints how long every step took. `-- acts`, `-- builders`, `-- races`, `-- faults` or `-- events` runs one part. */
 type Hook = { __xeno: { game: Game; view: BoardView; go(run: Run): void } };
 const browser = await launch();
 // All acts at once, each in a window of its own. The later ones start as runs that have just beaten the boss before.
-const part = process.argv.slice(2).find((w) => ["acts", "builders", "races", "faults"].includes(w));
+const part = process.argv.slice(2).find((w) => ["acts", "builders", "races", "faults", "events"].includes(w));
 if (!part || part === "acts") await Promise.all([colony(await open()), rifts(await open(wayInto(2, 5))), hive(await open(wayInto(3, 5)))]);
 if (!part || part === "builders") await builders(await open());
 if (!part || part === "races") await races(await open());
 if (!part || part === "faults") await faults(await open());
+if (!part || part === "events") await Promise.all([attempts(await visitor()), others(await visitor())]);
 await browser.close();
 
 /** A window with the game and everything a player does in it. */
@@ -108,7 +112,9 @@ async function open(run?: Run) {
   /** Everything the data layer has recorded so far, also before a reload. */
   const recorded = async () => {
     await page.waitForTimeout(1200);
-    const all = (await page.evaluate(() => JSON.parse(localStorage.getItem("xeno:telemetry")!).events)) as { event: EventName; eventInfo: Record<string, unknown> }[];
+    const all = (await page.evaluate(() => JSON.parse(localStorage.getItem("xeno:telemetry-2")!).events)) as Entry[];
+    assert.deepEqual(all.flatMap((e) => check(e, true)), []);
+    assert.equal(new Set(all.map((e) => e.eventInfo.eventId)).size, all.length, "an event was recorded twice");
     const of = <K extends EventName>(name: K) => all.filter((e) => e.event === name).map((e) => e.eventInfo as unknown as Events[K] & { input?: string });
     // Whatever a script changed behind the game's back: waves and missions still end once, and in order.
     const ends = of("wave.end").length;
@@ -896,4 +902,214 @@ async function faults({ page, errors, reload, settle, state, click, find, step }
   assert.match(await page.locator(".name").innerText(), /can't be saved/);
   assert.deepEqual(errors, []);
   step("the player learns that nothing can be saved");
+}
+
+/** A player whose pages note every event with the state it goes with. */
+async function visitor() {
+  type Seen = Entry & { now: { run?: { builder: string; seed: number }; mission?: { map: string }; page?: object } };
+  let last = performance.now();
+  const step = (what: string) => {
+    console.log(`ok ${what} ${((performance.now() - last) / 1000).toFixed(1)} s`);
+    last = performance.now();
+  };
+  const context = await browser.newContext({ viewport: { width: 960, height: 600 } });
+  const faults: string[] = [];
+  const visit = async (query = "", referer?: string) => {
+    const page = await context.newPage();
+    page.on("pageerror", (e) => faults.push(e.message));
+    page.on("console", (m) => m.text().startsWith("Telemetry") && faults.push(m.text()));
+    // Notes every event with the state it goes with; waits for the page to have both.
+    await page.addInitScript(() => {
+      const seen: unknown[] = Object.assign(window, { seen: [] }).seen;
+      const layers: unknown[] = (window.adobeDataLayer = []);
+      layers.push((layer: NonNullable<typeof adobeDataLayer>) => layer.addEventListener!("adobeDataLayer:event", (e) => seen.push({ ...e, now: layer.getState!() })));
+      let xeno: Hook["__xeno"];
+      Object.defineProperty(window, "__xeno", { get: () => xeno, set: (v) => (Object.getPrototypeOf((xeno = v).view.stage).render = () => {}) });
+    });
+    const go = async (load: () => Promise<unknown>) => {
+      await load();
+      await page.waitForFunction("window.__xeno && window.adobeDataLayer.getState && seen.some((e) => e.event === 'app.ready')");
+    };
+    await go(() => page.goto(`http://localhost:4180/${query}`, { referer }));
+    const seen = async <K extends EventName>(name?: K) => ((await page.evaluate("seen")) as Seen[]).filter((e) => !name || e.event === name);
+    const only = async (name: EventName) => {
+      const all = await seen(name);
+      assert.equal(all.length, 1, `${all.length} times ${name}`);
+      return all[0];
+    };
+    const click = async (...buttons: string[]) => {
+      for (const b of buttons) await page.click(b);
+      await page.waitForTimeout(300);
+    };
+    /** Every event fulfils its contract, and they are numbered without a gap. */
+    const sound = async () => {
+      const all = await seen();
+      assert.deepEqual(all.flatMap(({ now: _, ...e }) => check(e as Entry)), []);
+      assert.deepEqual(all.map((e) => e.eventInfo.sequence), all.map((_, i) => i + 1));
+      assert.equal(new Set(all.map((e) => e.eventInfo.sessionId)).size, 1);
+      return all[0].eventInfo.sessionId;
+    };
+    return { page, seen, only, click, sound, reload: () => go(() => page.reload()) };
+  };
+  return { visit, step, faults, context };
+}
+function idsOf({ eventInfo: { runId, missionInstanceId } }: Entry) {
+  return { runId, missionInstanceId };
+}
+
+/** What the data layer says about a landing, a run and the attempts at its mission. */
+async function attempts({ visit, step, faults, context }: Awaited<ReturnType<typeof visitor>>) {
+  const utm = "utm_source=reddit&utm_medium=paid_social&utm_campaign=winter_launch&utm_id=ib2_winter_01&utm_content=trailer_a";
+  const one = await visit(`?${utm}&quality=low&gclid=secret#token`, "https://www.reddit.com/r/games");
+  const landing = await one.only("session.start");
+  assert.equal(landing.event, (await one.seen())[0].event);
+  assert.deepEqual(landing.eventInfo.campaign, { source: "reddit", medium: "paid_social", name: "winter_launch", id: "ib2_winter_01", content: "trailer_a", utmQuery: utm });
+  const { page: told } = landing.now;
+  assert.deepEqual(told, { fullUrl: `http://localhost:4180/?${utm}&quality=low`, hostname: "localhost", pathname: "/", queryString: `${utm}&quality=low`, referrerDomain: "reddit.com", title: "Ion Bastion 2: Xeno" });
+  // A tool that comes after the player has agreed still hears of the landing.
+  assert.equal(await one.page.evaluate(() => {
+    let late = 0;
+    adobeDataLayer!.addEventListener!("session.start", (e) => (late += Number(!!e.eventInfo.campaign)));
+    return late;
+  }), 1);
+  step("a landing tells its campaign and page");
+
+  await one.click('[data-a="new"]', '[data-builder="gunner"]', '[data-a="start"]');
+  const start = await one.only("run.start");
+  const R1 = start.eventInfo.runId;
+  assert.deepEqual(idsOf(landing), idsOf({ eventInfo: {} } as Entry));
+  assert.ok(R1 && !start.eventInfo.missionInstanceId);
+  const M1 = (await one.only("mission.start")).eventInfo.missionInstanceId;
+  assert.ok(M1);
+  assert.deepEqual((await one.seen()).at(-1)!.now.page, told);
+  const S1 = await one.sound();
+  // Before the first command as well as in the middle of a wave.
+  await one.reload();
+  await one.click('[data-a="resume"]');
+  assert.equal((await one.seen("mission.start")).length, 0);
+  await one.page.keyboard.press("n");
+  await one.page.waitForTimeout(400);
+  assert.deepEqual(idsOf(await one.only("wave.start")), { runId: R1, missionInstanceId: M1 });
+  const S2 = await one.sound();
+  await one.reload();
+  const resumed = await one.only("session.start");
+  assert.deepEqual(idsOf(resumed), idsOf(landing));
+  assert.ok(resumed.eventInfo.reload && resumed.eventInfo.campaign);
+  await one.click('[data-a="resume"]');
+  assert.deepEqual(idsOf(await one.only("run.resume")), { runId: R1, missionInstanceId: undefined });
+  assert.equal((await one.seen("mission.start")).length, 0);
+  assert.equal(new Set([S1, S2, await one.sound()]).size, 3);
+  step("a reload keeps the run and the attempt");
+
+  // The rules have changed since, with and without a command of the player.
+  let attempt = M1;
+  for (const entries of [[[0, { type: "wave" }]], []]) {
+    await one.page.evaluate((entries) => {
+      // The page stores the mission on both events while it goes.
+      const spoil = () => localStorage.setItem("xeno:journal", JSON.stringify({ ...JSON.parse(localStorage.getItem("xeno:journal")!), entries, hash: -1 }));
+      addEventListener("pagehide", spoil);
+      document.addEventListener("visibilitychange", spoil);
+    }, entries);
+    await one.reload();
+    await one.click('[data-a="resume"]');
+    const { eventInfo } = await one.only("mission.start");
+    assert.equal(eventInfo.again, true);
+    assert.equal(eventInfo.runId, R1);
+    assert.ok(eventInfo.missionInstanceId && eventInfo.missionInstanceId !== attempt);
+    attempt = eventInfo.missionInstanceId;
+    await one.sound();
+  }
+  step("a mission that starts over is a new attempt");
+
+  const old = await one.page.evaluate(() => JSON.parse(localStorage.getItem("xeno:run")!) as Run);
+  const three = await visit("?quality=low");
+  assert.ok(!(await three.only("session.start")).eventInfo.campaign);
+  await three.click('[data-a="new"]', '[data-builder="pilot"]', '[data-a="start"]');
+  const gone = await three.only("run.abandon");
+  assert.deepEqual([gone.now.run!.builder, gone.now.run!.seed], ["gunner", old.seed]);
+  assert.deepEqual(idsOf(gone), { runId: R1, missionInstanceId: attempt });
+  const next = await three.only("run.start");
+  assert.deepEqual([next.now.run!.builder, next.now.run!.seed, next.now.mission], ["pilot", next.eventInfo.seed, undefined]);
+  assert.ok(next.eventInfo.runId && next.eventInfo.runId !== R1 && !next.eventInfo.missionInstanceId);
+  // The first tab has let go of its mission.
+  await one.click('[data-a="new"]');
+  const { now } = (await one.seen()).at(-1)!;
+  assert.deepEqual([now.run!.builder, now.mission], ["pilot", undefined]);
+  await one.sound();
+  await one.page.close();
+  // Given up from within a mission.
+  await three.click('.hud [data-a="menu"]', '[data-a="new"]', '[data-builder="trapper"]', '[data-a="start"]');
+  const [, second] = await three.seen("run.abandon");
+  assert.deepEqual([second.now.run!.builder, !!second.now.mission, idsOf(second)], ["pilot", true, { runId: next.eventInfo.runId, missionInstanceId: (await three.seen("mission.start"))[0].eventInfo.missionInstanceId }]);
+  await three.sound();
+  step("a run given up is told as what it was");
+  assert.deepEqual(faults, []);
+  await context.close();
+}
+
+/** Runs with the same seed, old saves, test missions and recordings. */
+async function others({ visit, step, faults, context }: Awaited<ReturnType<typeof visitor>>) {
+  const three = await visit("?quality=low");
+  // Daily runs come after the first run.
+  const { record } = settle(newRecord(), { ...newRun(1), phase: "lost" }, "2026-01-01");
+  await three.page.evaluate((record) => localStorage.setItem("xeno:record", JSON.stringify(record)), record);
+  await three.reload();
+  await three.click('[data-a="daily"]', '[data-a="daily-start"]', ".race >> nth=0", '.hud [data-a="menu"]', '[data-a="daily"]', '[data-a="daily-start"]');
+  const [first, again] = await three.seen("run.start");
+  assert.equal(first.eventInfo.seed, again.eventInfo.seed);
+  assert.ok(first.eventInfo.runId && again.eventInfo.runId && first.eventInfo.runId !== again.eventInfo.runId);
+  await three.page.evaluate(() => {
+    addEventListener("pagehide", () => {
+      const run = JSON.parse(localStorage.getItem("xeno:run")!);
+      delete run.runId;
+      localStorage.setItem("xeno:run", JSON.stringify(run));
+    });
+  });
+  await three.reload();
+  await three.click('[data-a="resume"]');
+  const given = (await three.only("run.resume")).eventInfo.runId;
+  assert.ok(given && given !== again.eventInfo.runId);
+  assert.equal(await three.page.evaluate(() => JSON.parse(localStorage.getItem("xeno:run")!).runId), given);
+  step("the same seed is another run, and an old save gets its ID");
+
+  const test = await visit("?mission=caravan-gate&quality=low");
+  const alone = await test.only("mission.start");
+  assert.deepEqual([alone.eventInfo.act, alone.eventInfo.column, alone.eventInfo.test, alone.eventInfo.runId, alone.now.run], [0, 0, true, undefined, undefined]);
+  assert.ok(alone.eventInfo.missionInstanceId);
+  assert.ok((await test.only("session.start")).eventInfo.returning);
+  await test.sound();
+  await test.click('.hud [data-a="menu"]', '[data-a="resume"]');
+  const back = await test.only("run.resume");
+  assert.deepEqual([back.eventInfo.test, back.eventInfo.runId, back.now.mission], [undefined, given, undefined]);
+  await test.sound();
+  await test.page.goto("about:blank");
+  const act = await visit("?act=2&quality=low");
+  while (await act.page.locator('[data-a="step"]:visible').count()) await act.click('[data-a="step"]');
+  await act.click(".relic >> nth=0");
+  assert.ok((await act.only("relic.choose")).eventInfo.test);
+  await act.sound();
+  await act.page.close();
+  step("test missions are marked and leave the player's run alone");
+
+  // Recordings of the first version stay until they are deleted.
+  await test.page.goto("http://localhost:4180/?quality=low");
+  await test.page.evaluate(() => localStorage.setItem("xeno:telemetry", JSON.stringify({ game: "ion-bastion-2-xeno", schema: 1, version: "0", state: {}, events: [{ event: "app.ready", eventInfo: { time: 1 } }] })));
+  const panel = await visit(`?telemetry&quality=low&utm_source=reddit`);
+  await panel.page.click(".telemetry .chip");
+  assert.match(await panel.page.locator(".telemetry .old").innerText(), /Version 1: 1 events/);
+  await panel.page.waitForTimeout(1200);
+  const kept = await panel.page.evaluate(() => [localStorage.getItem("xeno:telemetry"), localStorage.getItem("xeno:telemetry-2")]);
+  assert.equal(JSON.parse(kept[0]!).events.length, 1);
+  assert.equal(JSON.parse(kept[1]!).schema, 2);
+  assert.ok(!kept[1]!.includes("utm_") && !kept[1]!.includes("fullUrl"), "a recording holds where the player came from");
+  const [file] = await Promise.all([panel.page.waitForEvent("download"), panel.page.click(".telemetry .old button >> nth=0")]);
+  assert.match(file.suggestedFilename(), /-v1-/);
+  await panel.page.click(".telemetry .clear");
+  await panel.page.waitForTimeout(1200);
+  assert.ok(!(await panel.page.evaluate(() => localStorage.getItem("xeno:telemetry-2")))!.includes("utm_"));
+  await panel.page.click(".telemetry .old button >> nth=1");
+  assert.equal(await panel.page.evaluate(() => localStorage.getItem("xeno:telemetry")), null);
+  step("recordings of the first version are kept, and none says where the player came from");
+  assert.deepEqual(faults, []);
+  await context.close();
 }

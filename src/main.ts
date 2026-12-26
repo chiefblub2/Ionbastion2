@@ -30,6 +30,7 @@ import { genesOf, towerFactor } from "./sim/mutation";
 import type { Command, GameEvent, Point } from "./sim/types";
 import { CALM, COMPACT, UPRIGHT, explainOnTap, touching, watchNotch } from "./ui/device";
 import { wayInto } from "./run/sample";
+import { newId } from "./telemetry/id";
 import { Telemetry, harmless } from "./telemetry/telemetry";
 import { Hud, type Tool, toolsOf } from "./ui/hud";
 import { Screens } from "./ui/screens";
@@ -56,7 +57,15 @@ const wanted = PLACES[query.get("mission") ?? ""];
 const asked = wanted && stageOf(+(query.get("act") ?? HOMES.indexOf(wanted.race) + 1) || 1, wanted.race, wanted.stage);
 const single = asked && { ...asked, ...(builder && { builder }) };
 const sound = new Sound();
-let run = loadRun();
+/** Whether a mission stands alone on the page (`?mission=`), until the player goes into a run. */
+let alone = !!single;
+/** Runs of older versions have no ID yet. */
+const named = (r: Run): Run => (r.runId ? r : { ...r, runId: newId() });
+const stored = () => {
+  const r = loadRun();
+  return r && named(r);
+};
+let run = stored();
 let record = loadRecord() ?? newRecord();
 const today = () => dayOf(new Date());
 let journal: Journal | undefined;
@@ -79,7 +88,7 @@ const AUTO_DELAY = 5;
 /** Whether the wave about to start was not the player's doing. */
 let unasked = false;
 /** Fills the data layer (`docs/data-layer.md`); nothing leaves the device. */
-const telemetry = harmless(new Telemetry(() => ({ game, run, quality: level })));
+const telemetry = harmless(new Telemetry(() => ({ game, run: alone ? undefined : run, quality: level, test: alone })));
 const advisor = new Advisor(telemetry);
 const hand = new Hand({
   game: () => game,
@@ -130,6 +139,7 @@ const screens = new Screens(app, {
   },
   copy: (text) => Promise.resolve(navigator.clipboard?.writeText(`${text}\n${location.origin}${location.pathname}`)).then(() => !!navigator.clipboard, () => false),
   resume: () => {
+    join();
     telemetry.resume(run!);
     enter();
   },
@@ -173,12 +183,20 @@ const screens = new Screens(app, {
 
 /** A daily run may be played again with the same seed, so nothing of the last mission may be left. */
 function begin(next: Run) {
+  join();
+  if (run && !isOver(run)) telemetry.abandon(run, run.phase === "mission" ? (journal ?? loadJournal())?.attempt : undefined);
   journal = undefined;
   dropJournal();
-  const open = run && !isOver(run) ? run : undefined;
-  run = next;
-  telemetry.begin(next, open);
-  go(next.phase === "race" ? next : choose(next, 0));
+  run = named(next);
+  telemetry.begin(run);
+  go(run.phase === "race" ? run : choose(run, 0));
+}
+
+/** The page is about the player's run from now on. */
+function join() {
+  if (!alone) return;
+  alone = false;
+  telemetry.leave();
 }
 
 /** Enters a run that has ended into the record. */
@@ -191,8 +209,9 @@ function count(ended: Run) {
 }
 
 function go(next: Run) {
+  join();
   const was = run!;
-  run = count(next);
+  run = count(named(next));
   saveRun(run);
   telemetry.step(was, run);
   enter();
@@ -212,12 +231,14 @@ function open() {
   if (game?.mission.id === mission.id && journal && game.state.status !== "won" && game.state.status !== "lost") return play();
   const saved = loadJournal();
   const restored = saved && replay(mission, saved);
-  journal = restored ? saved : newJournal(mission);
+  journal = restored ? { ...saved, attempt: saved.attempt ?? newId() } : newJournal(mission, newId());
   load(restored ?? new Game(mission));
-  const again = saved?.mission === mission.id && !!saved.entries.length && !restored;
-  telemetry.mission(restored ? "restored" : again ? "again" : "new");
+  // From now on a reload goes on with this attempt.
+  keep();
+  const again = saved?.mission === mission.id && !restored;
+  telemetry.mission(restored ? "restored" : again ? "again" : "new", journal.attempt!);
   play();
-  if (again) hud.toast("The game was updated. This mission restarts", true);
+  if (again && saved.entries.length) hud.toast("The game was updated. This mission restarts", true);
 }
 
 function play() {
@@ -239,7 +260,7 @@ function title() {
 function finish() {
   if (!run || !journal) {
     load(new Game(game.mission));
-    return telemetry.mission("new");
+    return telemetry.mission("new", newId());
   }
   journal = undefined;
   if (game.state.status === "won") writeFlag("trained", "yes");
@@ -263,7 +284,9 @@ addEventListener("storage", (e) => {
   if (e.key === RECORD_KEY) record = loadRecord() ?? record;
   else if (e.key === RUN_KEY || e.key === null || (e.key === JOURNAL_KEY && journal && e.newValue)) {
     journal = undefined;
-    run = loadRun();
+    // The mission of this tab does not belong to that run.
+    telemetry.leave();
+    run = stored();
     title();
   }
 });
@@ -516,12 +539,12 @@ board.querySelector("canvas")!.addEventListener("webglcontextrestored", () => {
 const act = Number(query.get("act"));
 if (act > 1 && ACTS[act - 1]) {
   // Testing: a run as this act usually finds it. Kept out of the way of the player's own run until a choice is made.
-  run = { ...wayInto(act, Number(query.get("seed") ?? 1), { builder }), counted: {} };
+  run = { ...wayInto(act, Number(query.get("seed") ?? 1), { builder }), counted: {}, runId: newId(), test: true };
   screens.show("run", run);
   hud.hide(true);
 } else if (!single) title();
-telemetry.start(record.runs.length, query.has("telemetry"));
-if (single) telemetry.mission("new");
+telemetry.start(record.runs.length, !!run, query.has("telemetry"));
+if (single) telemetry.mission("new", newId());
 loop.start();
 
 keepOffline();

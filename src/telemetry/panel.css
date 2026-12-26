@@ -32,6 +32,7 @@
   background: #0b1418f2;
 }
 .telemetry header { display: flex; gap: 6px; margin-bottom: 6px; }
+.telemetry .old p { margin: 0 0 6px; }
 .telemetry ol { max-height: 46vh; margin: 0; padding: 0; overflow: auto; list-style: none; user-select: text; }
 .telemetry li { display: grid; grid-template-columns: 62px 150px 1fr; gap: 6px; padding: 2px 0; border-top: 1px solid #1a2a31; }
 .telemetry i { color: #7f98a3; font-style: normal; }

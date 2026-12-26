@@ -13,7 +13,7 @@ npx vite-node scripts/balance.ts                 # the same for single missions 
 npx vite-node scripts/strength.ts -- mortar flak   # how much tougher aliens may be with one part, a full set or one relic (a builder for all its towers, `relics`, `strong`, a relic's id); `swap <builder> [tower]` compares its towers with the Gunner's, `swap whole <builder>` all six at once; about 15 s per tower
 npx vite-node scripts/wave-lists.ts -- 1-34      # how hard each wave list and special wave is; `act2`, `act3` for the later acts; about a minute, start several ranges at once
 # with `npm run dev` running (headless Chrome, software WebGL):
-npx vite-node scripts/playtest.ts                # real mouse and keyboard plays a whole run through the interface, then a wave with every builder, the boss of every race and what once went wrong; `acts`, `builders`, `races`, `faults` for one part, a minute or two each
+npx vite-node scripts/playtest.ts                # real mouse and keyboard plays a whole run through the interface, then a wave with every builder, the boss of every race and what once went wrong; `acts`, `builders`, `races`, `faults`, `events` (data layer) for one part, a minute or two each
 npx vite-node scripts/phone.ts -- mission 874     # touch input and layout on phones: `mission` or `menus`, sizes 667, 874 (three heights, cutout left, right and unknown), 956, 402 (menus upright), tablets (1180, 820) and narrow windows (744, 610); about 30 s each
 npx vite-node scripts/offline.ts                 # `sw.js` with the built game (`npm run build` before; no server needed): without a network, a new version, one that breaks off; about 30 s
 npx vite-node scripts/golden.ts                  # fingerprint of the first act: save it before a change of the rules, diff it after
@@ -98,7 +98,9 @@ Run `npm test` and `npm run build` before every push. Every push to `main` deplo
 ## Data layer
 
 - `docs/data-layer.md` explains every event; `src/telemetry/events.ts` holds their types, and a test compares the two. Nothing leaves the device, and `playtest.ts` fails on any request to another host. Sending anything needs a consent question and a privacy page first.
-- `track` in `telemetry/layer.ts` is the only way into `window.adobeDataLayer`. Adobe's library loads after the start and merges state: lists are replaced, whatever is gone from an object must be `null` (`delta`).
+- `Publisher.track` in `telemetry/layer.ts` is the only way into `window.adobeDataLayer`. It notes event and state at once, lets an event wait that a listening tool sets off, and sends the whole state after a failed push. Adobe's library loads after the start and merges state: lists are replaced, whatever is gone from an object must be `null` (`delta`).
+- IDs come from `newId` (`telemetry/id.ts`), never from the seeds. `Run.runId` and `Journal.attempt` are given by `main.ts` and stored with the game; the rules never read them. `alone` there means a mission outside any run (`?mission=`): the player's stored run must not show in its events.
+- `telemetry/contract.ts` holds the check of every detail of all events, for tests and `playtest.ts` only. `campaign.ts` and `page.ts` read the address; whatever is not on their lists never gets into the data layer.
 - `telemetry/snapshot.ts` is pure and turns differences into events: `runEvents` compares two runs, `commandEvent` a command with what was before it, `Battle` sums up the waves from the drained events. So a new choice of a run or a new command needs its event there, and nothing in the simulation.
 - `Telemetry` (`telemetry.ts`) is what `main.ts` calls, through `harmless`: an error in it is only logged, and `playtest.ts` fails on it. A mission rebuilt after a reload is `restored` and repeats nothing.
 - `?telemetry` shows and records the events (`panel.ts`); only then are they stored.
