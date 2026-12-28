@@ -88,6 +88,8 @@ export function damage(game: Game, alien: Alien, { amount, type, source, overTim
     const part = (amount * share) / others.length;
     amount *= 1 - share;
     for (const other of others) damage(game, other, { amount: part, type, source, overTime: true, echo, shared: true });
+    // A neighbour that died of its share may have burst onto this one.
+    if (alien.hp <= 0 || alien.ice) return;
   }
   const at = pointAt(map, alien.distance);
   const def = ALIENS[alien.kind];

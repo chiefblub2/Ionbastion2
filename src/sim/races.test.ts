@@ -3,12 +3,13 @@ import { ALIENS } from "../content/aliens";
 import { parseMap } from "../content/maps";
 import { builderOf } from "../content/builders";
 import { kindsIn } from "../content/race";
+import { modsOf } from "../content/relics";
 import { hardshipOf, layerOf, moveAliens, spawn } from "./aliens";
 import { damage } from "./combat";
 import { attack } from "./fire";
 import { Game, STEP } from "./game";
 import { hold } from "./mutation";
-import type { Alien, AlienKind, TowerKind } from "./types";
+import type { Alien, AlienKind, RelicKind, TowerKind } from "./types";
 
 const map = parseMap("t", "T", "................i....r.\nN=====================C\n.......................");
 function field(tower: TowerKind | undefined, at: { x: number; y: number }, ...aliens: [AlienKind, number][]) {
@@ -151,4 +152,24 @@ test("hits from an ice cell slow, kills from a ruin pay more", () => {
 test("the waves of a mission name everyone who can show up", () => {
   expect(kindsIn([[{ alien: "warden", count: 1, interval: 1, delay: 0 }]]).sort()).toEqual(["frostling", "frostwing", "revenant", "warden"]);
   expect(kindsIn([[{ alien: "carrier", count: 1, interval: 1, delay: 0 }]])).toContain(ALIENS.carrier.split!.alien);
+});
+
+test("an alien dies once, even when a neighbour dies of its share and bursts onto it", () => {
+  for (const relics of [[], ["chain"]] as RelicKind[][]) {
+    const { game, aliens: [, carrier, larva] } = field(undefined, BESIDE, ["binder", 5], ["carrier", 5.1], ["larva", 5.2]);
+    game.mission.mods = modsOf(relics);
+    carrier.hp = 20;
+    larva.hp = 1;
+    larva.maxHp = 400;
+    if (!relics.length) larva.spores = { share: 2, radius: 1.1, left: 4, source: 0 };
+    game.drain();
+    const { ore } = game.state;
+    hurt(game, carrier, 10);
+    const deaths = game.drain().filter((e) => e.type === "death");
+    const dead = deaths.map((e) => e.alien);
+    expect(dead).toEqual(expect.arrayContaining([carrier.id, larva.id]));
+    expect(new Set(dead).size).toBe(dead.length);
+    expect(game.state.ore - ore).toBe(deaths.reduce((sum, e) => sum + e.bounty, 0));
+    expect(game.state.aliens.filter((a) => a.kind === ALIENS.carrier.split!.alien)).toHaveLength(ALIENS.carrier.split!.count);
+  }
 });
