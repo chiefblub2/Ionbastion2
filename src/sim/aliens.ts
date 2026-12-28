@@ -80,6 +80,17 @@ export function storm(game: Game, at: Point, { what, radius, share, time }: { wh
   for (const t of game.state.towers) if (dist(t, at) <= radius && (t[what]?.share ?? 0) <= share) t[what] = { share, left: Math.max(time * fitOf(game.mission, t.kind).stun, t[what]?.left ?? 0) };
 }
 
+/** Who on the board shields or links others. Every hit asks, and most waves have nobody who does, so it is looked up once per list: a tick makes a new one, and within a tick it only grows. */
+const helpers = new WeakMap<Alien[], { count: number; weavers: Alien[]; binders: Alien[] }>();
+function helpersOf({ state: { aliens } }: Game) {
+  let now = helpers.get(aliens);
+  if (now?.count !== aliens.length) {
+    now = { count: aliens.length, weavers: aliens.filter((a) => ALIENS[a.kind].shield), binders: aliens.filter((a) => ALIENS[a.kind].link) };
+    helpers.set(aliens, now);
+  }
+  return now;
+}
+
 /** Share of the damage an Ashweaver nearby keeps off. Weavers and bosses get none, so killing the weaver first always pays. */
 export function shieldOn(game: Game, alien: Alien) {
   const { shield: own, phases } = ALIENS[alien.kind];
@@ -87,9 +98,9 @@ export function shieldOn(game: Game, alien: Alien) {
   const { map } = game.mission;
   let at: Point | undefined;
   let share = 0;
-  for (const other of game.state.aliens) {
-    const { shield } = ALIENS[other.kind];
-    if (!shield || other.hp <= 0 || shield.share <= share) continue;
+  for (const other of helpersOf(game).weavers) {
+    const shield = ALIENS[other.kind].shield!;
+    if (other.hp <= 0 || shield.share <= share) continue;
     at ??= pointAt(map, alien.distance);
     if (dist(at, pointAt(map, other.distance)) <= shield.radius) share = shield.share;
   }
@@ -103,11 +114,11 @@ const NONE = { others: [] as Alien[], share: 0 };
 /** Whom a Binder nearby makes take a share of the damage. Binders and bosses stay out of it, so killing the Binder first always pays. */
 export function linkedTo(game: Game, alien: Alien) {
   const { link: own, phases } = ALIENS[alien.kind];
-  if (own || phases || !game.state.aliens.some((a) => ALIENS[a.kind].link && a.hp > 0)) return NONE;
-  const binders = game.state.aliens.filter((a) => a.hp > 0 && ALIENS[a.kind].link);
+  const { binders } = helpersOf(game);
+  if (own || phases || !binders.length) return NONE;
   const { map } = game.mission;
   const at = pointAt(map, alien.distance);
-  const binder = binders.find((b) => dist(at, pointAt(map, b.distance)) <= ALIENS[b.kind].link!.radius);
+  const binder = binders.find((b) => b.hp > 0 && dist(at, pointAt(map, b.distance)) <= ALIENS[b.kind].link!.radius);
   if (!binder) return NONE;
   const { radius, share } = ALIENS[binder.kind].link!;
   const center = pointAt(map, binder.distance);
