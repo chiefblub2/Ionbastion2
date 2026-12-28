@@ -5,6 +5,7 @@ import { around, strike } from "./combat";
 import type { Game } from "./game";
 import { hold, infect } from "./mutation";
 import { dist, pathLength, pointAt } from "./path";
+import { countDown } from "./timer";
 import type { Alien, Attack, Drone, Point, Tower, TowerLevel } from "./types";
 
 /** The attacks that send drones. */
@@ -61,7 +62,7 @@ export function command(game: Game, tower: Tower, stats: TowerLevel, spec: Fligh
       s.drones.push(drone);
       mine.push(drone);
       // A bomber loads again before the next one starts; the others only keep their distance.
-      tower.cooldown = spec.kind === "bombs" ? stats.interval : LAUNCH;
+      tower.cooldown += spec.kind === "bombs" ? stats.interval : LAUNCH;
       game.emit({ type: "takeoff", tower: tower.id });
     }
   }
@@ -69,7 +70,7 @@ export function command(game: Game, tower: Tower, stats: TowerLevel, spec: Fligh
   const gone = new Set<Drone>();
   for (const drone of mine) {
     // Cold does not slow a flight, so it must not spread the bombs either.
-    drone.wait = Math.max(0, drone.wait - (drone.run?.at === undefined ? pass : dt));
+    drone.wait = countDown(drone.wait, drone.run?.at === undefined ? pass : dt);
     const step = spec.speed * dt;
     if (drone.run && drone.run.at !== undefined) {
       bombRun(game, tower, stats, spec as Spec<"bombs">, drone, step);
@@ -94,7 +95,7 @@ export function command(game: Game, tower: Tower, stats: TowerLevel, spec: Fligh
       drone.run.at = Math.min(pathLength(game.mission.map), target.distance + 0.3);
       continue;
     }
-    drone.wait = stats.interval;
+    drone.wait += stats.interval;
     const aim = target;
     count(game, tower, () => act(game, tower, stats, spec, drone, aim));
   }

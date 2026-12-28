@@ -6,6 +6,7 @@ import { around, statsOf, strike } from "./combat";
 import type { Game } from "./game";
 import { RECOVERY, hold, infect, swarmChill } from "./mutation";
 import { coverage, dist, pathLength, pointAt } from "./path";
+import { countDown } from "./timer";
 import type { Alien, Attack, Layer, Point, Robot, Tower, TowerLevel } from "./types";
 
 /** The attacks that send robots. */
@@ -82,7 +83,7 @@ export function lead(game: Game, tower: Tower, stats: TowerLevel, spec: Squad, d
   }
 
   for (const robot of mine) {
-    robot.wait = Math.max(0, robot.wait - pass);
+    robot.wait = countDown(robot.wait, pass);
     if (robot.way) {
       const long = dist(tower, pointAt(map, robot.distance));
       robot.way = Math.max(0, robot.way - (WALK * dt) / Math.max(0.1, long));
@@ -115,7 +116,7 @@ export function lead(game: Game, tower: Tower, stats: TowerLevel, spec: Squad, d
       if (boss || !target || !next) robot.distance += Math.max(-WALK * pass, Math.min(WALK * pass, way));
     }
     if (!target || robot.wait > 0) continue;
-    robot.wait = stats.interval;
+    robot.wait += stats.interval;
     count(game, tower, () => act(game, tower, stats, spec, robot, target));
   }
 }
