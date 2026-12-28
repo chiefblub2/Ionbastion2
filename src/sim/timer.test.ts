@@ -2,6 +2,7 @@ import { expect, test } from "vitest";
 import { builderOf } from "../content/builders";
 import { parseMap } from "../content/maps";
 import { PARTS } from "../content/parts";
+import { modsOf } from "../content/relics";
 import { TOWERS, TOWER_KINDS } from "../content/towers";
 import { spawn } from "./aliens";
 import { towerStats } from "./combat";
@@ -63,5 +64,41 @@ test("towers fire as often as their card says, with every level and part", () =>
         expect(Math.abs(shots - seconds / towerStats(game.mission, { kind, level }).interval), `${kind} ${level} ${parts}`).toBeLessThanOrEqual(1);
       }
     }
+  }
+});
+
+test("a tower built during a wave has to load first, one built before it is ready", () => {
+  for (const early of [true, false]) {
+    const { build, start, step, dealt, game } = range("railgun", false);
+    if (early) build();
+    start();
+    if (!early) build();
+    step();
+    expect(dealt() > 0).toBe(early);
+    for (let i = 0; i < towerStats(game.mission, { kind: "railgun", level: 1 }).interval / STEP; i++) step();
+    expect(dealt()).toBeGreaterThan(0);
+  }
+});
+
+test("selling and rebuilding a tower never makes it stronger, not even with a full refund", () => {
+  for (const kind of TOWER_KINDS.filter((k) => TOWERS[k].type)) {
+    /** In 20 s, sold and built again every so many ticks. */
+    const damage = (every: number) => {
+      const { game, build, start, step, dealt } = range(kind, true, { mods: modsOf(["salvage"]) });
+      let id = build();
+      start();
+      const { ore } = game.state;
+      for (let i = 1; i <= 20 / STEP; i++) {
+        step();
+        if (i % every) continue;
+        game.command({ type: "sell", id });
+        id = build();
+      }
+      expect(game.state.ore, "it costs nothing").toBeGreaterThanOrEqual(ore);
+      return dealt();
+    };
+    const kept = damage(Infinity);
+    expect(kept, kind).toBeGreaterThan(0);
+    for (const every of [1, 15, 45, 90]) expect(damage(every), `${kind} every ${every} ticks`).toBeLessThanOrEqual(kept + 1e-6);
   }
 });
