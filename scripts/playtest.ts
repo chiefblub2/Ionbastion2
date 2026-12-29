@@ -16,16 +16,19 @@ import { choose, meet, newRun, takeRelic } from "../src/run/run";
 import { type RunRecord, newRecord, settle } from "../src/run/record";
 import { launch } from "./browser";
 
-/** Plays a whole run through the interface with real mouse and keyboard input (`npm run dev` running). Fails on any page error. Prints how long every step took. `-- acts`, `-- builders`, `-- races`, `-- faults`, `-- saves`, `-- keys` or `-- events` runs one part. `TRACE=<folder>` writes down what the checks of saves and events have seen. */
+/** Plays a whole run through the interface with real mouse and keyboard input (`npm run dev` running). Fails on any page error. Prints how long every step took. `-- acts` (or one, `-- act1` to `-- act3`, for small machines), `-- builders`, `-- races`, `-- faults`, `-- saves`, `-- keys` or `-- events` runs one part. `TRACE=<folder>` writes down what the checks of saves and events have seen. */
 type Hook = { __xeno: { game: Game; view: BoardView; go(run: Run): void } };
 const browser = await launch();
 // All acts at once, each in a window of its own. The later ones start as runs that have just beaten the boss before.
-const part = process.argv.slice(2).find((w) => ["acts", "builders", "races", "faults", "saves", "keys", "events"].includes(w));
+const part = process.argv.slice(2).find((w) => ["acts", "act1", "act2", "act3", "builders", "races", "faults", "saves", "keys", "events"].includes(w));
 if (!part || part === "acts") {
   // None plays before all are open: on a small machine the first would leave the others no time to load.
   const [first, second, third] = [await open(), await open(wayInto(2, 5)), await open(wayInto(3, 5))];
   await Promise.all([colony(first), rifts(second), hive(third)]);
 }
+if (part === "act1") await colony(await open());
+if (part === "act2") await rifts(await open(wayInto(2, 5)));
+if (part === "act3") await hive(await open(wayInto(3, 5)));
 if (!part || part === "builders") await builders(await open());
 if (!part || part === "races") await races(await open());
 if (!part || part === "faults") await faults(await open());

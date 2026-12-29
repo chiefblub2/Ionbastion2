@@ -32,7 +32,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { script: playtest, part: acts }
+          - { script: playtest, part: act1 }
+          - { script: playtest, part: act2 }
+          - { script: playtest, part: act3 }
           - { script: playtest, part: builders }
           - { script: playtest, part: races }
           - { script: playtest, part: faults }
