@@ -373,7 +373,7 @@ function assemble(kind: TowerKind | "drill", level: number, { genome, second = f
     work();
     seen?.(piece, design, from);
   };
-  for (const part of parts) add(part, () => fit(design, kind, part, level, coat));
+  for (const part of parts) add(part, () => fit(design, kind, part, level, coat, LOOKS[kind].foot));
   if (genome) add("genome", () => grow(design, kind, genome, level + (second ? 2 : 0)));
   if (genome && twin) add("twin", () => grow(design, kind, twin, 1, true));
   return design;

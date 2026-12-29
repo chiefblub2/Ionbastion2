@@ -1,5 +1,5 @@
 import { Mesh, MeshLambertMaterial, Vector2, Vector3 } from "three";
-import { towerStats } from "../sim/combat";
+import { towerStats } from "../sim/stats";
 import { STEP, type Game } from "../sim/game";
 import { boostsFor, groundOf } from "../sim/ground";
 import type { Drill, GameEvent, GameMap, Point, Tower, TowerKind } from "../sim/types";

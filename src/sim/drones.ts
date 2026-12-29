@@ -1,5 +1,5 @@
 import { TOWERS } from "../content/towers";
-import { canHit } from "./aliens";
+import { canHit } from "./alien";
 import { count, pick } from "./aim";
 import { around, strike } from "./combat";
 import type { Game } from "./game";

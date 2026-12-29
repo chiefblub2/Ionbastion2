@@ -1,8 +1,8 @@
 import { Vector3 } from "three";
 import { TOWERS } from "../content/towers";
-import { towerStats } from "../sim/combat";
+import { linking, towerStats } from "../sim/stats";
 import { STEP } from "../sim/game";
-import { linking, linksOf } from "../sim/links";
+import { linksOf } from "../sim/links";
 import { pointAt } from "../sim/path";
 import { ROLL_SPEED as BLADE_SPEED, THROW } from "../sim/traps";
 import { type Squad, placeOf } from "../sim/troops";

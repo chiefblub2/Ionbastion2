@@ -1,10 +1,10 @@
 import { expect, test } from "vitest";
 import { PLACES } from "../content/races";
 import { TOWERS } from "../content/towers";
+import { LINK_RANGE } from "./links";
+import { LINKS, towerStats } from "./stats";
 import { spawn } from "./aliens";
-import { towerStats } from "./combat";
 import { Game, STEP } from "./game";
-import { LINKS, LINK_RANGE } from "./links";
 import { dist } from "./path";
 import type { AlienKind, Mission, TowerKind } from "./types";
 

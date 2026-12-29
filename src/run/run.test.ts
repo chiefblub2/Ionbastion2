@@ -1,3 +1,4 @@
+import { towerStats } from "../sim/stats";
 import { homeRun, onPaper } from "./sample";
 import { HOMES, PLACES, RACE_IDS } from "../content/races";
 import { ACTS } from "../content/act";
@@ -10,7 +11,7 @@ import { builderOf } from "../content/builders";
 import { TOWERS, TOWER_KINDS } from "../content/towers";
 import { vary } from "../content/vary";
 import { spawn } from "../sim/aliens";
-import { damage, towerStats } from "../sim/combat";
+import { damage } from "../sim/combat";
 import { attack } from "../sim/fire";
 import { Game, STEP } from "../sim/game";
 import { damageFactor } from "../sim/mutation";

@@ -5,7 +5,7 @@ import { modsOf } from "../content/relics";
 import { TOWERS } from "../content/towers";
 import { type Run, actOf, canRepair, canSplice, forecast, stepOf } from "../run/run";
 import { wavesOf } from "../run/waves";
-import { buildPrice, towerStats } from "../sim/combat";
+import { buildPrice, towerStats } from "../sim/stats";
 import { type Game, canCallEarly, earlyBonus, topLevel } from "../sim/game";
 import { boostsFor } from "../sim/ground";
 import { drillPrice } from "../sim/mining";

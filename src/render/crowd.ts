@@ -1,7 +1,7 @@
 import { Vector3 } from "three";
 import { ALIENS } from "../content/aliens";
 import { kindsIn } from "../content/race";
-import { burrowOf, isBelow, phaseOf, veilOn } from "../sim/aliens";
+import { burrowOf, isBelow, phaseOf, veilOn } from "../sim/alien";
 import { STEP } from "../sim/game";
 import { dist, pointAt } from "../sim/path";
 import type { Alien, AlienKind, GameMap } from "../sim/types";

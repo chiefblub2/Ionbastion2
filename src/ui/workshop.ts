@@ -5,7 +5,7 @@ import { modsOf } from "../content/relics";
 import { towersOf } from "../content/builders";
 import { TOWERS } from "../content/towers";
 import { type Run, type Step, actOf, billOf, buyPart, canSplice, fitPart, owns, partPrice, splice, spliceBill, splicePrice, stepOf } from "../run/run";
-import { buildPrice, towerStats } from "../sim/combat";
+import { buildPrice, towerStats } from "../sim/stats";
 import { fitOf } from "../sim/fit";
 import { type Genes, genesOf, graftsOf, pierceOf } from "../sim/mutation";
 import type { Genome, PartId, Slot, TowerKind } from "../sim/types";

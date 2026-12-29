@@ -5,7 +5,7 @@ import { RACES } from "../content/races";
 import { TOWERS } from "../content/towers";
 import { choose, meet, newRun, takeRelic, missionOf, type Run } from "../run/run";
 import { homeRun, onPaper, wayInto } from "../run/sample";
-import { towerStats } from "../sim/combat";
+import { towerStats } from "../sim/stats";
 import { Game, canCallEarly } from "../sim/game";
 import { groundOf } from "../sim/ground";
 import { dist } from "../sim/path";

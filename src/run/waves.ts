@@ -1,9 +1,12 @@
 import { rulesOf } from "../content/difficulty";
-import { stageOf } from "../content/races";
+import { RACES, stageOf } from "../content/races";
 import { SPECIALS, fill, waveHp } from "../content/race";
 import { streamOf } from "../sim/rng";
 import type { Mission, SpecialKind } from "../sim/types";
-import { type Run, raceOf } from "./run";
+import type { Run } from "./run";
+
+/** The race of the act under way; only once it is chosen. */
+export const raceOf = ({ act, races }: Pick<Run, "act" | "races">) => RACES[races[act - 1]];
 
 /** The waves behind a stop: one of its lists, with special waves in the second half but never at the end. */
 export function wavesOf(run: Pick<Run, "seed" | "act" | "races" | "column" | "first" | "difficulty">, stage: number, lane: number): Required<Pick<Mission, "waves" | "specials">> {

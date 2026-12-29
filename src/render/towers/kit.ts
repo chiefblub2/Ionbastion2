@@ -21,7 +21,8 @@ export function rank(p: Parts, level: number, light: Finish, x: number, y: numbe
   for (let i = 0; i < level; i++) p.add(box(0.085, 0.03, 0.035, 0.008), light, { at: [(i - (level - 1) / 2) * 0.115, y, x] });
 }
 
-export type Fitting = (design: Design, level: number, coat: Finish, kind: TowerKind) => void;
+/** `foot`: the radius of the foot of the tower. */
+export type Fitting = (design: Design, level: number, coat: Finish, kind: TowerKind, foot: number) => void;
 /** How the tower of a builder looks. */
 export interface Look {
   /** Every weapon has its own coat, so it is known by colour as well as by outline. */
