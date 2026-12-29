@@ -80,6 +80,17 @@ export function storm(game: Game, at: Point, { what, radius, share, time }: { wh
   for (const t of game.state.towers) if (dist(t, at) <= radius && (t[what]?.share ?? 0) <= share) t[what] = { share, left: Math.max(time * fitOf(game.mission, t.kind).stun, t[what]?.left ?? 0) };
 }
 
+/** Who on the board shields or links others. Every hit asks, and most waves have nobody who does, so it is looked up once per list: a tick makes a new one, and within a tick it only grows. */
+const helpers = new WeakMap<Alien[], { count: number; weavers: Alien[]; binders: Alien[] }>();
+function helpersOf({ state: { aliens } }: Game) {
+  let now = helpers.get(aliens);
+  if (now?.count !== aliens.length) {
+    now = { count: aliens.length, weavers: aliens.filter((a) => ALIENS[a.kind].shield), binders: aliens.filter((a) => ALIENS[a.kind].link) };
+    helpers.set(aliens, now);
+  }
+  return now;
+}
+
 /** Share of the damage an Ashweaver nearby keeps off. Weavers and bosses get none, so killing the weaver first always pays. */
 export function shieldOn(game: Game, alien: Alien) {
   const { shield: own, phases } = ALIENS[alien.kind];
@@ -87,9 +98,9 @@ export function shieldOn(game: Game, alien: Alien) {
   const { map } = game.mission;
   let at: Point | undefined;
   let share = 0;
-  for (const other of game.state.aliens) {
-    const { shield } = ALIENS[other.kind];
-    if (!shield || other.hp <= 0 || shield.share <= share) continue;
+  for (const other of helpersOf(game).weavers) {
+    const shield = ALIENS[other.kind].shield!;
+    if (other.hp <= 0 || shield.share <= share) continue;
     at ??= pointAt(map, alien.distance);
     if (dist(at, pointAt(map, other.distance)) <= shield.radius) share = shield.share;
   }
@@ -100,19 +111,67 @@ export function shieldOn(game: Game, alien: Alien) {
 export const veilOn = (alien: Alien) => (alien.slow || (alien.stun?.left ?? 0) > 0 ? 0 : (ALIENS[alien.kind].veil ?? 0));
 
 const NONE = { others: [] as Alien[], share: 0 };
-/** Whom a Binder nearby makes take a share of the damage. Binders and bosses stay out of it, so killing the Binder first always pays. */
-export function linkedTo(game: Game, alien: Alien) {
-  const { link: own, phases } = ALIENS[alien.kind];
-  if (own || phases || !game.state.aliens.some((a) => ALIENS[a.kind].link && a.hp > 0)) return NONE;
-  const binders = game.state.aliens.filter((a) => a.hp > 0 && ALIENS[a.kind].link);
+const linkable = ({ kind }: Alien) => !ALIENS[kind].link && !ALIENS[kind].phases;
+
+/** What stays true from the moment all have moved until the tick is over: who stands near whom. */
+interface Standing {
+  /** How many Binders there were when `near` was filled. */
+  binders: number;
+  near: Map<Alien, Alien[]>;
+  /** Who can share a hit, and where, of the first `seen` aliens. */
+  bodies: { alien: Alien; at: Point }[];
+  seen: number;
+  /** Per Binder all in its reach, of the first `seen` bodies. */
+  crowds: Map<Alien, { seen: number; crowd: Alien[] }>;
+}
+const standing = new WeakMap<Alien[], Standing>();
+/** Nobody moves for the rest of this tick, so `linkedTo` may remember who is near whom. The next tick has a new list and with it a clean slate. */
+export const settle = ({ state }: Game) => void standing.set(state.aliens, fresh());
+const fresh = (): Standing => ({ binders: 0, near: new Map(), bodies: [], seen: 0, crowds: new Map() });
+
+/** Binders in whose reach an alien is, the oldest first; some may be dead. */
+function bindersNear(game: Game, alien: Alien, binders: Alien[]) {
   const { map } = game.mission;
   const at = pointAt(map, alien.distance);
-  const binder = binders.find((b) => dist(at, pointAt(map, b.distance)) <= ALIENS[b.kind].link!.radius);
-  if (!binder) return NONE;
-  const { radius, share } = ALIENS[binder.kind].link!;
+  return binders.filter((b) => dist(at, pointAt(map, b.distance)) <= ALIENS[b.kind].link!.radius);
+}
+/** Who can share a hit in reach of a Binder; some may be dead. Those born since the last question are added. */
+function crowdOf(game: Game, binder: Alien, now: Standing) {
+  const { aliens } = game.state;
+  const { map } = game.mission;
+  for (; now.seen < aliens.length; now.seen++) {
+    const alien = aliens[now.seen];
+    if (linkable(alien) && !isBelow(alien)) now.bodies.push({ alien, at: pointAt(map, alien.distance) });
+  }
+  let known = now.crowds.get(binder);
+  if (!known) now.crowds.set(binder, (known = { seen: 0, crowd: [] }));
+  if (known.seen === now.bodies.length) return known.crowd;
+  const { radius } = ALIENS[binder.kind].link!;
   const center = pointAt(map, binder.distance);
-  const others = game.state.aliens.filter((a) => a !== alien && a.hp > 0 && !a.crust && !ALIENS[a.kind].link && !ALIENS[a.kind].phases && !isBelow(a) && dist(center, pointAt(map, a.distance)) <= radius);
-  return { others, share };
+  for (; known.seen < now.bodies.length; known.seen++) {
+    const { alien, at } = now.bodies[known.seen];
+    if (dist(center, at) <= radius) known.crowd.push(alien);
+  }
+  return known.crowd;
+}
+
+/** Whom a Binder nearby makes take a share of the damage. Binders and bosses stay out of it, so killing the Binder first always pays. */
+export function linkedTo(game: Game, alien: Alien) {
+  const { binders } = helpersOf(game);
+  if (!binders.length || !linkable(alien)) return NONE;
+  const now = standing.get(game.state.aliens) ?? fresh();
+  if (now.binders !== binders.length) {
+    now.binders = binders.length;
+    now.near.clear();
+  }
+  let near = now.near.get(alien);
+  if (!near) {
+    near = bindersNear(game, alien, binders);
+    now.near.set(alien, near);
+  }
+  const binder = near.find((b) => b.hp > 0);
+  if (!binder) return NONE;
+  return { others: crowdOf(game, binder, now).filter((a) => a !== alien && a.hp > 0 && !a.crust), share: ALIENS[binder.kind].link!.share };
 }
 
 /** How fast gravity drags, in cells per second, and what is left of a flyer's speed on the ground. */
@@ -146,8 +205,8 @@ export function moveAliens(game: Game, dt: number) {
       alien.slow.left -= dt;
       if (alien.slow.left <= 0) alien.slow = undefined;
     }
-    // Bosses are too big to regrow at the full rate.
-    if (regrow) alien.hp = Math.min(alien.maxHp, alien.hp + alien.maxHp * regrow * (phase ? 0.15 : 1) * dt);
+    // Bosses are too big to regrow at the full rate, and never back into the phase before.
+    if (regrow) alien.hp = Math.min(alien.maxHp * (phase?.below ?? 1), alien.hp + alien.maxHp * regrow * (phase ? 0.15 : 1) * dt);
     if (alien.crack && (alien.crack.left -= dt) <= 0) alien.crack = undefined;
     if (alien.spores && (alien.spores.left -= dt) <= 0) alien.spores = undefined;
     if (alien.stun) {

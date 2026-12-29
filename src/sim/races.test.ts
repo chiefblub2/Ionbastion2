@@ -3,12 +3,13 @@ import { ALIENS } from "../content/aliens";
 import { parseMap } from "../content/maps";
 import { builderOf } from "../content/builders";
 import { kindsIn } from "../content/race";
-import { hardshipOf, layerOf, moveAliens, spawn } from "./aliens";
+import { modsOf } from "../content/relics";
+import { hardshipOf, layerOf, linkedTo, moveAliens, phaseOf, settle, spawn } from "./aliens";
 import { damage } from "./combat";
 import { attack } from "./fire";
 import { Game, STEP } from "./game";
 import { hold } from "./mutation";
-import type { Alien, AlienKind, TowerKind } from "./types";
+import type { Alien, AlienKind, RelicKind, TowerKind } from "./types";
 
 const map = parseMap("t", "T", "................i....r.\nN=====================C\n.......................");
 function field(tower: TowerKind | undefined, at: { x: number; y: number }, ...aliens: [AlienKind, number][]) {
@@ -151,4 +152,65 @@ test("hits from an ice cell slow, kills from a ruin pay more", () => {
 test("the waves of a mission name everyone who can show up", () => {
   expect(kindsIn([[{ alien: "warden", count: 1, interval: 1, delay: 0 }]]).sort()).toEqual(["frostling", "frostwing", "revenant", "warden"]);
   expect(kindsIn([[{ alien: "carrier", count: 1, interval: 1, delay: 0 }]])).toContain(ALIENS.carrier.split!.alien);
+});
+
+test("an alien dies once, even when a neighbour dies of its share and bursts onto it", () => {
+  for (const relics of [[], ["chain"]] as RelicKind[][]) {
+    const { game, aliens: [, carrier, larva] } = field(undefined, BESIDE, ["binder", 5], ["carrier", 5.1], ["larva", 5.2]);
+    game.mission.mods = modsOf(relics);
+    carrier.hp = 20;
+    larva.hp = 1;
+    larva.maxHp = 400;
+    if (!relics.length) larva.spores = { share: 2, radius: 1.1, left: 4, source: 0 };
+    game.drain();
+    const { ore } = game.state;
+    hurt(game, carrier, 10);
+    const deaths = game.drain().filter((e) => e.type === "death");
+    const dead = deaths.map((e) => e.alien);
+    expect(dead).toEqual(expect.arrayContaining([carrier.id, larva.id]));
+    expect(new Set(dead).size).toBe(dead.length);
+    expect(game.state.ore - ore).toBe(deaths.reduce((sum, e) => sum + e.bounty, 0));
+    expect(game.state.aliens.filter((a) => a.kind === ALIENS.carrier.split!.alien)).toHaveLength(ALIENS.carrier.split!.count);
+  }
+});
+
+test("a boss that regenerates never falls back into the phase before", () => {
+  for (const kind of (Object.keys(ALIENS) as AlienKind[]).filter((k) => ALIENS[k].phases)) {
+    const { phases } = ALIENS[kind];
+    const { game, aliens: [boss] } = field(undefined, BESIDE, [kind, 2]);
+    game.mission.swarm = { regrowth: 3 };
+    boss.hp = boss.maxHp;
+    const seen: number[] = [];
+    for (let i = 1; i < phases!.length; i++) {
+      // Just past the threshold, then time to regenerate and a scratch, again and again.
+      boss.hp = boss.maxHp * phases![i].below + 1;
+      for (let n = 0; n < 10; n++) {
+        boss.crust = undefined;
+        damage(game, boss, { amount: 20, type: "kinetic", source: 0, overTime: true });
+        expect(phaseOf(boss), kind).toBe(phases![i]);
+        boss.distance = 2;
+        run(game, 1);
+        expect(phaseOf(boss), kind).toBe(phases![i]);
+      }
+      seen.push(...game.drain().flatMap((e) => (e.type === "phase" ? [e.phase] : [])));
+    }
+    expect(seen).toEqual([2, 3]);
+  }
+});
+
+test("a Binder finds the same neighbours in the middle of a tick as at any other time", () => {
+  const { game, aliens } = field(undefined, BESIDE, ["binder", 4], ["ravager", 4.4], ["binder", 5], ["carrier", 5.1], ["shade", 6], ["ravager", 9]);
+  const links = () => game.state.aliens.map((a) => linkedTo(game, a).others.map((o) => o.id));
+  const free = links();
+  expect(free.flat().length).toBeGreaterThan(0);
+  settle(game);
+  expect(links()).toEqual(free);
+  // Whoever dies or is born after that counts at once.
+  damage(game, aliens[3], { amount: 1e6, type: "acid", source: 0, overTime: true, shared: true });
+  damage(game, aliens[0], { amount: 1e6, type: "acid", source: 0, overTime: true });
+  const settled = links();
+  game.state.aliens = [...game.state.aliens];
+  expect(settled).toEqual(links());
+  expect(settled.flat()).toContain(game.state.aliens.at(-1)!.id);
+  expect(settled.flat()).not.toContain(aliens[3].id);
 });

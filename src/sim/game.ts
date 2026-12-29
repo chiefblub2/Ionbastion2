@@ -2,7 +2,7 @@ import { towersOf } from "../content/builders";
 import { TOWERS } from "../content/towers";
 import { DRILL, EARLY_BONUS, LEVELS, WAVE_BONUS } from "../content/economy";
 import { BASE_MODS } from "../content/relics";
-import { moveAliens, spawn } from "./aliens";
+import { moveAliens, settle, spawn } from "./aliens";
 import { buildPrice, moveShells, tickAcid, towerStats } from "./combat";
 import { attack } from "./fire";
 import { relink } from "./links";
@@ -130,7 +130,11 @@ export class Game {
         const cost = buildPrice(this.mission, c.tower);
         if (!this.pay(cost)) return no("no-ore");
         const id = s.nextId++;
-        s.towers.push({ id, kind: c.tower, x: c.x, y: c.y, level: this.mission.mods?.start?.level ?? 1, cooldown: 0, spent: cost, priority: TOWERS[c.tower].priority ?? "first", damageDealt: 0, kills: 0, aim: undefined, stunned: undefined, cold: undefined, dust: undefined, shots: undefined, charged: undefined, charge: undefined, links: undefined, lost: undefined });
+        const level = this.mission.mods?.start?.level ?? 1;
+        const { attack: sort, interval } = towerStats(this.mission, { kind: c.tower, level, x: c.x, y: c.y });
+        // During a wave a tower has to load first. Ready at once, one sold and built again would fire as fast as the player can press.
+        const loading = s.status === "wave";
+        s.towers.push({ id, kind: c.tower, x: c.x, y: c.y, level, cooldown: loading ? interval : 0, spent: cost, priority: TOWERS[c.tower].priority ?? "first", damageDealt: 0, kills: 0, aim: undefined, stunned: undefined, cold: undefined, dust: undefined, shots: undefined, charged: undefined, charge: loading && sort.kind === "gate" ? { left: 0, next: interval } : undefined, links: undefined, lost: undefined });
         relink(this);
         this.emit({ type: "build", at: { x: c.x, y: c.y } });
         return { ok: true, id };
@@ -204,6 +208,7 @@ export class Game {
       spawn(this, s.spawns.shift()!.alien);
     }
     moveAliens(this, STEP);
+    settle(this);
     tickAcid(this, STEP);
     moveShells(this, STEP);
     moveTraps(this, STEP);

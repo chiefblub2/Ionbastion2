@@ -8,6 +8,7 @@ import type { Game } from "./game";
 import { burn, relay } from "./links";
 import { hold, infect, swarmChill } from "./mutation";
 import { dist, pointAt } from "./path";
+import { countDown } from "./timer";
 import { hasRobots, lead } from "./troops";
 import { lay, leaveCloud, placeFor, throwBlade } from "./traps";
 import type { Alien, Attack, Point, Tower, TowerLevel } from "./types";
@@ -27,7 +28,7 @@ export function attack(game: Game, dt: number) {
     }
     // Cold lets time pass slower for a tower, whatever it counts.
     const pass = dt * (1 - cold);
-    tower.cooldown = Math.max(0, tower.cooldown - pass);
+    tower.cooldown = countDown(tower.cooldown, pass);
     const { attack: sort } = TOWERS[tower.kind].levels[0];
     const flight = hasDrones(sort) || hasRobots(sort);
     // A gate loads all the time, also in the pause after a shock.
@@ -51,7 +52,7 @@ export function attack(game: Game, dt: number) {
         tower.cooldown = 0.5;
         continue;
       }
-      tower.cooldown = stats.interval;
+      tower.cooldown += stats.interval;
       count(game, tower, () => {
         const place = placeFor(game, tower, stats.range, most);
         if (place !== undefined) lay(game, tower, place);
@@ -62,7 +63,7 @@ export function attack(game: Game, dt: number) {
     const wants = WANTS[stats.attack.kind] as ((a: Alien, s: Attack) => boolean) | undefined;
     const target = pick(game, tower, TOWERS[tower.kind].targets, stats.range, at, wants && ((a) => wants(a, stats.attack)), min);
     if (!target) continue;
-    tower.cooldown = stats.attack.kind === "gate" ? GATE_PACE : stats.interval;
+    tower.cooldown += stats.attack.kind === "gate" ? GATE_PACE : stats.interval;
     tower.aim = at(target);
     // A shot repeated by a relic costs no charge.
     if (stats.attack.kind === "gate") (tower.charge ??= { left: stats.attack.count, next: stats.interval }).left--;
