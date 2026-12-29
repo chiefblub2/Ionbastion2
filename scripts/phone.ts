@@ -6,7 +6,7 @@ import { onPaper, wayInto, homeRun } from "../src/run/sample";
 import type { Game } from "../src/sim/game";
 import type { BoardView } from "../src/render/view";
 import type { Command } from "../src/sim/types";
-import { launch, pause } from "./browser";
+import { launch, pause, windowOf } from "./browser";
 
 /**
  * Plays with real fingers on phone sizes and walks through the menus (`npm run dev` running). Fails when the interface
@@ -41,13 +41,12 @@ function screens() {
 }
 
 async function open(width: number, height: number, notch: number, angle?: number) {
-  const context = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true });
-  context.setDefaultTimeout(30000);
+  const context = await windowOf(browser, { viewport: { width, height }, hasTouch: true, isMobile: true });
   const page = await context.newPage();
   await page.addInitScript((angle) => Object.defineProperty(window, "orientation", { get: () => (innerWidth > innerHeight ? angle : 0) }), angle ?? 0);
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
-  await page.goto("http://localhost:4180/?quality=low", { timeout: 60000 });
+  await page.goto("http://localhost:4180/?quality=low");
   await page.waitForFunction("window.__xeno");
   // Software WebGL is slow: a picture is drawn only when one is taken.
   await page.evaluate(() => {
@@ -184,7 +183,7 @@ async function mission(width: number, height: number, notch: number, angle: numb
   await page.tap('[data-tool="railgun"]');
   await tap(spots[0]);
   assert.equal((await state()).towers.length, 0, "the first tap already built");
-  await page.locator(".confirm").waitFor({ timeout: 4000 });
+  await page.locator(".confirm").waitFor();
   await shot("place");
   await tap(spots[0]);
   assert.equal((await state()).towers.length, 1, "the second tap does not build");
@@ -226,7 +225,7 @@ async function mission(width: number, height: number, notch: number, angle: numb
   await tap(spots[2]);
   await page.tap(".confirm");
   await tap(spots[2]);
-  await page.locator(".card").waitFor({ timeout: 4000 });
+  await page.locator(".card").waitFor();
   assert.deepEqual(await flaws(page), []);
   const buttons = await page.locator(".card .acts button").all();
   for (const b of buttons) assert.ok((await b.boundingBox())!.y + 44 <= height - (notch ? 21 : 0), "a button of the card lies below the screen");
@@ -237,11 +236,11 @@ async function mission(width: number, height: number, notch: number, angle: numb
   assert.equal((await state()).towers.at(-1)!.level, 2);
   await page.tap('[data-a="close"]');
   await page.tap(".wave");
-  await page.locator(".forecast").waitFor({ timeout: 4000 });
+  await page.locator(".forecast").waitFor();
   await shot("forecast");
   await page.tap('[data-a="more"]');
   assert.ok(!(await page.locator(".forecast").isVisible()));
-  await page.locator('[data-a="menu"] >> nth=0').waitFor({ timeout: 4000 });
+  await page.locator('[data-a="menu"] >> nth=0').waitFor();
   assert.deepEqual(await flaws(page), []);
   await shot("more");
   await tap({ x: 18, y: 1 });
@@ -254,7 +253,7 @@ async function mission(width: number, height: number, notch: number, angle: numb
   const { tick } = await state();
   await pause(page, 400);
   assert.equal((await state()).tick, tick, "the mission runs on while the phone is upright");
-  await page.locator(".turn").waitFor({ timeout: 4000 });
+  await page.locator(".turn").waitFor();
   if (height === 340) await picture(page, "upright-mission");
   await page.setViewportSize({ width, height });
   await page.waitForFunction((t) => (window as never as Hook).__xeno.game.state.tick > t, tick);
@@ -281,7 +280,7 @@ async function mission(width: number, height: number, notch: number, angle: numb
     for (let i = 5 * 20 + 6; ; i++) if (!game.blocked(i % 20, Math.floor(i / 20))) return command({ type: "build", tower: "acid", x: i % 20, y: Math.floor(i / 20) }) && { x: i % 20, y: Math.floor(i / 20) };
   });
   await tap(spot as { x: number; y: number });
-  await page.locator(".card .verdict").waitFor({ timeout: 4000 });
+  await page.locator(".card .verdict").waitFor();
   assert.ok(!(await page.locator(".news").isVisible()));
   assert.deepEqual(await flaws(page), []);
   for (const b of await page.locator(".card .acts button").all()) assert.ok((await b.boundingBox())!.y + 44 <= height - (notch ? 21 : 0), "a button of the full card lies below the screen");
@@ -329,7 +328,7 @@ async function guide(width: number, height: number, notch: number, angle?: numbe
     if (await next.count()) {
       // The wave's window is read alone.
       await page.tap(".learning");
-      await page.locator(".forecast").waitFor({ timeout: 4000 });
+      await page.locator(".forecast").waitFor();
       await pause(page, 200);
       await look("forecast");
       await page.tap(".wave");
@@ -348,7 +347,7 @@ async function guide(width: number, height: number, notch: number, angle?: numbe
     await page.touchscreen.tap(x, y);
     await pause(page, 200);
     if (placing) {
-      await page.locator(".confirm").waitFor({ timeout: 4000 });
+      await page.locator(".confirm").waitFor();
       await page.touchscreen.tap(x, y);
     } else if (await page.locator(".card").isVisible()) {
       await look("card");

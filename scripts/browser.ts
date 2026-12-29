@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { type Page, chromium } from "playwright-core";
+import { type Browser, type BrowserContextOptions, type Page, chromium } from "playwright-core";
 import { BUILDER_IDS } from "../src/content/builders";
 import { RACES } from "../src/content/races";
 
@@ -24,4 +24,11 @@ export const experienced = (page: Page) => {
 export async function pause(page: Page, ms: number) {
   await page.waitForTimeout(ms);
   await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => done())))));
+}
+
+/** A window of its own. What is waited for may take long: with software WebGL and few processors a page alone can need half a minute to load. */
+export async function windowOf(browser: Browser, options: BrowserContextOptions) {
+  const context = await browser.newContext(options);
+  context.setDefaultTimeout(120000);
+  return context;
 }

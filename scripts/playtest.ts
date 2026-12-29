@@ -14,7 +14,7 @@ import { BUILDERS, BUILDER_IDS } from "../src/content/builders";
 import { RACES, RACE_IDS } from "../src/content/races";
 import { choose, meet, newRun, takeRelic } from "../src/run/run";
 import { type RunRecord, newRecord, settle } from "../src/run/record";
-import { launch, pause } from "./browser";
+import { launch, pause, windowOf } from "./browser";
 
 /** Plays a whole run through the interface with real mouse and keyboard input (`npm run dev` running). Fails on any page error. Prints how long every step took. `-- acts` (or one, `-- act1` to `-- act3`, for small machines), `-- builders`, `-- races`, `-- faults`, `-- saves`, `-- keys` or `-- events` runs one part. `TRACE=<folder>` writes down what the checks of saves and events have seen. */
 type Hook = { __xeno: { game: Game; view: BoardView; go(run: Run): void } };
@@ -42,8 +42,7 @@ await browser.close();
 
 /** A window with the game and everything a player does in it. */
 async function open(run?: Run) {
-  const page = await (await browser.newContext({ viewport: { width: 960, height: 600 }, permissions: ["clipboard-read", "clipboard-write"] })).newPage();
-  page.setDefaultNavigationTimeout(60000);
+  const page = await (await windowOf(browser, { viewport: { width: 960, height: 600 }, permissions: ["clipboard-read", "clipboard-write"] })).newPage();
   if (run) await page.addInitScript((text) => localStorage.getItem("xeno:run") ?? localStorage.setItem("xeno:run", text), JSON.stringify(run));
   // Set as soon as the page offers the game, so a reload draws nothing either.
   await page.addInitScript(() => {
@@ -193,7 +192,7 @@ async function colony({ recorded, page, errors, reload, settle, state, click, fi
   await page.keyboard.press("Space");
   await page.waitForFunction((t) => (window as never as Hook).__xeno.game.state.tick > t, tick);
   step("wave starts, pauses and resumes");
-  await page.waitForFunction(() => (window as never as Hook).__xeno.game.state.mined > 0, null, { timeout: 20000 });
+  await page.waitForFunction(() => (window as never as Hook).__xeno.game.state.mined > 0);
   step("the drill pays ore");
 
   await page.keyboard.press("Space");
@@ -238,7 +237,7 @@ async function colony({ recorded, page, errors, reload, settle, state, click, fi
   await kill(0);
   await page.waitForFunction(() => (window as never as Hook).__xeno.game.state.status === "ready");
   // The game counts at most a tenth of a second per picture, so slow pictures make this take longer.
-  await page.waitForFunction(() => !(window as never as { __xeno: { view: { crowd: { dying: unknown[] } } } }).__xeno.view.crowd.dying.length, null, { timeout: 30000 });
+  await page.waitForFunction(() => !(window as never as { __xeno: { view: { crowd: { dying: unknown[] } } } }).__xeno.view.crowd.dying.length);
   // That acid was not the player's.
   await page.evaluate(() => void ((window as never as Hook).__xeno.game.state.dealt.acid = 0));
   step("the last alien of a wave dissolves, a pause keeps it");
@@ -347,7 +346,7 @@ async function colony({ recorded, page, errors, reload, settle, state, click, fi
     s.aliens = [];
   });
   await page.waitForFunction(() => /Next wave in/.test(document.querySelector('footer [data-a="wave"]')!.textContent!));
-  await page.waitForFunction(() => (window as never as Hook).__xeno.game.state.wave === 3, null, { timeout: 60000 });
+  await page.waitForFunction(() => (window as never as Hook).__xeno.game.state.wave === 3);
   await page.keyboard.press("t");
   await settle(150);
   assert.equal(await page.locator('[data-a="auto"].active').count(), 0);
@@ -702,7 +701,7 @@ async function builders({ page, errors, reload, settle, state, step, recorded }:
     await page.waitForFunction(() => {
       const s = (window as never as Hook).__xeno.game.state;
       return s.tick > 450 || (s.wave === 1 && s.status === "ready");
-    }, null, { timeout: 60000 });
+    });
     await settle(200);
     // The script gave ore away, which no journal knows: only what the game does with it is compared.
     assert.ok((await state()).towers.some((t) => t.damageDealt > 0), `${id} hurts nothing`);
@@ -796,7 +795,7 @@ async function races({ page, errors, settle, state, step, end }: Awaited<ReturnT
       s.aliens = [{ id: 9999, kind: boss, hp: 4e5, maxHp: 1e6, distance: 6, pace: 1, act: 1 }] as never;
     }, boss);
     const { tick } = await state();
-    await page.waitForFunction((t) => (window as never as Hook).__xeno.game.state.tick > t + 150, tick, { timeout: 60000 });
+    await page.waitForFunction((t) => (window as never as Hook).__xeno.game.state.tick > t + 150, tick);
     assert.ok(await page.locator(".boss").isVisible(), `${race}: no bar for the boss`);
     assert.equal((await state()).aliens.some((a) => a.kind === boss), true);
     await end("won");
@@ -991,7 +990,7 @@ async function visitor() {
     console.log(`ok ${what} ${((performance.now() - last) / 1000).toFixed(1)} s`);
     last = performance.now();
   };
-  const context = await browser.newContext({ viewport: { width: 960, height: 600 } });
+  const context = await windowOf(browser, { viewport: { width: 960, height: 600 } });
   const faults: string[] = [];
   const visit = async (query = "", referer?: string) => {
     const page = await context.newPage();
@@ -1009,7 +1008,7 @@ async function visitor() {
       await load();
       await page.waitForFunction("window.__xeno && window.adobeDataLayer.getState && seen.some((e) => e.event === 'app.ready')");
     };
-    await go(() => page.goto(`http://localhost:4180/${query}`, { referer, timeout: 60000 }));
+    await go(() => page.goto(`http://localhost:4180/${query}`, { referer }));
     const seen = async <K extends EventName>(name?: K) => ((await page.evaluate("seen")) as Seen[]).filter((e) => !name || e.event === name);
     /** The one event of its kind. The game tells most of them with its next picture, which may take a while on a busy machine. */
     const only = async (name: EventName) => {
@@ -1183,7 +1182,7 @@ async function others({ visit, step, faults, context }: Awaited<ReturnType<typeo
   step("test missions are marked and leave the player's run alone");
 
   // Recordings of the first version stay until they are deleted.
-  await test.page.goto("http://localhost:4180/?quality=low", { timeout: 60000 });
+  await test.page.goto("http://localhost:4180/?quality=low");
   await test.page.evaluate(() => localStorage.setItem("xeno:telemetry", JSON.stringify({ game: "ion-bastion-2-xeno", schema: 1, version: "0", state: {}, events: [{ event: "app.error", page: { fullUrl: "https://chiefblub2.github.io/Ionbastion2/?utm_source=Facebok" }, eventInfo: { time: Date.now(), message: "secret words" } }] })));
   const panel = await visit(`?telemetry&quality=low&utm_source=reddit`);
   await panel.page.click(".telemetry .chip");
@@ -1234,7 +1233,7 @@ async function starts() {
   const began = performance.now();
   const seen: Record<string, Entry[]> = {};
   for (const [name, graphics, broken] of [["graphics", true, false], ["no graphics", false, false], ["graphics, a broken tool", true, true], ["no graphics, a broken tool", false, true]] as const) {
-    const context = await browser.newContext({ viewport: { width: 960, height: 600 } });
+    const context = await windowOf(browser, { viewport: { width: 960, height: 600 } });
     const page = await context.newPage();
     await page.addInitScript(([graphics, broken]) => {
       if (!graphics) HTMLCanvasElement.prototype.getContext = () => null as never;
@@ -1251,7 +1250,7 @@ async function starts() {
         return Array.prototype.push.apply(layers, items);
       };
     }, [graphics, broken] as const);
-    await page.goto("http://localhost:4180/?quality=low", { timeout: 60000 });
+    await page.goto("http://localhost:4180/?quality=low");
     if (graphics) await page.waitForFunction("seen.some((e) => e.event === 'app.ready')");
     else await page.waitForFunction("seen.some((e) => e.event === 'app.error')");
     await pause(page, 500);
@@ -1329,7 +1328,7 @@ async function saves() {
   const errors: string[] = [];
   const log: Record<string, unknown> = {};
   const device = async (kept: Record<string, unknown> = {}) => {
-    const context = await browser.newContext({ viewport: { width: 960, height: 600 } });
+    const context = await windowOf(browser, { viewport: { width: 960, height: 600 } });
     const tab = async () => {
       const page = await context.newPage();
       page.on("pageerror", (e) => errors.push(e.message));
@@ -1354,7 +1353,7 @@ async function saves() {
         Object.defineProperty(window, "__xeno", { get: () => xeno, set: (v) => (Object.getPrototypeOf((xeno = v).view.stage).render = () => {}) });
       }, kept);
       const ready = () => page.waitForFunction("window.__xeno && window.adobeDataLayer?.some?.((e) => e.event === 'app.ready')");
-      await page.goto("http://localhost:4180/?quality=low", { timeout: 60000 });
+      await page.goto("http://localhost:4180/?quality=low");
       await ready();
       const go = (run: Run) => page.evaluate((run) => (window as never as Hook).__xeno.go(run), run);
       const fail = (...faults: number[]) => page.evaluate((faults) => sessionStorage.setItem("faults", JSON.stringify(faults)), faults);
