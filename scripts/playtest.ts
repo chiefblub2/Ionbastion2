@@ -1015,7 +1015,9 @@ async function visitor() {
     };
     await go(() => page.goto(`http://localhost:4180/${query}`, { referer, timeout: 60000 }));
     const seen = async <K extends EventName>(name?: K) => ((await page.evaluate("seen")) as Seen[]).filter((e) => !name || e.event === name);
+    /** The one event of its kind. The game tells most of them with its next picture, which may take a while on a busy machine. */
     const only = async (name: EventName) => {
+      await page.waitForFunction((name) => (window as never as { seen: Entry[] }).seen.some((e) => e.event === name), name).catch(() => {});
       const all = await seen(name);
       assert.equal(all.length, 1, `${all.length} times ${name}`);
       return all[0];
@@ -1023,6 +1025,7 @@ async function visitor() {
     const click = async (...buttons: string[]) => {
       for (const b of buttons) await page.click(b);
       await page.waitForTimeout(300);
+      await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
     };
     /** Every event fulfils its contract, and they are numbered without a gap. */
     const sound = async () => {
