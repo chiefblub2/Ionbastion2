@@ -4,7 +4,7 @@ import { parseMap } from "../content/maps";
 import { builderOf } from "../content/builders";
 import { kindsIn } from "../content/race";
 import { modsOf } from "../content/relics";
-import { hardshipOf, layerOf, moveAliens, phaseOf, spawn } from "./aliens";
+import { hardshipOf, layerOf, linkedTo, moveAliens, phaseOf, settle, spawn } from "./aliens";
 import { damage } from "./combat";
 import { attack } from "./fire";
 import { Game, STEP } from "./game";
@@ -196,4 +196,21 @@ test("a boss that regenerates never falls back into the phase before", () => {
     }
     expect(seen).toEqual([2, 3]);
   }
+});
+
+test("a Binder finds the same neighbours in the middle of a tick as at any other time", () => {
+  const { game, aliens } = field(undefined, BESIDE, ["binder", 4], ["ravager", 4.4], ["binder", 5], ["carrier", 5.1], ["shade", 6], ["ravager", 9]);
+  const links = () => game.state.aliens.map((a) => linkedTo(game, a).others.map((o) => o.id));
+  const free = links();
+  expect(free.flat().length).toBeGreaterThan(0);
+  settle(game);
+  expect(links()).toEqual(free);
+  // Whoever dies or is born after that counts at once.
+  damage(game, aliens[3], { amount: 1e6, type: "acid", source: 0, overTime: true, shared: true });
+  damage(game, aliens[0], { amount: 1e6, type: "acid", source: 0, overTime: true });
+  const settled = links();
+  game.state.aliens = [...game.state.aliens];
+  expect(settled).toEqual(links());
+  expect(settled.flat()).toContain(game.state.aliens.at(-1)!.id);
+  expect(settled.flat()).not.toContain(aliens[3].id);
 });

@@ -2,7 +2,7 @@ import { towersOf } from "../content/builders";
 import { TOWERS } from "../content/towers";
 import { DRILL, EARLY_BONUS, LEVELS, WAVE_BONUS } from "../content/economy";
 import { BASE_MODS } from "../content/relics";
-import { moveAliens, spawn } from "./aliens";
+import { moveAliens, settle, spawn } from "./aliens";
 import { buildPrice, moveShells, tickAcid, towerStats } from "./combat";
 import { attack } from "./fire";
 import { relink } from "./links";
@@ -208,6 +208,7 @@ export class Game {
       spawn(this, s.spawns.shift()!.alien);
     }
     moveAliens(this, STEP);
+    settle(this);
     tickAcid(this, STEP);
     moveShells(this, STEP);
     moveTraps(this, STEP);

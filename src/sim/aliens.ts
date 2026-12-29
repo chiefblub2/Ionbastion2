@@ -111,19 +111,67 @@ export function shieldOn(game: Game, alien: Alien) {
 export const veilOn = (alien: Alien) => (alien.slow || (alien.stun?.left ?? 0) > 0 ? 0 : (ALIENS[alien.kind].veil ?? 0));
 
 const NONE = { others: [] as Alien[], share: 0 };
-/** Whom a Binder nearby makes take a share of the damage. Binders and bosses stay out of it, so killing the Binder first always pays. */
-export function linkedTo(game: Game, alien: Alien) {
-  const { link: own, phases } = ALIENS[alien.kind];
-  const { binders } = helpersOf(game);
-  if (own || phases || !binders.length) return NONE;
+const linkable = ({ kind }: Alien) => !ALIENS[kind].link && !ALIENS[kind].phases;
+
+/** What stays true from the moment all have moved until the tick is over: who stands near whom. */
+interface Standing {
+  /** How many Binders there were when `near` was filled. */
+  binders: number;
+  near: Map<Alien, Alien[]>;
+  /** Who can share a hit, and where, of the first `seen` aliens. */
+  bodies: { alien: Alien; at: Point }[];
+  seen: number;
+  /** Per Binder all in its reach, of the first `seen` bodies. */
+  crowds: Map<Alien, { seen: number; crowd: Alien[] }>;
+}
+const standing = new WeakMap<Alien[], Standing>();
+/** Nobody moves for the rest of this tick, so `linkedTo` may remember who is near whom. The next tick has a new list and with it a clean slate. */
+export const settle = ({ state }: Game) => void standing.set(state.aliens, fresh());
+const fresh = (): Standing => ({ binders: 0, near: new Map(), bodies: [], seen: 0, crowds: new Map() });
+
+/** Binders in whose reach an alien is, the oldest first; some may be dead. */
+function bindersNear(game: Game, alien: Alien, binders: Alien[]) {
   const { map } = game.mission;
   const at = pointAt(map, alien.distance);
-  const binder = binders.find((b) => b.hp > 0 && dist(at, pointAt(map, b.distance)) <= ALIENS[b.kind].link!.radius);
-  if (!binder) return NONE;
-  const { radius, share } = ALIENS[binder.kind].link!;
+  return binders.filter((b) => dist(at, pointAt(map, b.distance)) <= ALIENS[b.kind].link!.radius);
+}
+/** Who can share a hit in reach of a Binder; some may be dead. Those born since the last question are added. */
+function crowdOf(game: Game, binder: Alien, now: Standing) {
+  const { aliens } = game.state;
+  const { map } = game.mission;
+  for (; now.seen < aliens.length; now.seen++) {
+    const alien = aliens[now.seen];
+    if (linkable(alien) && !isBelow(alien)) now.bodies.push({ alien, at: pointAt(map, alien.distance) });
+  }
+  let known = now.crowds.get(binder);
+  if (!known) now.crowds.set(binder, (known = { seen: 0, crowd: [] }));
+  if (known.seen === now.bodies.length) return known.crowd;
+  const { radius } = ALIENS[binder.kind].link!;
   const center = pointAt(map, binder.distance);
-  const others = game.state.aliens.filter((a) => a !== alien && a.hp > 0 && !a.crust && !ALIENS[a.kind].link && !ALIENS[a.kind].phases && !isBelow(a) && dist(center, pointAt(map, a.distance)) <= radius);
-  return { others, share };
+  for (; known.seen < now.bodies.length; known.seen++) {
+    const { alien, at } = now.bodies[known.seen];
+    if (dist(center, at) <= radius) known.crowd.push(alien);
+  }
+  return known.crowd;
+}
+
+/** Whom a Binder nearby makes take a share of the damage. Binders and bosses stay out of it, so killing the Binder first always pays. */
+export function linkedTo(game: Game, alien: Alien) {
+  const { binders } = helpersOf(game);
+  if (!binders.length || !linkable(alien)) return NONE;
+  const now = standing.get(game.state.aliens) ?? fresh();
+  if (now.binders !== binders.length) {
+    now.binders = binders.length;
+    now.near.clear();
+  }
+  let near = now.near.get(alien);
+  if (!near) {
+    near = bindersNear(game, alien, binders);
+    now.near.set(alien, near);
+  }
+  const binder = near.find((b) => b.hp > 0);
+  if (!binder) return NONE;
+  return { others: crowdOf(game, binder, now).filter((a) => a !== alien && a.hp > 0 && !a.crust), share: ALIENS[binder.kind].link!.share };
 }
 
 /** How fast gravity drags, in cells per second, and what is left of a flyer's speed on the ground. */

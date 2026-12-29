@@ -65,6 +65,14 @@ interface Hit {
   shared?: boolean;
 }
 
+const ids = new WeakMap<Tower[], Map<number, Tower>>();
+/** The tower a hit came from, if it still stands. */
+function towerOf(towers: Tower[], id: number) {
+  let byId = ids.get(towers);
+  if (byId?.size !== towers.length) ids.set(towers, (byId = new Map(towers.map((t) => [t.id, t]))));
+  return byId.get(id);
+}
+
 /** The single way to hurt an alien. */
 export function damage(game: Game, alien: Alien, { amount, type, source, overTime, echo, shared }: Hit) {
   if (alien.hp <= 0 || alien.ice) return;
@@ -78,8 +86,8 @@ export function damage(game: Game, alien: Alien, { amount, type, source, overTim
     return;
   }
   const before = phaseOf(alien);
-  const tower = s.towers.find((t) => t.id === source);
-  const pierce = tower ? pierceOf(game.mission, tower) : 0;
+  const tower = towerOf(s.towers, source);
+  const pierce = tower && !shared ? pierceOf(game.mission, tower) : 0;
   const factor = shared ? 1 : damageFactor(swarm, type, pierce) * (alien.guard === type ? 1 - (before?.adapt?.share ?? 0) * (1 - pierce) : 1);
   if (!shared) amount *= factor * (1 + (alien.crack?.share ?? 0)) * (1 + (alien.slow ? (mods.freeze ?? 0) + (alien.slow.expose ?? 0) : 0)) * (1 - shieldOn(game, alien)) * (1 - veilOn(alien));
   if (!overTime) amount = Math.max(amount * ARMOR_FLOOR, amount - armorOf(alien, swarm) * (1 - (tower ? fitOf(game.mission, tower.kind).armor : 0)));
