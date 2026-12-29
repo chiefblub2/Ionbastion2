@@ -7,6 +7,8 @@ export interface Quality {
   shadowMap: number;
   ambientOcclusion: boolean;
   bloom: boolean;
+  /** Whether aliens, plants and rocks get simpler models. */
+  coarse?: boolean;
   /** Share of the ground plants. */
   flora: number;
   /** Pixels of a painted surface, pixels per cell of the painted ground, and strength of the mist. */
@@ -16,7 +18,7 @@ export interface Quality {
 }
 
 export const QUALITY: Record<QualityLevel, Quality> = {
-  low: { level: "low", pixelRatio: 1, shadowMap: 1024, ambientOcclusion: false, bloom: false, flora: 0.3, skins: 512, ground: 56, mist: 0.6 },
+  low: { level: "low", pixelRatio: 1, shadowMap: 1024, ambientOcclusion: false, bloom: false, coarse: true, flora: 0.3, skins: 512, ground: 56, mist: 0.6 },
   medium: { level: "medium", pixelRatio: 1.25, shadowMap: 2048, ambientOcclusion: false, bloom: true, flora: 0.65, skins: 512, ground: 72, mist: 1 },
   high: { level: "high", pixelRatio: 2, shadowMap: 4096, ambientOcclusion: true, bloom: true, flora: 1, skins: 1024, ground: 96, mist: 1 },
 };

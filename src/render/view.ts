@@ -63,12 +63,12 @@ export class BoardView implements Players {
     this.fx = new Effects(this.look);
     this.range = new RangeView(this.map);
     this.spots = new SpotView(this.map);
-    this.crowd = new Crowd(this);
+    this.crowd = new Crowd(this, quality.coarse);
     this.units = new Units(this, this.crowd, this.stage.scene);
     this.helpers = new Helpers(this, this.crowd, this.units);
     this.stage.scene.add(
       this.terrain.group,
-      createScenery(this.map, this.terrain.pathDistance, quality.flora),
+      createScenery(this.map, this.terrain.pathDistance, quality.flora, quality.coarse),
       this.nest.group,
       this.core.group,
       ...this.deposits.map((d) => d.group),

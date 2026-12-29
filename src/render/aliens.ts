@@ -1,6 +1,7 @@
 import { BufferAttribute, type BufferGeometry, DynamicDrawUsage, Euler, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, Quaternion, Vector3 } from "three";
 import { ALIENS } from "../content/aliens";
 import type { AlienKind, Swarm as Mutations } from "../sim/types";
+import { coarse } from "./coarse";
 import { mutate } from "./xeno";
 import { type Weights, hue, jointed, leg, walk } from "./bodies/kit";
 import { DUNE_BODIES } from "./bodies/dune";
@@ -583,13 +584,14 @@ export class Swarm {
   private p = new Vector3();
   private s = new Vector3();
 
-  /** `kinds` are made ready at once; anyone else when they first appear. */
-  constructor(kinds: AlienKind[], private mutations: Mutations = {}) {
+  /** `kinds` are made ready at once; anyone else when they first appear. `simple`: with fewer triangles. */
+  constructor(kinds: AlienKind[], private mutations: Mutations = {}, private simple = false) {
     for (const kind of kinds) this.add(kind);
   }
 
   private add(kind: AlienKind) {
-    const g = mutate(BODIES[kind](), ALIENS[kind].size, this.mutations);
+    const full = mutate(BODIES[kind](), ALIENS[kind].size, this.mutations);
+    const g = this.simple ? coarse(full) : full;
     if (!g.attributes.limb) g.setAttribute("limb", new BufferAttribute(new Float32Array(g.attributes.position.count * 4), 4));
     const anim = new InstancedBufferAttribute(new Float32Array(CAPACITY * 4), 4);
     const flash = new InstancedBufferAttribute(new Float32Array(CAPACITY * 3), 3);

@@ -36,10 +36,10 @@ export class Crowd {
   private frozen = new Set<number>();
   readonly dying: { kind: AlienKind; pose: Pose; age: number }[] = [];
 
-  constructor(private board: Board) {
+  constructor(private board: Board, simple = false) {
     const { mission } = board.game;
     this.map = mission.map;
-    this.swarm = new Swarm(kindsIn(mission.waves), mission.swarm);
+    this.swarm = new Swarm(kindsIn(mission.waves), mission.swarm, simple);
   }
 
   dispose() {
