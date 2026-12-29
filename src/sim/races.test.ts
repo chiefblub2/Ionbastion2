@@ -6,11 +6,13 @@ import { kindsIn } from "../content/race";
 import { modsOf } from "../content/relics";
 import { moveAliens } from "./move";
 import { layerOf, phaseOf } from "./alien";
-import { hardshipOf, linkedTo, settle, spawn } from "./aliens";
+import { hardshipOf, rangeNow, linkedTo, settle, spawn } from "./aliens";
 import { damage } from "./combat";
 import { attack } from "./fire";
 import { Game, STEP } from "./game";
 import { hold } from "./mutation";
+import { dist, pointAt } from "./path";
+import { statsOf } from "./stats";
 import type { Alien, AlienKind, RelicKind, TowerKind } from "./types";
 
 const map = parseMap("t", "T", "................i....r.\nN=====================C\n.......................");
@@ -91,6 +93,34 @@ test("cold makes a tower fire slower, dust shortens its reach", () => {
     return game.drain().some((e) => e.type === "rail" && e.hits.includes(game.state.aliens[0].id));
   };
   expect([far(false), far(true)]).toEqual([true, false]);
+});
+
+test("the range a player is shown under dust is the one the tower has", () => {
+  const { game, tower, aliens: [target, caller] } = field("railgun", BESIDE, ["skitter", 7.7], ["dustcaller", 5]);
+  const full = statsOf(game, tower).range;
+  expect(rangeNow(game, tower)).toBeCloseTo(full * (1 - ALIENS.dustcaller.aura!.share));
+  caller.hp = 0;
+  expect(rangeNow(game, tower)).toBe(full);
+  caller.hp = 1e6;
+  for (target.distance = 5; target.distance < 9; target.distance += 0.05) {
+    tower.cooldown = 0;
+    game.drain();
+    attack(game, STEP);
+    const hit = game.drain().some((e) => e.type === "rail" && e.hits[0] === target.id);
+    if (hit) expect(dist(tower, pointAt(game.mission.map, target.distance))).toBeLessThanOrEqual(rangeNow(game, tower));
+  }
+});
+
+test("offspring belongs to the wave of its parent, also when the next one was called early", () => {
+  const born = (last: number) => {
+    const { game, aliens: [parent] } = field(undefined, BESIDE, ["carrier", 5]);
+    game.mission.hpGrowth = 0.3;
+    game.state.wave = last;
+    hurt(game, parent, 1e6);
+    return game.state.aliens.filter((a) => a.kind === ALIENS.carrier.split!.alien).map((a) => [a.wave, a.maxHp]);
+  };
+  expect(born(1).length).toBeGreaterThan(0);
+  expect(born(4)).toEqual(born(1));
 });
 
 test("a Frostwing's death chills towers nearby for a while", () => {

@@ -120,7 +120,7 @@ function die(game: Game, alien: Alien, { type, source, echo }: Hit, tower: Tower
   s.ore += bounty;
   s.income.kills += bounty;
   game.emit({ type: "death", alien: alien.id, kind: alien.kind, at, damage: type, bounty });
-  for (let i = 0; i < (def.split?.count ?? 0); i++) spawn(game, def.split!.alien, alien.distance + 0.25 - i * 0.16);
+  for (let i = 0; i < (def.split?.count ?? 0); i++) spawn(game, def.split!.alien, alien.distance + 0.25 - i * 0.16, alien.wave);
   if (def.remains) storm(game, at, def.remains);
   if (def.flare) {
     silence(game, at, def.flare.radius, def.flare.time);

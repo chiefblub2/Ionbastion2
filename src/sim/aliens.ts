@@ -4,6 +4,7 @@ import { fitOf } from "./fit";
 import type { Game } from "./game";
 import { swarmHp } from "./mutation";
 import { dist, pointAt } from "./path";
+import { statsOf } from "./stats";
 import type { Alien, AlienKind, Hardship, Point, Tower } from "./types";
 
 type Optional<T> = { [K in keyof T]-?: undefined extends T[K] ? K : never }[keyof T];
@@ -13,11 +14,12 @@ const BLANK: Record<Optional<Alien>, undefined> = {
   guard: undefined, adapt: undefined, hurt: undefined, held: undefined, free: undefined, crust: undefined, slow: undefined, acid: undefined, crack: undefined, spores: undefined, stun: undefined, down: undefined, drag: undefined,
 };
 
-export function spawn(game: Game, kind: AlienKind, distance = 0) {
+/** `wave`: which one it belongs to, for how tough it is; the last one started unless it is born of an alien. */
+export function spawn(game: Game, kind: AlienKind, distance = 0, wave = game.state.wave) {
   const s = game.state;
   const { hp: base, heal, phases } = ALIENS[kind];
-  const hp = Math.round(base * (1 + game.mission.hpGrowth * (s.wave - 1)) * swarmHp(game.mission.swarm) * (game.mission.toughness ?? 1) * (phases ? (game.mission.bossHp ?? 1) : 1));
-  const alien: Alien = { id: s.nextId++, kind, hp, maxHp: hp, distance: Math.max(0, distance), pace: 1, act: heal?.interval ?? phases?.[0].brood.every ?? 0, ...BLANK };
+  const hp = Math.round(base * (1 + game.mission.hpGrowth * (wave - 1)) * swarmHp(game.mission.swarm) * (game.mission.toughness ?? 1) * (phases ? (game.mission.bossHp ?? 1) : 1));
+  const alien: Alien = { id: s.nextId++, kind, hp, maxHp: hp, wave, distance: Math.max(0, distance), pace: 1, act: heal?.interval ?? phases?.[0].brood.every ?? 0, ...BLANK };
   const crust = ALIENS[kind].crust ?? phases?.[0].crust?.hits;
   if (crust) alien.crust = crust;
   s.aliens.push(alien);
@@ -32,6 +34,8 @@ export function hardshipOf(game: Game, tower: Tower, callers = callersOf(game)):
   for (const { at, aura } of callers) if (aura.share > worst[aura.what] && dist(at, tower) <= aura.radius) worst[aura.what] = aura.share;
   return worst;
 }
+/** How far a tower reaches right now. */
+export const rangeNow = (game: Game, tower: Tower) => statsOf(game, tower).range * (1 - hardshipOf(game, tower).dust);
 /** Aliens whose neighbourhood is hard on towers. Underground or frozen they do nothing. */
 export function callersOf(game: Game) {
   const callers: { at: Point; aura: NonNullable<(typeof ALIENS)[AlienKind]["aura"]> }[] = [];

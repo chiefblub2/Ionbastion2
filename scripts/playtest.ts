@@ -600,7 +600,7 @@ async function hive({ recorded, page, errors, reload, settle, state, click, find
     const { game } = (window as never as Hook).__xeno;
     const s = game.state;
     s.spawns = [];
-    s.aliens = [{ id: 9999, kind: "hivemind", hp: 5e5, maxHp: 1e6, distance: 4, pace: 1, act: 9, adapt: 0.1, hurt: { shock: 5 } }];
+    s.aliens = [{ id: 9999, kind: "hivemind", hp: 5e5, maxHp: 1e6, wave: 1, distance: 4, pace: 1, act: 9, adapt: 0.1, hurt: { shock: 5 } }];
   });
   await page.waitForFunction(() => /shock damage/.test(document.querySelector(".boss .guard")?.textContent ?? ""));
   step("the boss bar shows what the Hive Mind resists");

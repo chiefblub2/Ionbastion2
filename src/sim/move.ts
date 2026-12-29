@@ -151,7 +151,7 @@ function rage(game: Game, alien: Alien, phase: BossPhase, dt: number) {
   const at = pointAt(game.mission.map, alien.distance);
   if (!alien.act) {
     alien.act = phase.brood.every;
-    for (let i = 0; i < phase.brood.count; i++) spawn(game, phase.brood.alien, alien.distance - 0.3 - i * 0.22);
+    for (let i = 0; i < phase.brood.count; i++) spawn(game, phase.brood.alien, alien.distance - 0.3 - i * 0.22, alien.wave);
     game.emit({ type: "brood", at, alien: alien.id });
   }
   if (phase.crust && !alien.crust) {

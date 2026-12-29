@@ -54,7 +54,7 @@ export function battle(seconds = 18, towers = 40): { at: number; events: GameEve
     if (Math.round(t / STEP) % 9 === 0) {
       const n = Math.round(t / STEP / 9);
       const kind = (["skitter", "gnawer", "skitter", "drifter", "skitter", "broodsac", "burrower", "bulwark"] as const)[n % 8];
-      s.aliens.push({ id: s.nextId++, kind, hp: 260, maxHp: 260, distance: (n * 3.7) % 18, pace: 1, act: 0 });
+      s.aliens.push({ id: s.nextId++, kind, hp: 260, maxHp: 260, wave: 1, distance: (n * 3.7) % 18, pace: 1, act: 0 });
     }
     game.tick();
     const events = game.drain().filter((e) => e.type !== "wave-clear" && e.type !== "end");

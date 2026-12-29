@@ -440,13 +440,19 @@ export class Hud {
     let cellNote = "";
     if ("kind" in unit) {
       const def = TOWERS[unit.kind];
-      const now = towerStats(mission, unit);
-      const up = unit.level < top ? towerStats(mission, { ...unit, level: unit.level + 1 }) : undefined;
+      const hardship = hardshipOf(this.game, unit);
+      /** Dust takes from the range, also after an upgrade. */
+      const statsAt = (level: number) => {
+        const stats = towerStats(mission, { ...unit, level });
+        return { ...stats, range: stats.range * (1 - hardship.dust) };
+      };
+      const now = statsAt(unit.level);
+      const up = unit.level < top ? statsAt(unit.level + 1) : undefined;
       const genome = mission.hybrids?.[unit.kind];
       const { second, twin } = genesOf(mission, unit.kind);
       const [graft, other] = graftsOf(mission, unit.kind);
       title = graft?.name ?? def.name;
-      sub = `${def.type ? `<span class="type ${def.type}">${def.type} damage</span> · ` : ""}${targetText(def)}${unit.stunned ? " · stunned" : hardshipText(hardshipOf(this.game, unit)).map((t) => ` · ${t}`).join("")}`;
+      sub = `${def.type ? `<span class="type ${def.type}">${def.type} damage</span> · ` : ""}${targetText(def)}${unit.stunned ? " · stunned" : hardshipText(hardship).map((t) => ` · ${t}`).join("")}`;
       const note = (g: Genome, text: string) => `<p class="graft" style="--g:${GENOMES[g].color}">${genomeSign(g)}${text}</p>`;
       if (graft) graftNote = note(genome!, `${second ? "Mutation II: " : ""}${graftText(graft)}`) + (other ? note(twin!, graftText(other)) : "");
       const fitted = mission.parts?.[unit.kind];

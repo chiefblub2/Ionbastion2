@@ -203,8 +203,8 @@ export function drillText(digging: boolean, left: boolean) {
 export const UNSAVED = "Your progress can't be saved: this browser's storage is full or blocked";
 export const earlyText = (e: { bonus: number; early: number }) => `Called early: +${e.early} ore, wave bonus +${e.bonus} ore`;
 /** What a cleared wave paid, by its sources. */
-export const incomeText = (e: { wave: number; drills: number; kills: number; bonus: number }) =>
-  `Wave ${e.wave} cleared: ${[e.drills && `drills +${e.drills}`, e.kills && `kills +${e.kills}`, `bonus +${e.bonus}`].filter(Boolean).join(", ")} ore`;
+export const incomeText = (e: { wave: number; from: number; drills: number; kills: number; bonus: number }) =>
+  `${e.from < e.wave ? `Waves ${e.from}–${e.wave}` : `Wave ${e.wave}`} cleared: ${[e.drills && `drills +${e.drills}`, e.kills && `kills +${e.kills}`, `bonus +${e.bonus}`].filter(Boolean).join(", ")} ore`;
 
 /** "Wave 6: all flying" */
 export const specialText = ({ wave, kind }: NonNullable<Mission["specials"]>[number]) => `Wave ${wave + 1}: ${SPECIALS[kind].text}`;

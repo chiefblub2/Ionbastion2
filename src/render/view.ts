@@ -1,5 +1,6 @@
 import { Mesh, MeshLambertMaterial, Vector2, Vector3 } from "three";
 import { towerStats } from "../sim/stats";
+import { rangeNow } from "../sim/aliens";
 import { STEP, type Game } from "../sim/game";
 import { boostsFor, groundOf } from "../sim/ground";
 import type { Drill, GameEvent, GameMap, Point, Tower, TowerKind } from "../sim/types";
@@ -42,6 +43,7 @@ export class BoardView implements Players {
   private ghost: { key: string; model: Model } | undefined;
   private ghostMaterial = new MeshLambertMaterial({ color: 0x59d9ff, emissive: 0x0b4a60, transparent: true, opacity: 0.72 });
   private vents: Point[];
+  private selected: Tower | Drill | undefined;
   time = 0;
   readonly beats = new Beats();
   /** Beats of the air, which never stop. */
@@ -149,6 +151,7 @@ export class BoardView implements Players {
 
   /** What the player is about to place, or nothing. */
   preview(kind: TowerKind | "drill" | undefined, at?: Point, ok = true) {
+    this.selected = undefined;
     this.terrain.setBuild(!!kind);
     this.spots.show(!kind ? [] : kind === "drill" ? this.game.state.deposits.filter((d) => !this.game.drillBlocked(d.x, d.y)) : boostsFor(this.game, kind).flatMap((b) => b.at));
     this.helpers.plan = kind && kind !== "drill" && at && ok ? { kind, at } : undefined;
@@ -176,8 +179,14 @@ export class BoardView implements Players {
   }
 
   select(unit: Tower | Drill | undefined) {
-    if (!unit) this.range.hide();
-    else this.range.show(unit, "kind" in unit ? towerStats(this.game.mission, unit).range : 0);
+    this.selected = unit;
+    if (unit) this.ring();
+    else this.range.hide();
+  }
+  /** The ring of what is selected: dust makes it smaller for as long as it lasts. */
+  private ring() {
+    const unit = this.selected;
+    if (unit) this.range.show(unit, "kind" in unit ? rangeNow(this.game, unit) : 0);
   }
 
   consume(events: GameEvent[]) {
@@ -194,6 +203,7 @@ export class BoardView implements Players {
     this.airs.advance(real);
     TIME.value = this.wall;
 
+    this.ring();
     this.bars.begin();
     this.crowd.render(alpha, dt, after);
     this.units.render(dt, real, after);
