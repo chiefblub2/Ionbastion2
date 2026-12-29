@@ -1,11 +1,13 @@
 import { ALIENS } from "../content/aliens";
 import { TOWERS } from "../content/towers";
+import { burn, relay } from "./grid";
+import { statsOf } from "./stats";
+import { canHit, layerOf } from "./alien";
 import { count, pick } from "./aim";
-import { callersOf, canHit, hardshipOf, layerOf } from "./aliens";
-import { around, statsOf, strike } from "./combat";
+import { callersOf, hardshipOf } from "./aliens";
+import { around, strike } from "./combat";
 import { command, hasDrones } from "./drones";
 import type { Game } from "./game";
-import { burn, relay } from "./links";
 import { hold, infect, swarmChill } from "./mutation";
 import { dist, pointAt } from "./path";
 import { countDown } from "./timer";

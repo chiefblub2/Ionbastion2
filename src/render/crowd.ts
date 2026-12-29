@@ -1,7 +1,7 @@
 import { Vector3 } from "three";
 import { ALIENS } from "../content/aliens";
 import { kindsIn } from "../content/race";
-import { burrowOf, isBelow, phaseOf, veilOn } from "../sim/aliens";
+import { burrowOf, isBelow, phaseOf, veilOn } from "../sim/alien";
 import { STEP } from "../sim/game";
 import { dist, pointAt } from "../sim/path";
 import type { Alien, AlienKind, GameMap } from "../sim/types";
@@ -36,10 +36,10 @@ export class Crowd {
   private frozen = new Set<number>();
   readonly dying: { kind: AlienKind; pose: Pose; age: number }[] = [];
 
-  constructor(private board: Board) {
+  constructor(private board: Board, simple = false) {
     const { mission } = board.game;
     this.map = mission.map;
-    this.swarm = new Swarm(kindsIn(mission.waves), mission.swarm);
+    this.swarm = new Swarm(kindsIn(mission.waves), mission.swarm, simple);
   }
 
   dispose() {

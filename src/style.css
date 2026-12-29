@@ -128,7 +128,7 @@ kbd { font: 600 11px/1 "Chakra Petch", monospace; color: var(--dim); }
 .dealt { display: flex; gap: 2px; height: 100%; } .dealt i { background: var(--c); flex-basis: 0; border-radius: 1px; } .dealt i[style$=":0"] { display: none; }
 .good { color: var(--good); } .bad { color: #ff8a92; }
 .learning { height: 5px; margin: 5px 0 1px; } .learning[hidden], .learns[hidden] { display: none; }
-.learns { margin: 5px 0 0; font-size: 13px; color: var(--dim); }
+.learns { margin: 5px 0 0; font-size: 13px; color: var(--dim); } .shares { list-style: none; margin: 0 0 3px; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 0 9px; font-size: 12px; font-variant-numeric: tabular-nums; } .shares .dmg::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 4px; background: var(--c); }
 .sides { display: flex; flex-wrap: wrap; gap: 4px 22px; } .side { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; } .side i { font-style: normal; font-size: 14px; }
 .side span { display: flex; align-items: center; color: inherit; } .side img { width: 38px; height: 38px; margin: -3px 0; } .side b, .note .side b { font-size: 15px; color: inherit; font-variant-numeric: tabular-nums; }
 .mark { position: absolute; top: 7px; right: 6px; font: 700 12px/1 "Chakra Petch", sans-serif; }

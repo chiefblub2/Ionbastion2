@@ -184,3 +184,7 @@ Measured on the author's computer: 120 FPS on every quality level. The laptop ra
 - A tower used to be ready the moment it was built. With the Salvage Contract (full refund) selling and building it again cost nothing and fired at once, several times the damage of a tower left alone. Now a tower built during a wave loads first.
 - Fire intervals were rounded up to whole steps of 1/30 s, so fast towers fired up to 6% less often than their card said, and a part worth 20% gave between 16% and 23%. The rest of a step now counts towards the next shot.
 - A boss with Regrowth could heal back over a threshold and change phase again with the next hit, up to seven times in a fight. It now regenerates only up to the threshold it has crossed.
+- The arrow keys used to move the camera like W, A, S and D. Now they go from cell to cell, so the whole game can be played without a mouse; whoever wants the old way changes the keys.
+- The Workshop was meant to load later than the rest, but it is only 6 kB. The weight is in Three.js, post-processing and the soft shadows of the high quality: they are files of their own now, the last one only for whoever uses it.
+- The low quality drew the same models as the high one. Aliens, plants and rocks have fewer triangles there now, about a fifth less for a full board in all; from the height of the camera nobody sees it.
+- An alien that hatched after the next wave was called early got the HP of that later wave. It now has the HP of the wave its parent came with.

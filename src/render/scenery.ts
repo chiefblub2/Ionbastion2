@@ -1,4 +1,5 @@
 import { BoxGeometry, ConeGeometry, BufferGeometry, Color, Float32BufferAttribute, Group, InstancedMesh, type Material, Matrix4, Mesh, Quaternion, Vector3 } from "three";
+import { coarse } from "./coarse";
 import { depositSize } from "../content/economy";
 import { pathDistance } from "../sim/path";
 import type { Biome, GameMap } from "../sim/types";
@@ -304,7 +305,8 @@ const PIECES: Record<Biome, () => Pieces> = {
   dune: () => dune(ruin(), tuft([0x9a7e48, 0xb8985a, 0x7a6238])),
 };
 
-export function createScenery(map: GameMap, pathDistance: (x: number, z: number) => number, density: number) {
+export function createScenery(map: GameMap, pathDistance: (x: number, z: number) => number, density: number, simple = false) {
+  const plain = (g: BufferGeometry) => (simple ? coarse(g) : g);
   const group = new Group();
   const cells = map.cells.flatMap((kind, i) => (kind === "rock" ? [{ x: i % map.width, y: Math.floor(i / map.width) }] : []));
   const groups: Spot[][] = [[], [], [], [], [], []];
@@ -330,7 +332,7 @@ export function createScenery(map: GameMap, pathDistance: (x: number, z: number)
     const material = (i === 2 || i === 3) && i - 2 >= rigid ? PLANT : SOLID;
     // Only pieces whose shadow can reach the picture's centre pay for one.
     const near = (p: Spot) => outside(map, p.x, p.z) < 4.5;
-    group.add(scatter(g, material, groups[i].filter(near)), scatter(far[i] ?? g, material, groups[i].filter((p) => !near(p)), false));
+    group.add(scatter(plain(g), material, groups[i].filter(near)), scatter(plain(far[i] ?? g), material, groups[i].filter((p) => !near(p)), false));
   });
 
   // Broken floor round the board, teeth of rock towards the horizon.
@@ -348,8 +350,8 @@ export function createScenery(map: GameMap, pathDistance: (x: number, z: number)
     const out = outside(map, x, z);
     if (out > 4) teeth.push({ x, y: wildHeight(map, x, z) - 0.3, z, turn: hash01(i, 97) * 6.28, scale: 0.9 + hash01(i, 98) * Math.min(2.4, out * 0.22), tint: 0.7 + hash01(i, 99) * 0.4 });
   }
-  broken.forEach((g, i) => group.add(scatter(g, SOLID, rubble.filter((_, k) => k % 2 === i))));
-  peaks.forEach((g, i) => group.add(scatter(g, SOLID, teeth.filter((_, k) => k % 2 === i), false)));
+  broken.forEach((g, i) => group.add(scatter(plain(g), SOLID, rubble.filter((_, k) => k % 2 === i))));
+  peaks.forEach((g, i) => group.add(scatter(plain(g), SOLID, teeth.filter((_, k) => k % 2 === i), false)));
 
   const grass: Spot[] = [];
   const ferns: Spot[] = [];
@@ -375,8 +377,8 @@ export function createScenery(map: GameMap, pathDistance: (x: number, z: number)
     else grass.push(spot);
   }
   group.add(scatter(hair, PLANT, grass, false));
-  if (glow) group.add(scatter(herbs, PLANT, ferns), scatter(glow, PLANT, glowing, false));
-  else group.add(scatter(herbs, SOLID, [...ferns, ...glowing]));
+  if (glow) group.add(scatter(plain(herbs), PLANT, ferns), scatter(glow, PLANT, glowing, false));
+  else group.add(scatter(plain(herbs), SOLID, [...ferns, ...glowing]));
   if (map.biome === "hive") group.add(createChest(map));
   return group;
 }

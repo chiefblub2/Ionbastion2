@@ -1,4 +1,4 @@
-import { canHit } from "./aliens";
+import { canHit } from "./alien";
 import { graftsOf } from "./mutation";
 import type { Game } from "./game";
 import { dist, reachOf } from "./path";

@@ -1,8 +1,10 @@
 import { ALIENS } from "../content/aliens";
 import { TOWERS } from "../content/towers";
+import { statsOf } from "./stats";
+import { canHit, layerOf } from "./alien";
+import { rankBelow, ranksOf } from "./aliens";
 import { count, pick } from "./aim";
-import { canHit, layerOf } from "./aliens";
-import { around, statsOf, strike } from "./combat";
+import { around, strike } from "./combat";
 import type { Game } from "./game";
 import { RECOVERY, hold, infect, swarmChill } from "./mutation";
 import { coverage, dist, pathLength, pointAt } from "./path";
@@ -93,17 +95,16 @@ export function lead(game: Game, tower: Tower, stats: TowerLevel, spec: Squad, d
     const here = pointAt(map, robot.distance);
     const at = (a: Alien) => pointAt(map, a.distance);
     /** The oldest alien it holds, the next one that comes, and a boss on the way. */
+    const ranks = ranksOf(game);
     let held: Alien | undefined;
+    for (const a of ranks.held.get(robot.id) ?? []) if ((!held || a.id < held.id) && canHit(targets, a)) held = a;
+    const comes = (a: Alien) => layerOf(a) === targets[0] && canHit(targets, a);
     let next: Alien | undefined;
-    let boss: Alien | undefined;
-    for (const a of s.aliens) {
-      if (a.held?.by === robot.id && (!held || a.id < held.id) && canHit(targets, a)) held = a;
+    for (let i = rankBelow(ranks.line, robot.distance + 0.2); !next && ranks.line[i]?.distance > robot.from - 1.5; i++) if (comes(ranks.line[i])) next = ranks.line[i];
+    const boss = ranks.bosses.find((a) => {
       const ahead = robot.distance - a.distance;
-      if (ahead <= -0.2) continue;
-      if (ALIENS[a.kind].phases) {
-        if (!boss && ahead > 0 && ahead < Math.max(spec.reach, 1.2) + ALIENS[a.kind].size && layerOf(a) === targets[0] && canHit(targets, a)) boss = a;
-      } else if (a.distance > robot.from - 1.5 && a.distance < robot.distance + 0.2 && (!next || a.distance > next.distance || (a.distance === next.distance && a.id < next.id)) && layerOf(a) === targets[0] && canHit(targets, a)) next = a;
-    }
+      return ahead > 0 && ahead < Math.max(spec.reach, 1.2) + ALIENS[a.kind].size && comes(a);
+    });
     // It fights whoever it holds, then whoever is close enough.
     const inReach = (a: Alien) => dist(here, at(a)) <= spec.reach + ALIENS[a.kind].size;
     // Only asked for when it could change what the robot does.
@@ -186,10 +187,10 @@ export function stopped(game: Game, alien: Alien, step: number, dt: number, squa
   const layer = layerOf(alien);
   const boss = !!ALIENS[alien.kind].phases;
   const reach = reachOf(alien) + 1e-9;
-  for (const robot of s.robots) {
+  for (const robot of standingNear(s.robots, alien.distance, reach + step, squads)) {
     const gap = robot.distance - alien.distance;
     if (gap < 0 || gap - step > reach || robot.way || (alien.held && alien.held.by !== robot.id)) continue;
-    const squad = squads.get(robot.tower);
+    const squad = squads.of.get(robot.tower);
     if (!squad || squad.layer !== layer) continue;
     if (boss) {
       if (gap < ALIENS[alien.kind].size) fall(game, robot, squad.tower, squad.stats, squad.spec);
@@ -210,15 +211,34 @@ export function stopped(game: Game, alien: Alien, step: number, dt: number, squa
   return false;
 }
 
+/** The robots on the path between `from` and `far` cells further, in the order they came; a few too many are fine. No robot walks while aliens do. */
+function standingNear(robots: Robot[], from: number, far: number, squads: Squads) {
+  // One that falls leaves a new list.
+  if (squads.robots !== robots) {
+    squads.robots = robots;
+    squads.cells = [];
+    robots.forEach((robot, order) => robot.way || (squads.cells[Math.floor(robot.distance)] ??= []).push({ robot, order }));
+  }
+  const near = [];
+  for (let cell = Math.floor(from); cell <= from + far; cell++) if (squads.cells[cell]) near.push(...squads.cells[cell]);
+  return near.sort((a, b) => a.order - b.order).map((n) => n.robot);
+}
+
 /** What `stopped` needs to know about every tower with robots, once per tick. */
-export type Squads = Map<number, { tower: Tower; stats: TowerLevel; spec: Squad; /** Of the aliens its robots hold. */ layer: Layer }>;
+export interface Squads {
+  of: Map<number, Unit>;
+  robots?: Robot[];
+  /** Who stands on which cell of the path. */
+  cells: { robot: Robot; order: number }[][];
+}
+type Unit = { tower: Tower; stats: TowerLevel; spec: Squad; /** Of the aliens its robots hold. */ layer: Layer };
 export function squadsOf(game: Game): Squads {
-  const all: Squads = new Map();
+  const all: Squads = { of: new Map(), cells: [] };
   if (!game.state.robots.length) return all;
   for (const tower of game.state.towers) {
     if (!hasRobots(TOWERS[tower.kind].levels[0].attack)) continue;
     const own = statsOf(game, tower);
-    all.set(tower.id, { tower, stats: own, spec: own.attack as Squad, layer: TOWERS[tower.kind].targets[0] });
+    all.of.set(tower.id, { tower, stats: own, spec: own.attack as Squad, layer: TOWERS[tower.kind].targets[0] });
   }
   return all;
 }

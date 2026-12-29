@@ -7,7 +7,7 @@ import { spawn } from "../sim/aliens";
 import { damage } from "../sim/combat";
 import { Game } from "../sim/game";
 import type { Mission } from "../sim/types";
-import { matchHtml, towersHtml, verdictOf } from "./swarm";
+import { damageBar, damageShares, matchHtml, sharesOf, towersHtml, verdictOf } from "./swarm";
 
 const REACH = PLACES["hollow-reach"].map;
 
@@ -46,4 +46,12 @@ test("a mission card shows every tower with damage at the same place, whatever t
     expect(order({ mucus: 2, heatscale: 1 })).toEqual(kinds);
     expect(order({})).toEqual([]);
   }
+});
+
+test("the bar of the damage dealt says in words what its colours show", () => {
+  const shares = sharesOf({ kinetic: 60, thermal: 30, shock: 0, acid: 10 });
+  const words = [...damageShares(shares).matchAll(/>([^<]+)<\/li>/g)].map((m) => m[1]);
+  expect(words).toEqual(["kinetic 60%", "thermal 30%", "acid 10%"]);
+  // In the order of the bar, so each word stands for its part.
+  expect([...damageBar(shares).matchAll(/dmg (\w+)" style="flex-grow:[1-9]/g)].map((m) => m[1])).toEqual(["kinetic", "thermal", "acid"]);
 });

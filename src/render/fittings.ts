@@ -1,5 +1,5 @@
 import type { PartId, TowerKind } from "../sim/types";
-import { type Design, LOOKS } from "./models";
+import type { Design } from "./models";
 import { ACID, COPPER, DARK, EMBER, FROST, ION, ORANGE, STEEL, VOLT } from "./palette";
 import { type Finish, ball, box, cyl, limb, ring, slab, turned } from "./surface";
 import { AHEAD, ALLOY, BRASS, type Fitting, PI, SIDES, TUNGSTEN } from "./towers/kit";
@@ -335,9 +335,8 @@ const FITTINGS: Record<PartId, Fitting> = {
     }
     if (!square) d.base.add(ring(top + 0.005, 0.022, 28), ALLOY, { at: [0, high, 0] });
   },
-  shield: (d, _level, _coat, kind) => {
+  shield: (d, _level, _coat, kind, r) => {
     // Plates with a copper cage and ceramic posts keep stuns away.
-    const r = LOOKS[kind].foot;
     const wide = kind === "mortar" ? 0.4 : 0.36;
     d.base.around(6, slab([[0, 0], [0.07, 0], [0.05, 0.22], [-0.03, 0.31], [-0.06, 0.31], [-0.02, 0.2]], wide, 0.018), ALLOY, { radius: r - 0.02, start: PI / 6 });
     d.base.around(6, box(0.012, 0.03, wide * 0.6, 0.005), ION, { radius: r + 0.035, at: [0, 0.2, 0], rot: [0, 0, 0.14], start: PI / 6 });
@@ -346,5 +345,5 @@ const FITTINGS: Record<PartId, Fitting> = {
   },
 };
 
-/** Puts a weapon part onto a tower that is being built. */
-export const fit = (design: Design, kind: TowerKind, part: PartId, level: number, coat: Finish) => FITTINGS[part](design, level, coat, kind);
+/** Puts a weapon part onto a tower that is being built. `foot`: the radius of its foot. */
+export const fit = (design: Design, kind: TowerKind, part: PartId, level: number, coat: Finish, foot: number) => FITTINGS[part](design, level, coat, kind, foot);

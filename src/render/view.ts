@@ -1,5 +1,6 @@
 import { Mesh, MeshLambertMaterial, Vector2, Vector3 } from "three";
-import { towerStats } from "../sim/combat";
+import { towerStats } from "../sim/stats";
+import { rangeNow } from "../sim/aliens";
 import { STEP, type Game } from "../sim/game";
 import { boostsFor, groundOf } from "../sim/ground";
 import type { Drill, GameEvent, GameMap, Point, Tower, TowerKind } from "../sim/types";
@@ -12,7 +13,7 @@ import { Effects } from "./fx";
 import { Helpers } from "./helpers";
 import { type Model, SLOW } from "./models";
 import { hash01 } from "./noise";
-import { Bars, RangeView, SpotView } from "./overlay";
+import { CellView, Bars, RangeView, SpotView } from "./overlay";
 import type { Quality } from "./quality";
 import { createCore, createDeposits, createNest, createScenery } from "./scenery";
 import { type Players, show } from "./shows";
@@ -36,12 +37,15 @@ export class BoardView implements Players {
   readonly helpers: Helpers;
   private range: RangeView;
   private spots: SpotView;
+  /** The cell the keyboard is on. */
+  private cursor: CellView;
   private nest: ReturnType<typeof createNest>;
   readonly core: ReturnType<typeof createCore>;
   private deposits: ReturnType<typeof createDeposits>;
   private ghost: { key: string; model: Model } | undefined;
   private ghostMaterial = new MeshLambertMaterial({ color: 0x59d9ff, emissive: 0x0b4a60, transparent: true, opacity: 0.72 });
   private vents: Point[];
+  private selected: Tower | Drill | undefined;
   time = 0;
   readonly beats = new Beats();
   /** Beats of the air, which never stop. */
@@ -61,12 +65,13 @@ export class BoardView implements Players {
     this.fx = new Effects(this.look);
     this.range = new RangeView(this.map);
     this.spots = new SpotView(this.map);
-    this.crowd = new Crowd(this);
+    this.cursor = new CellView(this.map);
+    this.crowd = new Crowd(this, quality.coarse);
     this.units = new Units(this, this.crowd, this.stage.scene);
     this.helpers = new Helpers(this, this.crowd, this.units);
     this.stage.scene.add(
       this.terrain.group,
-      createScenery(this.map, this.terrain.pathDistance, quality.flora),
+      createScenery(this.map, this.terrain.pathDistance, quality.flora, quality.coarse),
       this.nest.group,
       this.core.group,
       ...this.deposits.map((d) => d.group),
@@ -81,6 +86,7 @@ export class BoardView implements Players {
       this.range.group,
       this.spots.mesh,
       this.units.cells.mesh,
+      this.cursor.mesh,
     );
     WORLD.uSlow.value.setRGB(...SLOW[game.mission.builder ?? "gunner"]);
     this.resize();
@@ -147,8 +153,21 @@ export class BoardView implements Players {
     return { left, top, width: Math.max(...xs) - left, height: Math.max(...ys) - top };
   }
 
+  /** Frames the cell the keyboard is on, and brings it into view when only a part of the board is seen. */
+  mark(at: Point | undefined) {
+    this.cursor.begin();
+    if (at) this.cursor.put(at, 0xffffff, "#ffffff");
+    this.cursor.end();
+    if (!at || !this.camera.moved) return;
+    const { x, y } = this.project(at);
+    const [w, h] = [this.host.clientWidth, this.host.clientHeight];
+    const { x: worldX, z } = this.toWorld(at);
+    if (x < w * 0.2 || x > w * 0.8 || y < h * 0.25 || y > h * 0.7) this.camera.aim(worldX, z);
+  }
+
   /** What the player is about to place, or nothing. */
   preview(kind: TowerKind | "drill" | undefined, at?: Point, ok = true) {
+    this.selected = undefined;
     this.terrain.setBuild(!!kind);
     this.spots.show(!kind ? [] : kind === "drill" ? this.game.state.deposits.filter((d) => !this.game.drillBlocked(d.x, d.y)) : boostsFor(this.game, kind).flatMap((b) => b.at));
     this.helpers.plan = kind && kind !== "drill" && at && ok ? { kind, at } : undefined;
@@ -176,8 +195,14 @@ export class BoardView implements Players {
   }
 
   select(unit: Tower | Drill | undefined) {
-    if (!unit) this.range.hide();
-    else this.range.show(unit, "kind" in unit ? towerStats(this.game.mission, unit).range : 0);
+    this.selected = unit;
+    if (unit) this.ring();
+    else this.range.hide();
+  }
+  /** The ring of what is selected: dust makes it smaller for as long as it lasts. */
+  private ring() {
+    const unit = this.selected;
+    if (unit) this.range.show(unit, "kind" in unit ? rangeNow(this.game, unit) : 0);
   }
 
   consume(events: GameEvent[]) {
@@ -194,6 +219,7 @@ export class BoardView implements Players {
     this.airs.advance(real);
     TIME.value = this.wall;
 
+    this.ring();
     this.bars.begin();
     this.crowd.render(alpha, dt, after);
     this.units.render(dt, real, after);

@@ -1,7 +1,8 @@
 import { ALIENS } from "../content/aliens";
 import { TOWERS } from "../content/towers";
-import { canHit } from "./aliens";
-import { blast, statsOf, strike } from "./combat";
+import { statsOf } from "./stats";
+import { canHit } from "./alien";
+import { blast, strike } from "./combat";
 import type { Game } from "./game";
 import { infect } from "./mutation";
 import { coverage, dist, pathLength, pointAt } from "./path";

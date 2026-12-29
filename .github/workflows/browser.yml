@@ -1,0 +1,37 @@
+name: Browser check
+# One script that plays the game in Chrome, with the game running beside it. `ci.yml` and `weekly.yml` say which.
+on:
+  workflow_call:
+    inputs:
+      script:
+        type: string
+        required: true
+      part:
+        type: string
+        default: ""
+permissions:
+  contents: read
+jobs:
+  run:
+    name: play
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      # `offline` plays the built game and brings its own server.
+      - run: npm run build
+        if: inputs.script == 'offline'
+      - name: Start the game
+        run: |
+          npx vite --port 4180 --strictPort > vite.log 2>&1 &
+          timeout 60 sh -c 'until curl -sf http://localhost:4180/ > /dev/null; do sleep 1; done' || { cat vite.log; exit 1; }
+      - name: Play
+        run: npx vite-node "scripts/$SCRIPT.ts" -- $PART
+        env:
+          SCRIPT: ${{ inputs.script }}
+          PART: ${{ inputs.part }}

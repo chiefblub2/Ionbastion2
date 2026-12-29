@@ -46,7 +46,7 @@ const object = <T>(shape: Shape<T>): Check => (v, path) => faults(v, shape as Re
 const each = (keys: readonly string[], of: Check): Check => (v, path) => faults(v, Object.fromEntries(keys.map((k) => [k, of])), path);
 
 const quality = one(["low", "medium", "high"]);
-const screen = one(["title", "new", "daily", "history", "race", "map", "reward", "camp", "workshop", "result", "mission"]);
+const screen = one(["title", "new", "daily", "history", "keys", "race", "map", "reward", "camp", "workshop", "result", "mission"]);
 const phase = one(["race", "map", "mission", "reward", "camp", "act", "won", "lost"]);
 const [tower, genome, part, relic, race, builder, map] = [TOWER_KINDS, GENOME_KINDS, PART_IDS, Object.keys(RELICS), RACE_IDS, BUILDER_IDS, Object.keys(PLACES)].map(one);
 const genomes = each(GENOME_KINDS, count);

@@ -59,7 +59,7 @@ export async function checkLeaks(rounds = 2) {
             for (let y = 0; y < game.mission.map.height; y++) for (let x = 0; x < game.mission.map.width && s.towers.length < 12; x++) game.command({ type: "build", tower: kinds[(x + y) % 6], x, y });
             game.command({ type: "wave" });
             s.spawns = [];
-            for (const [i, kind] of (["skitter", "gnawer", "drifter", "broodsac", "bulwark", "mender"] as const).entries()) s.aliens.push({ id: s.nextId++, kind, hp: 1e5, maxHp: 1e5, distance: 4 + i * 2, pace: 1, act: 0 });
+            for (const [i, kind] of (["skitter", "gnawer", "drifter", "broodsac", "bulwark", "mender"] as const).entries()) s.aliens.push({ id: s.nextId++, kind, hp: 1e5, maxHp: 1e5, wave: 1, distance: 4 + i * 2, pace: 1, act: 0 });
           }
           for (let i = 0; i < 40; i++) {
             game.tick();

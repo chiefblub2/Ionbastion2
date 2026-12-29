@@ -9,15 +9,17 @@ import { MAX_MUTATION, MUTATIONS, MUTATION_KINDS } from "../content/mutations";
 import { RELICS, modsOf } from "../content/relics";
 import { BUILDERS, BUILDER_IDS } from "../content/builders";
 import { TOWERS } from "../content/towers";
-import { type Run, type Stop, actOf, canGather, canRenew, canRepair, forecast, inWorkshop, newsOf, raceOf, racesFor, owns, repairOf, supplyOf } from "../run/run";
+import { type Run, type Stop, actOf, canGather, canRenew, canRepair, forecast, inWorkshop, newsOf, racesFor, owns, repairOf, supplyOf } from "../run/run";
 import { MISSION_COUNT, type Result, type RunRecord, isOver, openTo, resultOf } from "../run/record";
-import { wavesOf } from "../run/waves";
+import type { Saving } from "../run/results";
+import { raceOf, wavesOf } from "../run/waves";
 import { type Genes, genesOf } from "../sim/mutation";
 import type { AlienKind, BuilderId, GameMap, Genome, MutationKind, PartId, RaceId, RelicKind, Swarm, TowerKind } from "../sim/types";
 import { UNSAVED, alienTraits, mutationName, mutationParts, mutationText, roman, specialText } from "./facts";
 import { type Hint, type Topic, campGuideOf, mapGuideOf, shopGuideOf, twinGuideOf } from "./guide";
 import { Tour } from "./tour";
 import { byKeys } from "./keys";
+import { type Action, GROUPS, type Keymap, actionText } from "./keymap";
 import { matchHtml, towersHtml } from "./swarm";
 import { genomeChip, genomeSign } from "./genome";
 import type { ScreenName } from "../telemetry/events";
@@ -60,12 +62,12 @@ export interface ScreenActions {
   repair: () => void;
   leave: () => void;
   title: () => void;
+  /** Which key does what. */
+  keymap: Keymap;
 }
-/** Results of finished runs: on their way into the record, not saved yet, or counted with the outcome of another tab. */
-export type Saving = "saving" | "failed" | "other";
 export type Screen = "title" | "run";
 /** What the title leads to. */
-type Page = "title" | "new" | "daily" | "history";
+type Page = "title" | "new" | "daily" | "history" | "keys";
 /** What outlives a run. */
 export interface Keep {
   record: RunRecord;
@@ -289,6 +291,14 @@ function historyHtml({ record }: Keep) {
     <table class="panel log runs"><tr><th>Last runs</th><th>Builder</th><th>Result</th><th>Missions</th><th>Difficulty</th><th>Core</th></tr>${runs.map((r) => `<tr class="${r.won ? "won" : ""}"><td>${dateText(r.day)}${r.daily ? " <small>Daily</small>" : ""}</td><td title="${sidesText(r)}">${BUILDERS[r.builder ?? "gunner"].name}</td><td>${r.won ? "Victory" : "Defeat"}</td><td>${r.missions}</td><td>${r.difficulty || "Normal"}</td><td>${r.core}</td></tr>`).join("")}</table></div>`;
 }
 
+/** `asking`: the action that waits for its new key. */
+function keysHtml(keymap: Keymap, asking?: Action, refused?: boolean) {
+  const row = (a: Action) => `<li><span>${actionText(a)}</span><button class="${a === asking ? "asking" : ""}" data-key="${a}" aria-label="${actionText(a)}: ${a === asking ? "press the new key" : keymap.html(a)}">${a === asking ? "Press a key" : keymap.html(a)}</button></li>`;
+  return `${back}<div class="page"><h1>Controls</h1><p class="lead${refused ? " bad" : ""}" role="status">${refused ? "This key can't be used. Press another one." : "Select a key to change it. Esc cancels."}</p>
+    <div class="keys">${GROUPS.map(([title, list]) => `<section class="panel"><h3>${title}</h3><ul>${list.map(row).join("")}</ul></section>`).join("")}</div>
+    <button class="again" data-a="usual-keys">Reset to default</button></div>`;
+}
+
 /** Everything outside a mission: title, act map, rewards, camp and result. Pictures the run, never changes it. */
 export class Screens {
   private root: HTMLElement;
@@ -310,6 +320,9 @@ export class Screens {
   private read: string[] = [];
   /** The player has just asked for the hints again. */
   private again = false;
+  /** On the page of the controls: what waits for a new key, and whether the last one could not be used. */
+  private asking?: Action;
+  private refused = false;
   /** How far the player has looked through what a mission brought. */
   private step = 0;
 
@@ -328,10 +341,11 @@ export class Screens {
         this.draw();
       },
     }, true);
+    addEventListener("keydown", this.listen, true);
     this.root.addEventListener("click", (e) => {
       const b = (e.target as HTMLElement).closest<HTMLButtonElement>("button");
       if (!b || b.disabled) return;
-      const { a, choose, relic, level, gather, rack, place, pick, grade, race, builder } = b.dataset;
+      const { a, choose, relic, level, gather, rack, place, pick, grade, race, builder, key } = b.dataset;
       if (choose) {
         this.learned("map");
         return actions.choose(Number(choose));
@@ -373,7 +387,17 @@ export class Screens {
         this.read = [];
         return this.draw();
       }
-      if (a === "new" || a === "daily" || a === "history") return this.turnTo(a);
+      if (a === "new" || a === "daily" || a === "history" || a === "keys") return this.turnTo(a);
+      if (key) {
+        this.asking = this.asking === key ? undefined : (key as Action);
+        this.refused = false;
+        return this.draw();
+      }
+      if (a === "usual-keys") {
+        this.asking = undefined;
+        actions.keymap.reset();
+        return this.draw();
+      }
       if (a === "daily-start") return actions.daily(this.team());
       if (a === "copy") {
         const { record, today } = this.keep();
@@ -403,6 +427,21 @@ export class Screens {
       stand.onpointerup = stand.onpointercancel = () => (stand.onpointermove = null);
     });
   }
+
+  /** The next key after a press on a field of the controls is the new one. */
+  private listen = (e: KeyboardEvent) => {
+    const { asking } = this;
+    if (!asking || !this.open || this.page !== "keys") return;
+    // Shift may be on its way to another sign, and with the others the key is the browser's.
+    if (e.key === "Shift" || e.ctrlKey || e.metaKey || e.altKey) return;
+    // Tab goes on to the next field.
+    const leaves = e.key === "Escape" || e.key === "Tab";
+    if (e.key !== "Tab") e.preventDefault();
+    e.stopPropagation();
+    this.refused = !leaves && !this.actions.keymap.assign(asking, e);
+    if (!this.refused) this.asking = undefined;
+    this.draw();
+  };
 
   /** Lights the field the hint is about. The tour of the workshop ends for good when it has nothing more to say. */
   private lead() {
@@ -449,7 +488,8 @@ export class Screens {
     this.screen = screen;
     this.run = run;
     this.page = "title";
-    this.again = false;
+    this.again = this.refused = false;
+    this.asking = undefined;
     this.difficulty = this.builder = undefined;
     this.root.hidden = false;
     this.draw();
@@ -493,6 +533,8 @@ export class Screens {
 
   private turnTo(page: Page) {
     this.page = page;
+    this.asking = undefined;
+    this.refused = false;
     this.root.scrollTop = 0;
     this.draw();
   }
@@ -535,14 +577,14 @@ export class Screens {
     const title = !run || this.screen === "title";
     this.root.className = `screen${title && this.page === "title" ? " title" : ""}`;
     if (this.page !== "title") {
-      this.root.innerHTML = this.page === "new" ? newHtml({ ...keep, difficulty: this.chosen() }, open, this.icon) : this.page === "daily" ? dailyHtml(keep, open, this.icon) : historyHtml(keep);
+      this.root.innerHTML = this.page === "new" ? newHtml({ ...keep, difficulty: this.chosen() }, open, this.icon) : this.page === "daily" ? dailyHtml(keep, open, this.icon) : this.page === "keys" ? keysHtml(this.actions.keymap, this.asking, this.refused) : historyHtml(keep);
       return;
     }
     if (title || !run) {
       this.root.innerHTML = `<div class="name"><p>Ion Bastion 2</p><h1>Xeno</h1><p class="pitch">Defend the core against aliens that adapt to your damage.</p>
         <div class="main-ways">${open ? `<button class="go" data-a="resume">Continue run</button>` : ""}
         <button class="go${open ? " plain" : ""}" data-a="new">${open ? "New run" : "Start run"}</button></div>
-        ${keep.record.runs.length ? `<div class="more-ways"><button class="go plain" data-a="daily">Daily run</button><button class="go plain" data-a="history">History</button></div><p class="best">Best result: ${resultText(keep.record.best!)}</p>` : ""}${keep.saving === "failed" ? SAVING.failed : ""}${keep.unsaved ? `<p class="best bad">${UNSAVED}</p>` : ""}${this.again ? '<p class="best" role="status">Hints are on again.</p>' : keep.hinted ? '<button class="again" data-a="again">Show hints again</button>' : ""}</div><p class="imprint">Version ${versionText(version)} <a href="licenses.txt" target="_blank" rel="noopener">Licenses</a></p>`;
+        ${keep.record.runs.length ? `<div class="more-ways"><button class="go plain" data-a="daily">Daily run</button><button class="go plain" data-a="history">History</button></div><p class="best">Best result: ${resultText(keep.record.best!)}</p>` : ""}${keep.saving && keep.saving !== "other" ? SAVING[keep.saving] : ""}${keep.unsaved ? `<p class="best bad">${UNSAVED}</p>` : ""}${this.again ? '<p class="best" role="status">Hints are on again.</p>' : ""}<div class="small-ways">${!this.again && keep.hinted ? '<button class="again" data-a="again">Show hints again</button>' : ""}<button class="again controls-way" data-a="keys">Controls</button></div></div><p class="imprint">Version ${versionText(version)} <a href="licenses.txt" target="_blank" rel="noopener">Licenses</a></p>`;
       return;
     }
     if (this.bench) {

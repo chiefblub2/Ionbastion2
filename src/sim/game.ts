@@ -2,8 +2,10 @@ import { towersOf } from "../content/builders";
 import { TOWERS } from "../content/towers";
 import { DRILL, EARLY_BONUS, LEVELS, WAVE_BONUS } from "../content/economy";
 import { BASE_MODS } from "../content/relics";
-import { moveAliens, settle, spawn } from "./aliens";
-import { buildPrice, moveShells, tickAcid, towerStats } from "./combat";
+import { buildPrice, towerStats } from "./stats";
+import { moveAliens } from "./move";
+import { settle, spawn } from "./aliens";
+import { moveShells, tickAcid } from "./combat";
 import { attack } from "./fire";
 import { relink } from "./links";
 import { patrol, rally } from "./troops";
@@ -36,6 +38,7 @@ function initialState(mission: Mission): State {
     kills: 0,
     mined: 0,
     income: { drills: 0, kills: 0 },
+    since: 1,
     dealt: { kinetic: 0, thermal: 0, shock: 0, acid: 0 },
     towers: [],
     drills: [],
@@ -115,7 +118,10 @@ export class Game {
           const [bonus, early] = [waveBonus(this.mission, s.wave), earlyBonus(s.wave)];
           s.ore += bonus + early;
           this.emit({ type: "early", wave: s.wave, bonus, early });
-        } else s.income = { drills: 0, kills: 0 };
+        } else {
+          s.income = { drills: 0, kills: 0 };
+          s.since = s.wave + 1;
+        }
         s.spawns = schedule(waveOf(this.mission, s.wave));
         s.wave++;
         s.waveTime = 0;
@@ -230,7 +236,7 @@ export class Game {
     rally(this);
     const bonus = waveBonus(this.mission, s.wave);
     s.ore += bonus;
-    this.emit({ type: "wave-clear", wave: s.wave, ...s.income, bonus });
+    this.emit({ type: "wave-clear", wave: s.wave, from: s.since, ...s.income, bonus });
     if (s.wave >= this.mission.waves.length) this.end(true);
     else s.status = "ready";
   }

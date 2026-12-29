@@ -1,11 +1,16 @@
 name: CI
 on:
   push:
+    # `pages.yml` runs the same checks for main and only then puts the game online.
+    branches-ignore: [main]
   pull_request:
+  workflow_call:
 permissions:
   contents: read
 jobs:
   check:
+    # A branch of this repository is checked when it is pushed; only a fork needs the check of its pull request.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -19,3 +24,29 @@ jobs:
       # Every tower and part by itself, so a failure names the model; the log says how long the models took.
       - run: npm test -- --project geometry --reporter=verbose
       - run: npm run build
+  browser:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    name: ${{ matrix.script }} ${{ matrix.part }}
+    strategy:
+      # Each part tells its own story, so one failure does not hide the next.
+      fail-fast: false
+      matrix:
+        include:
+          - { script: playtest, part: act1 }
+          - { script: playtest, part: act2 }
+          - { script: playtest, part: act3 }
+          - { script: playtest, part: builders }
+          - { script: playtest, part: races }
+          - { script: playtest, part: faults }
+          - { script: playtest, part: saves }
+          - { script: playtest, part: keys }
+          - { script: playtest, part: events }
+          - { script: phone, part: mission 874 }
+          - { script: phone, part: guide 667 }
+          - { script: phone, part: menus 402 }
+          - { script: offline }
+          - { script: landing }
+    uses: ./.github/workflows/browser.yml
+    with:
+      script: ${{ matrix.script }}
+      part: ${{ matrix.part || '' }}

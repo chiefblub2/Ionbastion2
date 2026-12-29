@@ -42,7 +42,7 @@ const result = await page.evaluate(({ towers, aliens, settle }) => {
   s.wave = game.mission.waves.length - 1;
   game.command({ type: "wave" });
   s.spawns = [];
-  for (let i = 0; i < 200; i++) s.aliens.push({ id: s.nextId++, kind: aliens[i % aliens.length], hp: 1e6, maxHp: 2e6, distance: (i / 200) * 46, pace: 1, act: 0 });
+  for (let i = 0; i < 200; i++) s.aliens.push({ id: s.nextId++, kind: aliens[i % aliens.length], hp: 1e6, maxHp: 2e6, wave: 1, distance: (i / 200) * 46, pace: 1, act: 0 });
   // Time for drones, robots and traps to come out, and a core that lasts so long.
   s.core = 1e9;
   for (let i = 0; i < settle; i++) game.tick();

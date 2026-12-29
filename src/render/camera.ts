@@ -67,6 +67,19 @@ export class BoardCamera {
     this.goal.z = clamp(this.goal.z + (down * Math.cos(yaw) - right * Math.sin(yaw)) * k, -this.board.height / 2, this.board.height / 2);
   }
 
+  /** The step on the board that looks like one to the right or down on the screen, however the view is turned. */
+  along(right: number, down: number) {
+    const turn = Math.round(this.goal.yaw / (Math.PI / 2)) * (Math.PI / 2);
+    const [cos, sin] = [Math.round(Math.cos(turn)), Math.round(Math.sin(turn))];
+    // `+ 0` turns -0 into 0.
+    return { x: right * cos + down * sin + 0, y: down * cos - right * sin + 0 };
+  }
+
+  /** Glides to a place on the board. */
+  aim(x: number, z: number) {
+    Object.assign(this.goal, { x, z });
+  }
+
   turn(angle: number) {
     this.goal.yaw += angle;
   }

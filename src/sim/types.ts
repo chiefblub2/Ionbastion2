@@ -449,6 +449,8 @@ export interface Alien {
   kind: AlienKind;
   hp: number;
   maxHp: number;
+  /** The wave it came with; its offspring belongs to the same one. */
+  wave: number;
   /** Cells walked along the path. */
   distance: number;
   /** Speed factor of the last tick, for prediction and animation. */
@@ -570,6 +572,8 @@ export interface State {
   mined: number;
   /** Ore the current or last wave brought so far, by its source. */
   income: { drills: number; kills: number };
+  /** The first wave `income` counts: waves called early share it with the one before. */
+  since: number;
   /** Damage dealt this mission by type; the swarm adapts to the highest. */
   dealt: Record<DamageType, number>;
   towers: Tower[];
@@ -638,7 +642,7 @@ export type GameEvent =
   | { type: "build" | "upgrade" | "sell" | "repair"; at: Point }
   | { type: "wave"; wave: number }
   | { type: "early"; wave: number; bonus: number; early: number }
-  | { type: "wave-clear"; wave: number; drills: number; kills: number; bonus: number }
+  | { type: "wave-clear"; wave: number; /** The first of the waves the ore came from. */ from: number; drills: number; kills: number; bonus: number }
   | { type: "end"; won: boolean };
 
 export type Command =

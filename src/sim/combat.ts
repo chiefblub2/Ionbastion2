@@ -1,57 +1,18 @@
 import { ALIENS } from "../content/aliens";
-import { RAISED_RANGE, RUIN_BOUNTY, VENT_PACE } from "../content/economy";
-import { TOWERS } from "../content/towers";
+import { RUIN_BOUNTY } from "../content/economy";
 import { BASE_MODS } from "../content/relics";
-import { armorOf, canHit, linkedTo, phaseOf, shieldOn, silence, spawn, storm, veilOn } from "./aliens";
-import { fitOf, fitted } from "./fit";
+import { TOWERS } from "../content/towers";
+import { armorOf, canHit, phaseOf, veilOn } from "./alien";
+import { linkedTo, shieldOn, silence, spawn, storm } from "./aliens";
+import { fitOf } from "./fit";
 import type { Game } from "./game";
-import { feed, linking, mostLinks } from "./links";
+import { feed } from "./links";
 import { damageFactor, infect, pierceOf } from "./mutation";
 import { dist, pointAt } from "./path";
-import type { Alien, DamageType, Mission, Point, Tower, TowerKind, TowerLevel } from "./types";
+import type { Alien, DamageType, Point, Tower } from "./types";
 
 /** A direct hit always does at least this share of its damage, however thick the armor. */
 const ARMOR_FLOOR = 0.25;
-
-/** A tower's values at its level, with its parts, relics and cell; without a cell those every tower of its type has. */
-export function towerStats({ map, mods = BASE_MODS, parts }: Partial<Pick<Mission, "map">> & Pick<Mission, "mods" | "parts">, tower: Pick<Tower, "kind" | "level" | "links"> & Partial<Point>): TowerLevel {
-  const { type, levels } = TOWERS[tower.kind];
-  const base = levels[tower.level - 1];
-  const ground = mods.ground ?? 1;
-  const cell = map && tower.x !== undefined && tower.y !== undefined ? map.cells[tower.y * map.width + tower.x] : undefined;
-  const fit = fitOf({ parts }, tower.kind);
-  const power = type ? mods.damage[type] : 1;
-  const attack = fitted(base.attack, fit, power);
-  const links = tower.links?.length ?? 0;
-  return {
-    ...base,
-    cost: Math.round(base.cost * mods.price * fit.price),
-    damage: base.damage * power * fit.damage,
-    range: base.range + (cell === "raised" ? RAISED_RANGE * ground : 0) + mods.range + fit.range + (attack.kind === "stasis" ? attack.grow * links : 0),
-    interval: base.interval * (cell === "vent" ? 1 - (1 - VENT_PACE) * ground : 1) / fit.rate / (attack.kind === "pulse" ? 1 + attack.haste * links : 1),
-    attack,
-    ...(linking(tower.kind) && { ports: mostLinks({ parts }, tower.kind) }),
-  };
-}
-
-type Known = Pick<Tower, "kind" | "level" | "x" | "y" | "links"> & Pick<Mission, "map" | "mods" | "parts"> & { stats: TowerLevel };
-const known = new WeakMap<Tower, Known>();
-/** The values of a tower that stands, worked out again only when something about it has changed. Not to be written to. */
-export function statsOf({ mission }: Game, tower: Tower): TowerLevel {
-  const { map, mods, parts } = mission;
-  const { kind, level, x, y, links } = tower;
-  const last = known.get(tower);
-  if (last && last.level === level && last.links === links && last.map === map && last.mods === mods && last.parts === parts && last.x === x && last.y === y && last.kind === kind) return last.stats;
-  const stats = towerStats(mission, tower);
-  known.set(tower, { kind, level, x, y, links, map, mods, parts, stats });
-  return stats;
-}
-
-/** What a new tower costs; it may start above the first level. */
-export function buildPrice({ mods = BASE_MODS, parts }: Pick<Mission, "mods" | "parts">, kind: TowerKind) {
-  const { level, price } = mods.start ?? { level: 1, price: 1 };
-  return Math.round(TOWERS[kind].levels.slice(0, level).reduce((sum, l) => sum + l.cost, 0) * price * mods.price * fitOf({ parts }, kind).price);
-}
 
 interface Hit {
   amount: number;
@@ -73,57 +34,85 @@ function towerOf(towers: Tower[], id: number) {
   return byId.get(id);
 }
 
-/** The single way to hurt an alien. */
-export function damage(game: Game, alien: Alien, { amount, type, source, overTime, echo, shared }: Hit) {
+/** The single way to hurt an alien: what the hit is worth, what a Binder passes on, the wound, and death if it was the last one. */
+export function damage(game: Game, alien: Alien, hit: Hit) {
   if (alien.hp <= 0 || alien.ice) return;
-  const s = game.state;
-  const { swarm, map, mods = BASE_MODS } = game.mission;
-  if (alien.crust) {
-    if (overTime) return;
-    alien.crust--;
-    game.emit({ type: "crust", alien: alien.id, at: pointAt(map, alien.distance), left: alien.crust });
-    if (!alien.crust) alien.crust = undefined;
-    return;
-  }
-  const before = phaseOf(alien);
-  const tower = towerOf(s.towers, source);
-  const pierce = tower && !shared ? pierceOf(game.mission, tower) : 0;
-  const factor = shared ? 1 : damageFactor(swarm, type, pierce) * (alien.guard === type ? 1 - (before?.adapt?.share ?? 0) * (1 - pierce) : 1);
-  if (!shared) amount *= factor * (1 + (alien.crack?.share ?? 0)) * (1 + (alien.slow ? (mods.freeze ?? 0) + (alien.slow.expose ?? 0) : 0)) * (1 - shieldOn(game, alien)) * (1 - veilOn(alien));
+  if (alien.crust) return hit.overTime ? undefined : chip(game, alien);
+  const tower = towerOf(game.state.towers, hit.source);
+  const { amount, factor } = worth(game, alien, hit, tower);
+  const own = hit.shared ? amount : passOn(game, alien, amount, hit);
+  // A neighbour that died of its share may have burst onto this one.
+  if (alien.hp <= 0 || alien.ice) return;
+  wound(game, alien, own, factor, hit, tower);
+  if (alien.hp > 0 || rise(game, alien)) return;
+  die(game, alien, hit, tower);
+}
+
+/** Crust swallows a hit whole, whatever it was. */
+function chip(game: Game, alien: Alien) {
+  alien.crust!--;
+  game.emit({ type: "crust", alien: alien.id, at: pointAt(game.mission.map, alien.distance), left: alien.crust! });
+  if (!alien.crust) alien.crust = undefined;
+}
+
+/** What a hit takes off this alien, after resistances, everything that clings to it, helpers nearby and armor. */
+function worth(game: Game, alien: Alien, { amount, type, overTime, shared }: Hit, tower: Tower | undefined) {
+  const { swarm, mods = BASE_MODS } = game.mission;
+  if (shared && overTime) return { amount, factor: 1 };
+  const pierce = tower ? pierceOf(game.mission, tower) : 0;
+  const factor = damageFactor(swarm, type, pierce) * (alien.guard === type ? 1 - (phaseOf(alien)?.adapt?.share ?? 0) * (1 - pierce) : 1);
+  const exposed = 1 + (alien.slow ? (mods.freeze ?? 0) + (alien.slow.expose ?? 0) : 0);
+  amount *= factor * (1 + (alien.crack?.share ?? 0)) * exposed * (1 - shieldOn(game, alien)) * (1 - veilOn(alien));
   if (!overTime) amount = Math.max(amount * ARMOR_FLOOR, amount - armorOf(alien, swarm) * (1 - (tower ? fitOf(game.mission, tower.kind).armor : 0)));
-  const { others, share } = shared ? { others: [], share: 0 } : linkedTo(game, alien);
-  if (others.length) {
-    const part = (amount * share) / others.length;
-    amount *= 1 - share;
-    for (const other of others) damage(game, other, { amount: part, type, source, overTime: true, echo, shared: true });
-    // A neighbour that died of its share may have burst onto this one.
-    if (alien.hp <= 0 || alien.ice) return;
-  }
-  const at = pointAt(map, alien.distance);
+  return { amount, factor };
+}
+
+/** A Binder nearby spreads a share of the hit among its neighbours; returns what is left for the alien itself. */
+function passOn(game: Game, alien: Alien, amount: number, { type, source, echo }: Hit) {
+  const { others, share } = linkedTo(game, alien);
+  if (!others.length) return amount;
+  const part = (amount * share) / others.length;
+  for (const other of others) damage(game, other, { amount: part, type, source, overTime: true, echo, shared: true });
+  return amount * (1 - share);
+}
+
+/** Takes the HP, and tells who did it and what it changed. */
+function wound(game: Game, alien: Alien, amount: number, factor: number, { type, overTime }: Hit, tower: Tower | undefined) {
+  const { mods = BASE_MODS } = game.mission;
   const def = ALIENS[alien.kind];
+  const before = phaseOf(alien);
   const cap = before ? before.cap : def.cap;
   if (cap && !overTime) amount = Math.min(amount, alien.maxHp * cap);
   let dealt = Math.min(alien.hp, amount);
   if (mods.finish && !def.phases && alien.hp - dealt < alien.maxHp * mods.finish) dealt = alien.hp;
   alien.hp -= dealt;
   if (before?.adapt) alien.hurt = { ...alien.hurt, [type]: (alien.hurt?.[type] ?? 0) + dealt };
-  s.dealt[type] += dealt;
+  game.state.dealt[type] += dealt;
   if (tower) tower.damageDealt += dealt;
-  if (!overTime) game.emit({ type: "hit", alien: alien.id, at, amount: dealt, damage: type, factor });
-  if (alien.hp > 0) {
-    const after = phaseOf(alien);
-    if (after && after !== before) game.emit({ type: "phase", alien: alien.id, phase: def.phases!.indexOf(after) + 1 });
-    return;
-  }
-  if (def.rises && !alien.risen) {
-    // Its first death: it stands frozen until it comes back, and whatever clung to it is gone.
-    alien.risen = true;
-    alien.hp = alien.maxHp * def.rises.share;
-    alien.ice = def.rises.time;
-    for (const mark of ["slow", "acid", "crack", "spores", "stun", "drag"] as const) alien[mark] = undefined;
-    game.emit({ type: "freeze", alien: alien.id, at });
-    return;
-  }
+  if (!overTime) game.emit({ type: "hit", alien: alien.id, at: pointAt(game.mission.map, alien.distance), amount: dealt, damage: type, factor });
+  if (alien.hp <= 0) return;
+  const after = phaseOf(alien);
+  if (after && after !== before) game.emit({ type: "phase", alien: alien.id, phase: def.phases!.indexOf(after) + 1 });
+}
+
+/** Some stand frozen after their first death until they come back, and whatever clung to them is gone. */
+function rise(game: Game, alien: Alien) {
+  const { rises } = ALIENS[alien.kind];
+  if (!rises || alien.risen) return false;
+  alien.risen = true;
+  alien.hp = alien.maxHp * rises.share;
+  alien.ice = rises.time;
+  for (const mark of ["slow", "acid", "crack", "spores", "stun", "drag"] as const) alien[mark] = undefined;
+  game.emit({ type: "freeze", alien: alien.id, at: pointAt(game.mission.map, alien.distance) });
+  return true;
+}
+
+/** Pays for it and lets out whatever comes of its death: offspring, storms, flares, bursts and spores. */
+function die(game: Game, alien: Alien, { type, source, echo }: Hit, tower: Tower | undefined) {
+  const s = game.state;
+  const { map, mods = BASE_MODS } = game.mission;
+  const def = ALIENS[alien.kind];
+  const at = pointAt(map, alien.distance);
   if (tower) tower.kills++;
   s.kills++;
   const ruin = tower && map.cells[tower.y * map.width + tower.x] === "ruin" ? RUIN_BOUNTY * (mods.ground ?? 1) : 0;
@@ -131,25 +120,25 @@ export function damage(game: Game, alien: Alien, { amount, type, source, overTim
   s.ore += bounty;
   s.income.kills += bounty;
   game.emit({ type: "death", alien: alien.id, kind: alien.kind, at, damage: type, bounty });
-  for (let i = 0; i < (def.split?.count ?? 0); i++) spawn(game, def.split!.alien, alien.distance + 0.25 - i * 0.16);
+  for (let i = 0; i < (def.split?.count ?? 0); i++) spawn(game, def.split!.alien, alien.distance + 0.25 - i * 0.16, alien.wave);
   if (def.remains) storm(game, at, def.remains);
   if (def.flare) {
     silence(game, at, def.flare.radius, def.flare.time);
     game.emit({ type: "flare", at, radius: def.flare.radius });
   }
-  if (mods.burst && !echo) {
-    game.emit({ type: "pop", at, radius: mods.burst.radius });
-    for (const other of [...s.aliens]) {
-      if (other.hp > 0 && dist(at, pointAt(map, other.distance)) <= mods.burst.radius) damage(game, other, { amount: alien.maxHp * mods.burst.share, type, source, overTime: true, echo: true });
-    }
+  /** Everyone alive within a radius. */
+  const near = (radius: number, hurt: (other: Alien) => void) => {
+    for (const other of [...s.aliens]) if (other.hp > 0 && dist(at, pointAt(map, other.distance)) <= radius) hurt(other);
+  };
+  const { burst } = mods;
+  if (burst && !echo) {
+    game.emit({ type: "pop", at, radius: burst.radius });
+    near(burst.radius, (other) => damage(game, other, { amount: alien.maxHp * burst.share, type, source, overTime: true, echo: true }));
   }
   const { spores } = alien;
   if (!spores) return;
   game.emit({ type: "spores", at, radius: spores.radius });
-  for (const other of [...s.aliens]) {
-    if (other.hp <= 0 || dist(at, pointAt(map, other.distance)) > spores.radius) continue;
-    damage(game, other, { amount: alien.maxHp * spores.share, type: "acid", source: spores.source, overTime: true });
-  }
+  near(spores.radius, (other) => damage(game, other, { amount: alien.maxHp * spores.share, type: "acid", source: spores.source, overTime: true }));
 }
 
 export function tickAcid(game: Game, dt: number) {

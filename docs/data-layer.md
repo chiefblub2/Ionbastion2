@@ -42,7 +42,7 @@ IDs are chance and say nothing about the player. There is none for a player or a
 | `missionInstanceId` | Which attempt at a mission. The same after a reload; a new one when the mission starts over (`again`) | In the saved mission |
 | `test` | `true`: a mission or run opened with `?mission=` or `?act=`. Leave these out of any count. A mission alone has no `runId`, and a run from `?act=` no `run.start` | |
 
-- `runId` and `missionInstanceId` are only there where they apply. On the title and the pages for a new run, the daily run and the history, events about the page (`session.*`, `screen.view`, `ui.click`, `builder.view`, `hint.*`, `app.*`) belong to no run.
+- `runId` and `missionInstanceId` are only there where they apply. On the title and the pages for a new run, the daily run, the history and the controls, events about the page (`session.*`, `screen.view`, `ui.click`, `builder.view`, `hint.*`, `app.*`) belong to no run.
 - Runs and missions saved by an older version get their IDs when they are loaded.
 - A reload during a mission brings a new `sessionId`, then `run.resume` and events with the same `missionInstanceId`, but no second `mission.start`.
 

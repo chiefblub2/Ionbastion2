@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import { parseMap } from "../content/maps";
 import { damage } from "./combat";
+import { incomeText } from "../ui/facts";
 import { STEP, Game, earlyBonus, waveBonus } from "./game";
 import type { AlienKind, Mission } from "./types";
 
@@ -166,4 +167,24 @@ test("the next wave may be called early once the last one is on the board, and p
   game.tick();
   expect(state.status).toBe("won");
   expect(state.ore).toBe(before + kills + waveBonus(game.mission, 3));
+});
+
+test("the ore of a wave called early is told together with the one before", () => {
+  const group = { alien: "bulwark" as const, count: 1, interval: 1, delay: 0 };
+  const game = new Game(mission("bulwark", 1, { waves: [[group], [group], [group]] }));
+  const { state } = game;
+  const clear = () => {
+    for (const alien of [...state.aliens]) damage(game, alien, { amount: 1e9, type: "acid", source: 0, overTime: true });
+    game.tick();
+    return incomeText(game.drain().find((e) => e.type === "wave-clear")!);
+  };
+  const start = () => {
+    game.command({ type: "wave" });
+    while (state.spawns.length) game.tick();
+  };
+  start();
+  start();
+  expect(clear()).toMatch(/^Waves 1–2 cleared: /);
+  start();
+  expect(clear()).toMatch(/^Wave 3 cleared: /);
 });

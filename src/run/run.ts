@@ -2,14 +2,14 @@ import { ACTS, RUN } from "../content/act";
 import { PARTS, SLOTS } from "../content/parts";
 import { rulesOf } from "../content/difficulty";
 import { GENOME_KINDS } from "../content/genomes";
-import { HOMES, RACES, RACE_IDS, stageOf } from "../content/races";
+import { HOMES, RACE_IDS, stageOf } from "../content/races";
 import { ANSWER, MAX_MUTATION, MUTATIONS, MUTATION_KINDS, wildsOf } from "../content/mutations";
 import { RELICS, RELIC_KINDS, modsOf, strongAfter } from "../content/relics";
 import { vary } from "../content/vary";
 import { fnv } from "../sim/hash";
 import { streamOf } from "../sim/rng";
 import type { BuilderId, DamageType, GameMap, Genome, Mission, MutationKind, PartId, RaceId, RelicKind, State, Swarm, TowerKind } from "../sim/types";
-import { wavesOf } from "./waves";
+import { raceOf, wavesOf } from "./waves";
 
 export const DAMAGE_TYPES: DamageType[] = ["kinetic", "thermal", "shock", "acid"];
 
@@ -79,8 +79,6 @@ export interface Run {
 }
 
 
-/** The race of the act under way; only once it is chosen. */
-export const raceOf = ({ act, races }: Pick<Run, "act" | "races">) => RACES[races[act - 1]];
 
 /** An act follows from the seed and its race alone: a run only stores where it stands. */
 export function actOf(run: Pick<Run, "seed" | "act" | "races">): Stop[][] {

@@ -20,6 +20,9 @@
 .imprint { position: absolute; right: calc(16px + var(--sr, 0px)); bottom: calc(6px + var(--sb, 0px)); font-size: 13px; color: var(--dim); } .imprint a { display: inline-block; padding: 14px 8px; color: inherit; }
 .again { min-height: 44px; padding: 0; color: var(--dim); font-size: 15px; text-decoration: underline; text-underline-offset: 4px; } .again:hover { color: var(--text); }
 .name .best { color: var(--dim); font-size: 15px; }
+.small-ways { display: flex; gap: 22px; } .touch .controls-way { display: none; }
+.keys { width: min(980px, 100%); columns: 3 260px; column-gap: 12px; } .keys .panel { break-inside: avoid; margin-bottom: 12px; padding: 12px 16px; } .keys ul { list-style: none; margin: 6px 0 0; padding: 0; }
+.keys li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 2px 0; } .keys button { min-width: 64px; height: 32px; padding: 0 10px; border: 1px solid var(--line); border-radius: 3px; font-weight: 600; } .keys button:hover { border-color: var(--ion); } .keys .asking { color: var(--ion); border-color: var(--ion); }
 .levels { display: grid; gap: 8px; width: min(680px, 100%); }
 .level { display: grid; grid-template-columns: 110px 1fr auto; gap: 14px; align-items: center; min-height: 50px; padding: 8px 18px; text-align: left; } .level span { color: var(--dim); } .level small { color: var(--dim); }
 .level.on { border-color: rgb(255 154 74 / 0.45); } .level.on span { color: var(--text); } .level[aria-checked="true"] { border-color: var(--warm); background: rgb(48 30 16 / 0.88); } .level:disabled { opacity: 0.55; cursor: default; } .level:not(:disabled):hover { border-color: var(--warm); }

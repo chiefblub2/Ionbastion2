@@ -1,6 +1,6 @@
 import { ICE_SLOW } from "../content/economy";
 import { TOWERS } from "../content/towers";
-import { towerStats } from "./combat";
+import { towerStats } from "./stats";
 import type { Game } from "./game";
 import { graftsOf, pierceOf } from "./mutation";
 import type { CellKind, Mission, Point, Tower } from "./types";
