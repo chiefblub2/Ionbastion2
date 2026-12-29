@@ -183,3 +183,4 @@ Measured on the author's computer: 120 FPS on every quality level. The laptop ra
 - The strength of a part was first measured from a toughness some teams could not hold at all, and every part of the Fighter Bay looked useless. Now it starts where the weakest team still wins.
 - A tower used to be ready the moment it was built. With the Salvage Contract (full refund) selling and building it again cost nothing and fired at once, several times the damage of a tower left alone. Now a tower built during a wave loads first.
 - Fire intervals were rounded up to whole steps of 1/30 s, so fast towers fired up to 6% less often than their card said, and a part worth 20% gave between 16% and 23%. The rest of a step now counts towards the next shot.
+- A boss with Regrowth could heal back over a threshold and change phase again with the next hit, up to seven times in a fight. It now regenerates only up to the threshold it has crossed.

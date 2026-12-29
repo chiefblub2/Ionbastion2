@@ -53,6 +53,7 @@ Run `npm test` and `npm run build` before every push. Every push to `main` deplo
 - Every wait counts down through `countDown` (`sim/timer.ts`) and starts again with `+= interval`, never `=`: what it ran over shortens the next one, so a tower fires as often as its card says and not only every whole tick.
 - A tower built during a wave starts with a full cooldown, a Shock Gate without charges; otherwise selling and building it again would fire at will (`timer.test.ts` tries it with every tower).
 - `damage` calls itself (shares of a Binder, bursts, spores), so the alien it hits may be dead when such a call returns: check `hp` again before going on.
+- The phase of a boss follows from its HP (`phaseOf`), so nothing may heal it past the threshold it has crossed.
 - `veilOn` (Shade), `linkedTo` (Binder: shares are passed on with `shared` and never spread again) and `Alien.guard` (Hive Mind) all act inside `damage`.
 - Which tower gains from a special cell is `groundOf` / `boostsFor` in `sim/ground.ts`. While a tower is in hand the board rings and labels only those cells, and the cell under the pointer says its bonus or that it has none (`groundLabels` in `main.ts`). A new kind of cell needs its case there and its texts in `cellText` and `cellShort`.
 - What can be hit goes through `canHit` (layer, underground); armor through `armorOf`.

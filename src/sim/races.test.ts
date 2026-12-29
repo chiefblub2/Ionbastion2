@@ -4,7 +4,7 @@ import { parseMap } from "../content/maps";
 import { builderOf } from "../content/builders";
 import { kindsIn } from "../content/race";
 import { modsOf } from "../content/relics";
-import { hardshipOf, layerOf, moveAliens, spawn } from "./aliens";
+import { hardshipOf, layerOf, moveAliens, phaseOf, spawn } from "./aliens";
 import { damage } from "./combat";
 import { attack } from "./fire";
 import { Game, STEP } from "./game";
@@ -171,5 +171,29 @@ test("an alien dies once, even when a neighbour dies of its share and bursts ont
     expect(new Set(dead).size).toBe(dead.length);
     expect(game.state.ore - ore).toBe(deaths.reduce((sum, e) => sum + e.bounty, 0));
     expect(game.state.aliens.filter((a) => a.kind === ALIENS.carrier.split!.alien)).toHaveLength(ALIENS.carrier.split!.count);
+  }
+});
+
+test("a boss that regenerates never falls back into the phase before", () => {
+  for (const kind of (Object.keys(ALIENS) as AlienKind[]).filter((k) => ALIENS[k].phases)) {
+    const { phases } = ALIENS[kind];
+    const { game, aliens: [boss] } = field(undefined, BESIDE, [kind, 2]);
+    game.mission.swarm = { regrowth: 3 };
+    boss.hp = boss.maxHp;
+    const seen: number[] = [];
+    for (let i = 1; i < phases!.length; i++) {
+      // Just past the threshold, then time to regenerate and a scratch, again and again.
+      boss.hp = boss.maxHp * phases![i].below + 1;
+      for (let n = 0; n < 10; n++) {
+        boss.crust = undefined;
+        damage(game, boss, { amount: 20, type: "kinetic", source: 0, overTime: true });
+        expect(phaseOf(boss), kind).toBe(phases![i]);
+        boss.distance = 2;
+        run(game, 1);
+        expect(phaseOf(boss), kind).toBe(phases![i]);
+      }
+      seen.push(...game.drain().flatMap((e) => (e.type === "phase" ? [e.phase] : [])));
+    }
+    expect(seen).toEqual([2, 3]);
   }
 });

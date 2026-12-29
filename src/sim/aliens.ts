@@ -157,8 +157,8 @@ export function moveAliens(game: Game, dt: number) {
       alien.slow.left -= dt;
       if (alien.slow.left <= 0) alien.slow = undefined;
     }
-    // Bosses are too big to regrow at the full rate.
-    if (regrow) alien.hp = Math.min(alien.maxHp, alien.hp + alien.maxHp * regrow * (phase ? 0.15 : 1) * dt);
+    // Bosses are too big to regrow at the full rate, and never back into the phase before.
+    if (regrow) alien.hp = Math.min(alien.maxHp * (phase?.below ?? 1), alien.hp + alien.maxHp * regrow * (phase ? 0.15 : 1) * dt);
     if (alien.crack && (alien.crack.left -= dt) <= 0) alien.crack = undefined;
     if (alien.spores && (alien.spores.left -= dt) <= 0) alien.spores = undefined;
     if (alien.stun) {
