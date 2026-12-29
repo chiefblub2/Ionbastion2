@@ -23,9 +23,9 @@ import { BoardView } from "./render/view";
 import { UNSAVED, adaptText, earlyText, incomeText } from "./ui/facts";
 import { type Journal, newJournal, replay } from "./run/journal";
 import { type Run, actOf, buyPart, choose, chooseRace, finishMission, fitPart, gather, leaveCamp, missionOf, newRun, newsOf, renewOffers, repair, splice, stopOf, takeRelic } from "./run/run";
-import { Conflict, Unavailable, conclude, openRecord } from "./run/ledger";
-import { KEPT_RUNS, type RunRecord, dailySeed, dayOf, isOver, newRecord, settle } from "./run/record";
-import { JOURNAL_KEY, RECORD_KEY, RUN_KEY, addPending, copyRecord, dropJournal, dropPending, forget, hinted, knows, loadJournal, loadRecord, loadRun, learn, losing, pendingRuns, readFlag, saveJournal, saveRecord, saveRun, untrained, writeFlag } from "./run/storage";
+import { KEPT_RUNS, dailySeed, dayOf, isOver } from "./run/record";
+import { Results } from "./run/results";
+import { JOURNAL_KEY, RECORD_KEY, RUN_KEY, dropJournal, forget, hinted, knows, loadJournal, loadRun, learn, losing, pendingRuns, readFlag, saveJournal, saveRun, untrained, writeFlag } from "./run/storage";
 import { Game, STEP } from "./sim/game";
 import { genesOf, towerFactor } from "./sim/mutation";
 import type { Command, GameEvent, Point } from "./sim/types";
@@ -34,7 +34,7 @@ import { wayInto } from "./run/sample";
 import { newId } from "./telemetry/id";
 import { Telemetry, harmless } from "./telemetry/telemetry";
 import { Hud, type Tool, toolsOf } from "./ui/hud";
-import { type Saving, Screens } from "./ui/screens";
+import { Screens } from "./ui/screens";
 
 const app = document.querySelector<HTMLElement>("#app")!;
 /** Takes the place of the game when it cannot go on. */
@@ -57,8 +57,6 @@ const stored = () => {
   return r && named(r);
 };
 let run = stored();
-/** The copy in the local storage; the ledger may know more (`balance`). */
-let record = loadRecord() ?? newRecord();
 const today = () => dayOf(new Date());
 let journal: Journal | undefined;
 let level: QualityLevel = loadQuality();
@@ -93,23 +91,21 @@ addEventListener("error", (e) => {
 });
 addEventListener("unhandledrejection", (e) => String(e.reason?.stack).includes(location.origin) && telemetry.error(e.reason));
 
-/** How the results of finished runs get on. */
-let saving: Saving | undefined;
-/** A run that has just ended, or has ended before there was a record: from now on it waits for the ledger. */
-function close(r: Run): Run {
-  if (!isOver(r) || r.counted) return r;
-  const ended = { ...r, ended: r.ended ?? today() };
-  addPending(ended);
-  saving = "saving";
-  return ended;
-}
-if (run) saveRun((run = close(run)));
+/** Finished runs on their way into the record. */
+const results = new Results({
+  today,
+  counted: (counted) => {
+    if (run?.runId === counted.runId) run = counted;
+  },
+  changed: () => screens.update(alone ? undefined : run),
+});
+if (run) saveRun((run = results.close(run)));
 const act = Number(query.get("act"));
 /** Testing: a run as this act usually finds it. Kept out of the way of the player's own run until a choice is made. */
 const trial: Run | undefined = act > 1 && ACTS[act - 1] ? { ...wayInto(act, Number(query.get("seed") ?? 1), { builder }), counted: {}, runId: newId(), test: true } : undefined;
 if (trial) run = trial;
 // The landing counts even when the graphics below fail.
-telemetry.start(Math.min(KEPT_RUNS, record.runs.length + pendingRuns().length), !!run, query.has("telemetry"));
+telemetry.start(Math.min(KEPT_RUNS, results.record.runs.length + pendingRuns().length), !!run, query.has("telemetry"));
 
 try {
   device();
@@ -172,7 +168,7 @@ const screens = new Screens(app, {
   choose: (lane) => go(choose(run!, lane)),
   relic: (relic) => go(takeRelic(run!, relic)),
   renew: () => go(renewOffers(run!)),
-  retry: () => void balance(),
+  retry: () => void results.balance(),
   splice: (tower, genome) => {
     learn("shop");
     go(splice(run!, tower, genome));
@@ -207,7 +203,7 @@ const screens = new Screens(app, {
   repair: () => go(repair(run!)),
   leave: () => go(leaveCamp(run!)),
   title: () => title(),
-}, (kind, genes) => modelIcons([[kind, genes]])(kind, genes), () => ({ record, saving, unsaved: losing(), knows, hinted: hinted(), touch: touching(), today: today(), difficulty: Number(readFlag("difficulty")) || 0, builder: BUILDER_IDS.find((b) => b === readFlag("builder")) ?? "gunner" }));
+}, (kind, genes) => modelIcons([[kind, genes]])(kind, genes), () => ({ record: results.record, saving: results.saving, unsaved: losing(), knows, hinted: hinted(), touch: touching(), today: today(), difficulty: Number(readFlag("difficulty")) || 0, builder: BUILDER_IDS.find((b) => b === readFlag("builder")) ?? "gunner" }));
 
 /** A daily run may be played again with the same seed, so nothing of the last mission may be left. */
 function begin(next: Run) {
@@ -227,66 +223,14 @@ function join() {
   telemetry.leave();
 }
 
-let balancing = false;
-/** What the page says about results. */
-const standing = () => JSON.stringify([record.wins, record.runs, saving]);
-/** Counts the finished runs that still wait for it, each one once (`run/ledger.ts`). What fails goes on waiting, with its ID and its day. */
-async function balance() {
-  if (balancing) return;
-  balancing = true;
-  let shown = standing();
-  if (saving) saving = "saving";
-  const show = () => {
-    if (standing() === shown) return;
-    shown = standing();
-    screens.update(alone ? undefined : run);
-  };
-  show();
-  try {
-    record = await openRecord(today());
-    for (let ended = pendingRuns()[0]; ended; ended = pendingRuns()[0]) {
-      try {
-        const settled = await conclude(ended, record);
-        copyRecord(settled.record);
-        counted(settled);
-      } catch (error) {
-        if (!(error instanceof Conflict)) throw error;
-        counted({ record, run: { ...ended, counted: {} } });
-        saving = "other";
-      }
-    }
-  } catch (error) {
-    if (error instanceof Unavailable) {
-      // Then the copy is all there is.
-      for (const ended of pendingRuns()) {
-        const settled = settle(loadRecord() ?? record, ended, ended.ended!);
-        saveRecord(settled.record);
-        counted(settled);
-      }
-    } else if (pendingRuns().length) saving = "failed";
-  }
-  balancing = false;
-  show();
-}
-
-/** A run has its place in the record. */
-function counted(settled: { record: RunRecord; run: Run }) {
-  record = settled.record;
-  dropPending(settled.run);
-  saving = pendingRuns().length ? "saving" : undefined;
-  if (run?.runId === settled.run.runId) run = settled.run;
-  // The player may have begun another one, here or in another tab.
-  if (loadRun()?.runId === settled.run.runId) saveRun(settled.run);
-}
-
 function go(next: Run) {
   join();
   const was = run!;
-  run = close(named(next));
+  run = results.close(named(next));
   saveRun(run);
   telemetry.step(was, run);
   enter();
-  if (saving === "saving") void balance();
+  if (results.saving === "saving") void results.balance();
 }
 
 /** Shows whatever the run stands at. A wave under way waits until the player is ready. */
@@ -353,7 +297,7 @@ function keep() {
 /** Whoever played last in another tab goes on there; this one lets go of the run, so the two never overwrite each other. */
 addEventListener("storage", (e) => {
   if (single || e.newValue === e.oldValue) return;
-  if (e.key === RECORD_KEY) record = loadRecord() ?? record;
+  if (e.key === RECORD_KEY) results.reread();
   else if (e.key === RUN_KEY || e.key === null || (e.key === JOURNAL_KEY && journal && e.newValue)) {
     journal = undefined;
     // The mission of this tab does not belong to that run.
@@ -616,4 +560,4 @@ if (trial) {
 } else if (!single) title();
 if (single) telemetry.mission("new", newId());
 loop.start();
-void balance();
+void results.balance();

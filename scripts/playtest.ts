@@ -1333,6 +1333,7 @@ async function saves() {
     assert.deepEqual([failed.receipts, failed.wins, failed.runs], [0, 0, 0]);
     await page.click('[data-a="retry"]');
     await page.locator(".saving").waitFor({ state: "detached" });
+    await page.waitForFunction(() => !localStorage.getItem("xeno:pending"));
     assert.deepEqual(await ledger(page), once);
     for (let i = 0; i < 2; i++) await reload();
     await page.waitForTimeout(300);
