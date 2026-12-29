@@ -54,12 +54,15 @@ Before each act you choose one of two.
 | Input | Action |
 | --- | --- |
 | `1`–`7`, click a cell | Pick and build |
-| Click a tower or drill | Upgrade (`U`), repair, sell, target priority |
+| Arrow keys · `Enter` | Move from cell to cell · build or select |
+| Click a tower or drill | Upgrade (`U`), repair (`H`), sell (`Del`), target priority (`P`) |
 | `N` · `T` | Start the next wave · Auto-start |
 | `Space` · `X` | Pause · speed 1–3× |
-| Drag · right drag · wheel · `R` | Move · turn · zoom · reset the camera |
+| Drag · right drag · wheel · `R` | Move (`WASD`) · turn (`Q` `E`) · zoom (`PgUp` `PgDn`) · reset the camera |
 | `B` | Minimize or expand the build menu |
 | `I` | Active mutations, mutated towers and relics |
+
+Every key can be changed under Controls on the title.
 
 On a phone, hold it sideways and tap a cell twice to build.
 

@@ -27,7 +27,7 @@ Every rule needs an answer that every builder has: another damage type, slowing,
 
 1. `types.ts`: `AlienKind`, `RaceId`, optional fields of `AlienDef` and `BossPhase` for each rule, optional fields of `Alien` for its state, events for what must be seen or heard.
 2. `content/aliens.ts`: the definitions. `content/economy.ts`: numbers of the special cell; `content/maps.ts`: its letter.
-3. The rule itself: how an alien moves in `moveAliens`, what hurts it in `damage`, what can hit it in `canHit` and `layerOf`, what it does to towers in `hardshipOf` (`sim/aliens.ts`). What holds an alien goes through `hold` in `sim/mutation.ts`.
+3. The rule itself: how an alien moves in `moveAliens` (`sim/move.ts`), what hurts it in `damage`, what can hit it in `canHit` and `layerOf` (`sim/alien.ts`), what it does to towers in `hardshipOf` (`sim/aliens.ts`). What holds an alien goes through `hold` in `sim/mutation.ts`.
 4. Tests in `sim/races.test.ts`: one per rule, relations instead of numbers. `scripts/golden.ts` must not change.
 
 ## 3. Maps and waves (`src/content/races/<id>.ts`)

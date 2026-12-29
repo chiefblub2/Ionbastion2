@@ -11,6 +11,11 @@ concurrency:
   group: pages
   cancel-in-progress: true
 jobs:
+  # Unit tests and the game played in a browser: nothing goes online that fails them.
+  checks:
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
   build:
     runs-on: ubuntu-latest
     steps:
@@ -20,7 +25,6 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npm test
       - run: npm run build
         env:
           VITE_BASE: /${{ github.event.repository.name }}/
@@ -28,7 +32,7 @@ jobs:
         with:
           path: dist
   deploy:
-    needs: build
+    needs: [checks, build]
     runs-on: ubuntu-latest
     environment:
       name: github-pages
