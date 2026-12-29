@@ -78,7 +78,7 @@ export function moveAliens(game: Game, dt: number) {
       if (alien.leap <= 0) alien.leap = undefined;
       alien.pace = step / (def.speed * dt);
     }
-    if (squads.size && !alien.leap && !isBelow(alien) && stopped(game, alien, def.speed * alien.pace * dt, dt, squads)) {
+    if (squads.of.size && !alien.leap && !isBelow(alien) && stopped(game, alien, def.speed * alien.pace * dt, dt, squads)) {
       alien.pace = 0;
       continue;
     }

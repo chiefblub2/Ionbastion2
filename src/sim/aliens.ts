@@ -82,7 +82,7 @@ export function shieldOn(game: Game, alien: Alien) {
 const NONE = { others: [] as Alien[], share: 0 };
 const linkable = ({ kind }: Alien) => !ALIENS[kind].link && !ALIENS[kind].phases;
 
-/** What stays true from the moment all have moved until the tick is over: who stands near whom. */
+/** What stays true from the moment all have moved until the tick is over: where everyone is, and who stands near whom. */
 interface Standing {
   /** How many Binders there were when `near` was filled. */
   binders: number;
@@ -92,11 +92,43 @@ interface Standing {
   seen: number;
   /** Per Binder all in its reach, of the first `seen` bodies. */
   crowds: Map<Alien, { seen: number; crowd: Alien[] }>;
+  ranks?: Ranks;
 }
 const standing = new WeakMap<Alien[], Standing>();
-/** Nobody moves for the rest of this tick, so `linkedTo` may remember who is near whom. The next tick has a new list and with it a clean slate. */
+/** Nobody moves for the rest of this tick, so `linkedTo` and `ranksOf` may remember who is where. The next tick has a new list and with it a clean slate. */
 export const settle = ({ state }: Game) => void standing.set(state.aliens, fresh());
 const fresh = (): Standing => ({ binders: 0, near: new Map(), bodies: [], seen: 0, crowds: new Map() });
+
+/** All aliens as robots look at them. */
+interface Ranks {
+  /** Of how many aliens. */
+  count: number;
+  /** The furthest first, of two at the same place the older one; without bosses. */
+  line: Alien[];
+  bosses: Alien[];
+  /** Whom every robot holds, by its ID. */
+  held: Map<number, Alien[]>;
+}
+export function ranksOf({ state: { aliens } }: Game): Ranks {
+  const now = standing.get(aliens);
+  if (now?.ranks?.count === aliens.length) return now.ranks;
+  const boss = (a: Alien) => !!ALIENS[a.kind].phases;
+  const held = new Map<number, Alien[]>();
+  for (const a of aliens) if (a.held) held.set(a.held.by, [...(held.get(a.held.by) ?? []), a]);
+  const ranks = { count: aliens.length, line: aliens.filter((a) => !boss(a)).sort((a, b) => b.distance - a.distance || a.id - b.id), bosses: aliens.filter(boss), held };
+  if (now) now.ranks = ranks;
+  return ranks;
+}
+/** Where in `line` the first alien stands that is not as far as `distance`. */
+export function rankBelow(line: Alien[], distance: number) {
+  let [low, high] = [0, line.length];
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (line[middle].distance < distance) high = middle;
+    else low = middle + 1;
+  }
+  return low;
+}
 
 /** Binders in whose reach an alien is, the oldest first; some may be dead. */
 function bindersNear(game: Game, alien: Alien, binders: Alien[]) {
