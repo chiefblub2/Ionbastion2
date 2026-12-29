@@ -19,3 +19,9 @@ export const experienced = (page: Page) => {
   const topics = ["first", "shop", "map", "camp", "twin", "resist", "early", ...cells, ...BUILDER_IDS.map((b) => `builder-${b}`), ...Object.values(RACES).map((r) => `boss-${r.boss}`)];
   return page.addInitScript((told) => localStorage.setItem("xeno:told", told), topics.join(","));
 };
+
+/** Waits, and then for the pictures of that time: the interface follows the next picture, and on a busy machine a single one can take longer than any fixed pause. */
+export async function pause(page: Page, ms: number) {
+  await page.waitForTimeout(ms);
+  await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => done())))));
+}

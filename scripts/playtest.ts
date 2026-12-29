@@ -14,7 +14,7 @@ import { BUILDERS, BUILDER_IDS } from "../src/content/builders";
 import { RACES, RACE_IDS } from "../src/content/races";
 import { choose, meet, newRun, takeRelic } from "../src/run/run";
 import { type RunRecord, newRecord, settle } from "../src/run/record";
-import { launch } from "./browser";
+import { launch, pause } from "./browser";
 
 /** Plays a whole run through the interface with real mouse and keyboard input (`npm run dev` running). Fails on any page error. Prints how long every step took. `-- acts` (or one, `-- act1` to `-- act3`, for small machines), `-- builders`, `-- races`, `-- faults`, `-- saves`, `-- keys` or `-- events` runs one part. `TRACE=<folder>` writes down what the checks of saves and events have seen. */
 type Hook = { __xeno: { game: Game; view: BoardView; go(run: Run): void } };
@@ -65,7 +65,7 @@ async function open(run?: Run) {
   // With the switch the events survive the reloads below.
   await page.goto("http://localhost:4180/?quality=low&telemetry");
   await page.waitForFunction("window.__xeno");
-  await page.waitForTimeout(500);
+  await pause(page, 500);
 
   // The first pictures were real, so shader errors show; from here on only the interface matters and software WebGL is slow.
   // Every view of the page shares the prototype, so this holds until the next reload, also for the views of later missions and menus.
@@ -77,11 +77,7 @@ async function open(run?: Run) {
     await page.reload({ waitUntil: "commit" });
     await page.waitForFunction("window.__xeno");
   };
-  /** Waits, and then for the pictures of that time: on a busy machine a single one can take longer, and before the first one the camera is not set up. */
-  const settle = async (ms: number) => {
-    await page.waitForTimeout(ms);
-    await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
-  };
+  const settle = (ms: number) => pause(page, ms);
   const state = () => page.evaluate(() => (window as never as Hook).__xeno.game.state);
   const click = async (p: { x: number; y: number }) => {
     await settle(0);
@@ -127,7 +123,7 @@ async function open(run?: Run) {
   };
   /** Everything the data layer has recorded so far, also before a reload. */
   const recorded = async () => {
-    await page.waitForTimeout(1200);
+    await pause(page, 1200);
     const all = (await page.evaluate(() => JSON.parse(localStorage.getItem("xeno:telemetry-2")!).events)) as Entry[];
     assert.deepEqual(all.flatMap((e) => check(e, true)), []);
     assert.equal(new Set(all.map((e) => e.eventInfo.eventId)).size, all.length, "an event was recorded twice");
@@ -1024,8 +1020,7 @@ async function visitor() {
     };
     const click = async (...buttons: string[]) => {
       for (const b of buttons) await page.click(b);
-      await page.waitForTimeout(300);
-      await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+      await pause(page, 300);
     };
     /** Every event fulfils its contract, and they are numbered without a gap. */
     const sound = async () => {
@@ -1084,7 +1079,7 @@ async function attempts({ visit, step, faults, context }: Awaited<ReturnType<typ
   await one.click('[data-a="resume"]');
   assert.equal((await one.seen("mission.start")).length, 0);
   await one.page.keyboard.press("n");
-  await one.page.waitForTimeout(400);
+  await pause(one.page, 400);
   assert.deepEqual(idsOf(await one.only("wave.start")), { runId: R1, missionInstanceId: M1 });
   const S2 = await one.sound();
   await one.reload();
@@ -1193,7 +1188,7 @@ async function others({ visit, step, faults, context }: Awaited<ReturnType<typeo
   const panel = await visit(`?telemetry&quality=low&utm_source=reddit`);
   await panel.page.click(".telemetry .chip");
   assert.match(await panel.page.locator(".telemetry .old").innerText(), /Version 1: 1 events/);
-  await panel.page.waitForTimeout(1200);
+  await pause(panel.page, 1200);
   const kept = await panel.page.evaluate(() => [localStorage.getItem("xeno:telemetry"), localStorage.getItem("xeno:telemetry-2")]);
   assert.equal(JSON.parse(kept[0]!).events.length, 1);
   assert.equal(JSON.parse(kept[1]!).schema, 2);
@@ -1216,7 +1211,7 @@ async function others({ visit, step, faults, context }: Awaited<ReturnType<typeo
   shared.forEach(silent);
   assert.match(await panel.page.locator(".telemetry .room").innerText(), /of 10000 events, .* MB\. Recording/);
   await panel.page.click(".telemetry .clear");
-  await panel.page.waitForTimeout(1200);
+  await pause(panel.page, 1200);
   assert.ok(!(await panel.page.evaluate(() => localStorage.getItem("xeno:telemetry-2")))!.includes("utm_"));
   await panel.page.click(".telemetry .old button >> nth=1");
   assert.equal(await panel.page.evaluate(() => localStorage.getItem("xeno:telemetry")), null);
@@ -1259,7 +1254,7 @@ async function starts() {
     await page.goto("http://localhost:4180/?quality=low", { timeout: 60000 });
     if (graphics) await page.waitForFunction("seen.some((e) => e.event === 'app.ready')");
     else await page.waitForFunction("seen.some((e) => e.event === 'app.error')");
-    await page.waitForTimeout(500);
+    await pause(page, 500);
     assert.ok(await page.getByText(graphics ? "Start run" : "The game can't start because 3D graphics (WebGL) are not available").first().isVisible());
     seen[name] = (await page.evaluate("seen")) as Entry[];
     const names = seen[name].map((e) => e.event);
@@ -1306,7 +1301,7 @@ async function collectors({ visit, step, faults, context }: Awaited<ReturnType<t
     await click('[data-builder="pilot"]');
     const until = asked.length;
     await page.evaluate("collector.grant()");
-    await page.waitForTimeout(300);
+    await pause(page, 300);
     assert.equal(asked.length, until, "nothing of the time without consent is sent");
     await click('[data-builder="gunner"]');
     const old = asked.filter((o) => before.includes(o.eventInfo.eventId));
@@ -1409,7 +1404,7 @@ async function saves() {
     await page.waitForFunction(() => !localStorage.getItem("xeno:pending"));
     assert.deepEqual(await ledger(page), once);
     for (let i = 0; i < 2; i++) await reload();
-    await page.waitForTimeout(300);
+    await pause(page, 300);
     assert.deepEqual(await ledger(page), once);
     await page.click('[data-a="new"]');
     assert.deepEqual([await page.locator('[data-level="1"]').isDisabled(), await page.locator('[data-level="2"]').isDisabled()], [false, true]);
@@ -1422,7 +1417,7 @@ async function saves() {
   const [a, b] = [await two.tab(), await two.tab()];
   await Promise.all([a.go(won), b.go(won)]);
   await a.page.waitForFunction(() => !localStorage.getItem("xeno:pending"));
-  await b.page.waitForTimeout(500);
+  await pause(b.page, 500);
   assert.deepEqual(await ledger(a.page), once);
   log["two tabs"] = await ledger(a.page);
   // A new run begins before the last one is saved.
