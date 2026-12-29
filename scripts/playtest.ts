@@ -16,15 +16,16 @@ import { choose, meet, newRun, takeRelic } from "../src/run/run";
 import { type RunRecord, newRecord, settle } from "../src/run/record";
 import { launch } from "./browser";
 
-/** Plays a whole run through the interface with real mouse and keyboard input (`npm run dev` running). Fails on any page error. Prints how long every step took. `-- acts`, `-- builders`, `-- races`, `-- faults`, `-- saves` or `-- events` runs one part. `TRACE=<folder>` writes down what the checks of saves and events have seen. */
+/** Plays a whole run through the interface with real mouse and keyboard input (`npm run dev` running). Fails on any page error. Prints how long every step took. `-- acts`, `-- builders`, `-- races`, `-- faults`, `-- saves`, `-- keys` or `-- events` runs one part. `TRACE=<folder>` writes down what the checks of saves and events have seen. */
 type Hook = { __xeno: { game: Game; view: BoardView; go(run: Run): void } };
 const browser = await launch();
 // All acts at once, each in a window of its own. The later ones start as runs that have just beaten the boss before.
-const part = process.argv.slice(2).find((w) => ["acts", "builders", "races", "faults", "saves", "events"].includes(w));
+const part = process.argv.slice(2).find((w) => ["acts", "builders", "races", "faults", "saves", "keys", "events"].includes(w));
 if (!part || part === "acts") await Promise.all([colony(await open()), rifts(await open(wayInto(2, 5))), hive(await open(wayInto(3, 5)))]);
 if (!part || part === "builders") await builders(await open());
 if (!part || part === "races") await races(await open());
 if (!part || part === "faults") await faults(await open());
+if (!part || part === "keys") await keys(await open());
 if (!part || part === "saves") await saves();
 if (!part || part === "events") {
   await Promise.all([attempts(await visitor()), others(await visitor())]);
@@ -712,6 +713,67 @@ async function builders({ page, errors, reload, settle, state, step, recorded }:
   assert.deepEqual(of("run.start").map((e) => e.builder), others);
   assert.deepEqual([...new Set(of("builder.view").map((e) => e.builder))], others);
   assert.deepEqual([...new Set(of("tower.build").map((e) => e.tower))].sort(), others.flatMap((b) => [...BUILDERS[b].towers]).sort());
+  assert.deepEqual(errors, []);
+}
+
+/** Everything without a mouse: another key for the waves, then towers and a drill on the board. */
+async function keys({ page, errors, reload, settle, state, step, hint }: Awaited<ReturnType<typeof open>>) {
+  /** Goes to a button as the Tab key does, and presses it. */
+  const enter = async (q: string) => {
+    await page.focus(q);
+    await page.keyboard.press("Enter");
+  };
+  const key = (action: string) => page.locator(`[data-key="${action}"]`).innerText();
+  await enter('[data-a="keys"]');
+  await enter('[data-key="wave"]');
+  assert.equal(await key("wave"), "Press a key");
+  await page.keyboard.press("F5");
+  assert.match(await page.locator(".lead").innerText(), /can't be used/);
+  await page.keyboard.press("w");
+  assert.deepEqual([await key("wave"), await key("up")], ["W", "N"]);
+  assert.equal(await page.evaluate(() => (document.activeElement as HTMLElement).dataset.key), "wave");
+  await enter('[data-key="sell"]');
+  await page.keyboard.press("Escape");
+  assert.equal(await key("sell"), "Del");
+  await reload();
+  await enter('[data-a="keys"]');
+  assert.deepEqual([await key("wave"), await key("up")], ["W", "N"]);
+  await enter('[data-a="title"]');
+  step("another key is chosen, changes places with the old one and is kept");
+
+  await enter('[data-a="new"]');
+  await enter('[data-a="start"]');
+  await settle(400);
+  assert.equal(await page.locator('[data-kbd="wave"]').innerText(), "W");
+  await page.keyboard.press("1");
+  await hint(/marked cell/);
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Enter");
+  const [tower] = (await state()).towers;
+  assert.ok(tower, "the marked cell took no tower");
+  let at = { x: tower.x, y: tower.y };
+  const walk = async (to: { x: number; y: number }) => {
+    for (; at.x !== to.x; at.x += Math.sign(to.x - at.x)) await page.keyboard.press(to.x > at.x ? "ArrowRight" : "ArrowLeft");
+    for (; at.y !== to.y; at.y += Math.sign(to.y - at.y)) await page.keyboard.press(to.y > at.y ? "ArrowDown" : "ArrowUp");
+  };
+  await page.keyboard.press("7");
+  await walk((await state()).deposits[0]);
+  await page.keyboard.press("Enter");
+  assert.equal((await state()).drills.length, 1);
+  step("a tower on the marked cell and a drill, cell by cell");
+
+  await walk(tower);
+  await page.keyboard.press("Enter");
+  await page.locator(".card >> text=Railgun").waitFor();
+  await page.keyboard.press("p");
+  assert.notEqual((await state()).towers[0].priority, tower.priority);
+  await page.keyboard.press("u");
+  assert.equal((await state()).towers[0].level, 2);
+  await page.keyboard.press("w");
+  await page.waitForFunction(() => (window as never as Hook).__xeno.game.state.status === "wave");
+  await page.keyboard.press("Delete");
+  assert.equal((await state()).towers.length, 0);
+  step("priority, upgrade, the wave by its new key, and the sale");
   assert.deepEqual(errors, []);
 }
 

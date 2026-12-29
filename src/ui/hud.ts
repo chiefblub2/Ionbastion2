@@ -20,10 +20,11 @@ import { genomeBadge, genomeSign } from "./genome";
 import { alienTraits, drillText, graftText, groundText, hardshipText, mutationName, mutationParts, mutationText, partText, perMinute, specialText, targetText, towerRows } from "./facts";
 import { COMPACT, touching } from "./device";
 import { byKeys } from "./keys";
+import type { Action, Keymap } from "./keymap";
 import { patch } from "./patch";
 import type { Hint } from "./guide";
 import { type Box, Tour, wayOn } from "./tour";
-import { damageBar, sharesOf, towersHtml, verdictOf } from "./swarm";
+import { damageBar, damageShares, sharesOf, towersHtml, verdictOf } from "./swarm";
 import { type newsOf, mostDealt } from "../run/run";
 
 export type Tool = TowerKind | "drill";
@@ -129,7 +130,7 @@ export class Hud {
   private watch: ResizeObserver;
   private hint?: Hint;
 
-  constructor(host: HTMLElement, private game: Game, actions: HudActions, private icon: (tool: Tool) => string, private run: HudRun) {
+  constructor(host: HTMLElement, private game: Game, private keymap: Keymap, actions: HudActions, private icon: (tool: Tool) => string, private run: HudRun) {
     this.root = document.createElement("div");
     const mods = this.modsHtml();
     this.root.className = "hud";
@@ -149,17 +150,17 @@ export class Hud {
             const [effect, ...rest] = mutationParts(k, level);
             return `<span title="${mutationText(k, level)} (${mutationName(k, level)})">${effect}<small>${[...rest, mutationName(k, level)].join(" · ")}</small></span>`;
           }).join("")}</div>
-          <p class="learns" data-h="learns"></p></div>
+          <div class="learns" data-h="learns"></div></div>
           <div class="learning" title="Damage dealt in this mission. Aliens become resistant to the type you use most."></div>
         </div>
         <div class="panel controls">
-          <button data-a="pause" title="Pause (Space)"></button>
-          <button data-a="speed" title="Game speed (X)"></button>
+          <button data-a="pause" data-key="pause" title="Pause"></button>
+          <button data-a="speed" data-key="speed" title="Game speed"></button>
           <button data-a="more" class="more" aria-label="Modifiers, sound, graphics and menu">☰</button>
           <button data-a="whole" class="whole" aria-label="Show the whole board">⤢</button>
           <div class="extras">
-            ${mods ? '<button data-a="mods" title="Active mutations and relics (I)">Modifiers</button>' : ""}
-            ${run.guide ? "" : '<button data-a="auto" title="The next wave starts 5 seconds after the last one is cleared (T)">Auto-start</button>'}
+            ${mods ? '<button data-a="mods" data-key="mods" title="Active mutations and relics">Modifiers</button>' : ""}
+            ${run.guide ? "" : '<button data-a="auto" data-key="auto" title="The next wave starts 5 seconds after the last one is cleared">Auto-start</button>'}
             <button data-a="sound" title="Sound"></button>
             <button data-a="quality" title="Graphics quality"></button>
             <button data-a="menu" title="Main menu. Your progress is saved">Menu</button>
@@ -181,13 +182,15 @@ export class Hud {
           const role = t === "drill" ? "Mines ore during waves. Place it on an ore crystal" : TOWERS[t].role;
           const verdict = t === "drill" ? undefined : verdictOf(game.mission, t);
           const mark = t === "drill" ? '<em class="mark good">+Ore</em>' : verdict ? `<em class="mark ${verdict.factor < 1 ? "bad" : "good"}">${verdict.short}</em>` : "";
-          return `<button class="tool ${t}" data-tool="${t}" title="${name}: ${role}${verdict ? `. ${verdict.text}` : ""}">${mark}<kbd>${i + 1}</kbd><img src="${icon(t)}" alt="">${genome ? genomeBadge(genome) : ""}<span>${name}</span><small>${t === "drill" ? "Drill" : TOWERS[t].name}</small><b data-t="price-${t}"></b></button>`;
+          return `<button class="tool ${t}" data-tool="${t}" title="${name}: ${role}${verdict ? `. ${verdict.text}` : ""}">${mark}<kbd data-kbd="tool${i + 1}"></kbd><img src="${icon(t)}" alt="">${genome ? genomeBadge(genome) : ""}<span>${name}</span><small>${t === "drill" ? "Drill" : TOWERS[t].name}</small><b data-t="price-${t}"></b></button>`;
         }).join("")}<button class="fold" data-a="slim"></button></div>
-        <button class="go" data-a="wave"><span data-t="go"></span><kbd>N</kbd></button>
+        <button class="go" data-a="wave"><span data-t="go"></span><kbd data-kbd="wave"></kbd></button>
       </footer>
       <div class="turn"><svg viewBox="0 0 48 48" aria-hidden="true"><rect x="15" y="5" width="18" height="34" rx="3"/><path d="M8 30a18 18 0 0 0 16 15l-4-4m4 4-4 3"/></svg><p>Rotate your phone to play</p><button class="go plain" data-a="menu">Menu</button></div>
       <div class="end" hidden><div class="panel"><h1 data-t="end-title"></h1><p data-t="end-text"></p><div class="end-acts"><button class="go" data-a="next">Continue</button></div></div></div>`;
     host.append(this.root);
+    for (const b of this.root.querySelectorAll<HTMLElement>("[data-key]")) this.titles.set(b, b.title);
+    this.keys();
     const news = el(this.root, ".news");
     news.hidden = !news.innerHTML;
     this.tour = new Tour(this.root, this.root, { next: actions.heed, skip: actions.skip });
@@ -214,6 +217,22 @@ export class Hud {
       const next = PRIORITIES[(PRIORITIES.indexOf(priority as Priority) + 1) % PRIORITIES.length];
       if (priority) actions.command({ type: "priority", id: Number(id), priority: b.classList.contains("on") ? next : (priority as Priority) });
     });
+  }
+
+  private titles = new Map<HTMLElement, string>();
+  /** Writes the keys onto the buttons, also after the player has changed them. */
+  keys() {
+    const { label } = this.keymap;
+    for (const [b, text] of this.titles) b.title = `${text} (${label(b.dataset.key as Action)})`;
+    for (const k of this.root.querySelectorAll<HTMLElement>("[data-kbd]")) k.textContent = label(k.dataset.kbd as Action);
+    this.slim(this.root.classList.contains("slim"));
+    // The card of a tower names its keys as well.
+    this.cache.delete("card");
+  }
+
+  /** Presses a button on the card of what is selected, when it is there. */
+  press(what: "upgrade" | "sell" | "repair" | "priority") {
+    this.root.querySelector<HTMLElement>(`.card ${what === "priority" ? "[data-priority].on" : `[data-a="${what}"]`}`)?.click();
   }
 
   /** The news go with the first thing the player does and stay away, so they never cover the board while building. */
@@ -403,8 +422,9 @@ export class Hud {
     const kind = ANSWER[top];
     const had = this.game.mission.swarm?.[kind] ?? 0;
     const level = Math.min(MAX_MUTATION, had + 1);
-    this.html("learns", el(this.root, ".learns"), `Most damage: <b class="dmg ${top}">${top}</b>. Aliens ${level === had ? `already have max ${top} resistance` : `gain ${top} resistance next mission`}.`);
-    this.html("learning", bar, damageBar(sharesOf(dealt)));
+    const shares = sharesOf(dealt);
+    this.html("learns", el(this.root, ".learns"), `${damageShares(shares)}Most damage: <b class="dmg ${top}">${top}</b>. Aliens ${level === had ? `already have max ${top} resistance` : `gain ${top} resistance next mission`}.`);
+    this.html("learning", bar, damageBar(shares));
   }
 
   private labels(labels: Label[]) {
@@ -468,7 +488,7 @@ export class Hud {
         current.map(([label, value]) => row(label, value, later.get(label))).join("") +
         [...later].filter(([label]) => !current.some(([l]) => l === label)).map(([label, value]) => row(label, "0", value)).join("") +
         row("Kills", String(unit.kills));
-      if (!["frost", "mines", "pull", "stasis"].includes(now.attack.kind)) extra += `<div class="seg" role="group" aria-label="Target priority">${PRIORITIES.map((p) => `<button data-priority="${p}" data-id="${unit.id}" class="${unit.priority === p ? "on" : ""}">${PRIORITY_NAMES[p]}</button>`).join("")}</div>`;
+      if (!["frost", "mines", "pull", "stasis"].includes(now.attack.kind)) extra += `<div class="seg" role="group" aria-label="Target priority" title="Target priority (${this.keymap.html("priority")})">${PRIORITIES.map((p) => `<button data-priority="${p}" data-id="${unit.id}" class="${unit.priority === p ? "on" : ""}">${PRIORITY_NAMES[p]}</button>`).join("")}</div>`;
     } else {
       const deposit = depositAt(state, unit.x, unit.y)!;
       const up = unit.level < top ? DRILL[unit.level] : undefined;
@@ -482,15 +502,15 @@ export class Hud {
         row("Ore per minute", rate(unit.level), up && rate(unit.level + 1)) +
         row("Ore left", `${deposit.left}/${deposit.total}`, more ? `+${more}` : undefined) +
         row("HP", `${Math.max(0, unit.hp)}/${drillMaxHp(mission, unit)}`, up && String(drillMaxHp(mission, { ...unit, level: unit.level + 1 })));
-      if (unit.hp < drillMaxHp(mission, unit)) extra = `<button class="act" data-a="repair" data-id="${unit.id}">Repair <b>${repairPrice(mission, unit)}</b></button>`;
+      if (unit.hp < drillMaxHp(mission, unit)) extra = `<button class="act" data-a="repair" data-id="${unit.id}" title="Repair (${this.keymap.html("repair")})">Repair <b>${repairPrice(mission, unit)}</b></button>`;
     }
     this.html(
       "card",
       card,
       `<div class="card-head"><h2>${title}</h2><span class="pips">${pips}</span><button data-a="close" aria-label="Close">✕</button></div>
        <p>${sub}</p><div class="values">${verdictNote}${cellNote}<ul>${rows}</ul>${graftNote}</div>${extra}
-       <div class="acts">${cost === undefined ? `<span class="max">Max level</span>` : `<button class="act main${state.ore < cost ? " poor" : ""}" data-a="upgrade" data-id="${unit.id}">Upgrade <b>${cost}</b></button>`}
-       <button class="act" data-a="sell" data-id="${unit.id}">Sell <b>+${sellValue(mission, unit)}</b></button></div>`,
+       <div class="acts">${cost === undefined ? `<span class="max">Max level</span>` : `<button class="act main${state.ore < cost ? " poor" : ""}" data-a="upgrade" data-id="${unit.id}" title="Upgrade (${this.keymap.html("upgrade")})">Upgrade <b>${cost}</b></button>`}
+       <button class="act" data-a="sell" data-id="${unit.id}" title="Sell (${this.keymap.html("sell")})">Sell <b>+${sellValue(mission, unit)}</b></button></div>`,
     );
   }
 
@@ -524,7 +544,7 @@ export class Hud {
   private head = { screen: "", top: 0 };
   /** Lower edge of the panels at the top, with room for the lines about the damage that come with the first hit. */
   private reach() {
-    const later = this.run.learns && el(this.root, ".learning").hidden ? 34 : 0;
+    const later = this.run.learns && el(this.root, ".learning").hidden ? 54 : 0;
     const bottom = (q: string) => el(this.root, q).getBoundingClientRect().bottom;
     return Math.ceil(Math.max(bottom(".stats"), bottom(".controls"), bottom(".wave") + later)) + 4;
   }
@@ -534,7 +554,7 @@ export class Hud {
     this.root.classList.toggle("slim", on);
     const b = el(this.root, ".fold");
     b.textContent = on ? "▴" : "▾";
-    b.title = `${on ? "Expand" : "Minimize"} build menu (B)`;
+    b.title = `${on ? "Expand" : "Minimize"} build menu (${this.keymap.label("slim")})`;
     b.ariaLabel = b.title;
     b.ariaExpanded = String(!on);
   }

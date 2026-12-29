@@ -26,6 +26,10 @@ export class Hand {
   tool: Tool | undefined;
   private id: number | undefined;
   private hover: Point | undefined;
+  /** Where the mouse was last. */
+  private mouse: Point | undefined;
+  /** Whether the player goes from cell to cell with the keyboard. */
+  private keys = false;
 
   constructor(private on: HandActions) {}
 
@@ -46,6 +50,7 @@ export class Hand {
   refresh() {
     const view = this.on.view();
     const { tool, hover } = this;
+    view.mark(this.keys ? hover : undefined);
     if (tool) return view.preview(tool, hover, !!hover && !this.refusal(tool, hover));
     view.preview(undefined);
     view.select(this.selected);
@@ -53,12 +58,13 @@ export class Hand {
 
   /** Forgets everything, for a new mission. */
   empty() {
-    this.tool = this.id = undefined;
+    this.tool = this.id = this.hover = this.mouse = undefined;
+    this.keys = false;
   }
 
   pick(next: Tool | undefined) {
     this.tool = next;
-    if (this.on.touching()) this.hover = undefined;
+    if (this.on.touching() && !this.keys) this.hover = this.mouse = undefined;
     this.id = undefined;
     this.refresh();
   }
@@ -77,9 +83,33 @@ export class Hand {
   }
 
   point(at: Point | undefined) {
-    if (same(at, this.hover)) return;
-    this.hover = at;
-    if (this.tool) this.refresh();
+    // Browsers also tell of a mouse that lies still.
+    if (same(at, this.mouse)) return;
+    const had = this.keys;
+    this.keys = false;
+    this.hover = this.mouse = at;
+    if (this.tool || had) this.refresh();
+  }
+
+  /** The keyboard goes one cell on. It begins where the mouse was, at what is selected, or at `start`. */
+  step(right: number, down: number, start?: Point) {
+    const { width, height } = this.on.game().mission.map;
+    const from = this.hover ?? this.selected;
+    const by = this.on.view().camera.along(right, down);
+    const clamp = (v: number, most: number) => Math.max(0, Math.min(most - 1, v));
+    this.hover = from
+      ? { x: clamp(from.x + by.x, width), y: clamp(from.y + by.y, height) }
+      : { ...(start ?? { x: Math.floor(width / 2), y: Math.floor(height / 2) }) };
+    this.keys = true;
+    this.refresh();
+  }
+  /** Whether the keyboard holds something over a cell. */
+  get aims() {
+    return this.keys && !!this.tool;
+  }
+  /** What a click does, on the cell the keyboard is on. */
+  enter(again: boolean) {
+    if (this.keys) this.click(this.hover, again);
   }
 
   click(at: Point | undefined, again: boolean) {
@@ -92,6 +122,8 @@ export class Hand {
   tap(at: Point | undefined) {
     const { map } = this.on.game().mission;
     const { tool } = this;
+    this.keys = false;
+    this.mouse = undefined;
     if (!tool) {
       this.id = at && this.unitAt(snap(map, at, (p) => !!this.unitAt(p)))?.id;
       return this.refresh();

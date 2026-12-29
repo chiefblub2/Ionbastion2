@@ -34,6 +34,7 @@ import { wayInto } from "./run/sample";
 import { newId } from "./telemetry/id";
 import { Telemetry, harmless } from "./telemetry/telemetry";
 import { Hud, type Tool, toolsOf } from "./ui/hud";
+import { type Action, Keymap } from "./ui/keymap";
 import { Screens } from "./ui/screens";
 
 const app = document.querySelector<HTMLElement>("#app")!;
@@ -131,7 +132,11 @@ const hand = new Hand({
     hud.refuse(why);
   },
 });
-const keyboard = new Keyboard(() => !screens.open, press);
+const keymap = new Keymap(readFlag("keys"), (text) => {
+  writeFlag("keys", text);
+  hud.keys();
+});
+const keyboard = new Keyboard(keymap, () => !screens.open, press);
 const loop = new Loop({
   draw,
   resting: (still) => (screens.open && (still || !showcase)) || (still && (paused || game.state.status !== "wave") && !keyboard.busy),
@@ -200,6 +205,7 @@ const screens = new Screens(app, {
     forget();
     telemetry.tell("hint.reset", {});
   },
+  keymap,
   repair: () => go(repair(run!)),
   leave: () => go(leaveCamp(run!)),
   title: () => title(),
@@ -239,7 +245,7 @@ function enter() {
   open();
   if (game.state.status !== "wave") return;
   paused = true;
-  hud.toast(touching() ? "Paused. Tap ▶ to continue" : "Paused. Press Space to continue", false, Infinity);
+  hud.toast(touching() ? "Paused. Tap ▶ to continue" : `Paused. Press ${keymap.label("pause")} to continue`, false, Infinity);
 }
 
 function open() {
@@ -340,7 +346,7 @@ function show() {
   view?.dispose();
   hud?.dispose();
   view = new BoardView(board, game, QUALITY[level]);
-  hud = new Hud(app, game, {
+  hud = new Hud(app, game, keymap, {
     command,
     pick: (tool) => hand.pick(tool),
     deselect: () => hand.pick(undefined),
@@ -431,26 +437,54 @@ bindBoard(board, {
   cancel: () => hand.pick(undefined),
 });
 
-function press(key: string, e: KeyboardEvent) {
+function press(action: Action | "escape", e: KeyboardEvent) {
   const { hint } = advisor;
-  const { selected } = hand;
-  const next = toolsOf(game.mission)[Number(key) - 1];
-  if (next) return hand.pick(hand.tool === next ? undefined : next);
-  if (e.code === "Space") {
-    e.preventDefault();
-    pause();
-  } else if (key === "escape") {
-    hud.fold();
-    hand.pick(undefined);
-  } else if (key === "i") hud.modifiers();
-  else if (key === "n") command({ type: "wave" });
-  else if (key === "x") faster();
-  else if (key === "b" && !COMPACT.matches) toggleSlim();
-  else if (key === "t" && !guided()) toggleAuto();
-  else if (key === "enter" && hint?.next && !(e.target as Element).closest("button")) advisor.heed(hint);
-  else if (key === "u" && selected) command({ type: "upgrade", id: selected.id });
-  else if (key === "r") view.camera.reset();
-  else if (key === "f") loop.meter.hidden = !loop.meter.hidden;
+  /** The next cell; the first one is where the hint points. */
+  const step = (right: number, down: number) => {
+    // From now on the player is on the board and no longer on a button.
+    (document.activeElement as HTMLElement | null)?.blur();
+    hand.step(right, down, hint?.cells?.[0]);
+  };
+  if (action.startsWith("tool")) {
+    const next = toolsOf(game.mission)[Number(action.slice(4)) - 1];
+    return hand.pick(hand.tool === next ? undefined : next);
+  }
+  switch (action) {
+    case "escape":
+      hud.fold();
+      return hand.pick(undefined);
+    case "pause":
+      return pause();
+    case "wave":
+      return void command({ type: "wave" });
+    case "speed":
+      return faster();
+    case "auto":
+      return guided() ? undefined : toggleAuto();
+    case "mods":
+      return hud.modifiers();
+    case "slim":
+      return COMPACT.matches ? undefined : toggleSlim();
+    case "meter":
+      return void (loop.meter.hidden = !loop.meter.hidden);
+    case "cellUp":
+      return step(0, -1);
+    case "cellDown":
+      return step(0, 1);
+    case "cellLeft":
+      return step(-1, 0);
+    case "cellRight":
+      return step(1, 0);
+    case "place":
+      return hint?.next && !hand.aims ? advisor.heed(hint) : hand.enter(e.shiftKey);
+    case "upgrade":
+    case "sell":
+    case "repair":
+    case "priority":
+      return hand.selected && hud.press(action);
+    case "reset":
+      return view.camera.reset();
+  }
 }
 
 /** The run is stored after every step and a mission every few seconds, so a reload goes on from there. */

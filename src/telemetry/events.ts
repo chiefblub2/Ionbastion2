@@ -9,7 +9,7 @@ import type { PageInfo } from "./page";
 export const SCHEMA = 2;
 
 export type Input = "mouse" | "touch" | "key";
-export type ScreenName = "title" | "new" | "daily" | "history" | "race" | "map" | "reward" | "camp" | "workshop" | "result" | "mission";
+export type ScreenName = "title" | "new" | "daily" | "history" | "keys" | "race" | "map" | "reward" | "camp" | "workshop" | "result" | "mission";
 
 /** What every event during a mission says: the wave started last, whether it is under way, seconds of game time, ore and core HP. */
 export interface Moment {
@@ -142,7 +142,7 @@ export const BY_ITSELF: ReadonlySet<EventName> = new Set<EventName>(["session.st
 
 /** Events about the page or its menus. While a menu outside the run is open they belong to no run. */
 export const GENERAL: ReadonlySet<EventName> = new Set<EventName>(["session.start", "session.pause", "session.resume", "screen.view", "ui.click", "builder.view", "hint.show", "hint.skip", "hint.reset", "app.ready", "app.error"]);
-export const OUTSIDE: ReadonlySet<ScreenName> = new Set<ScreenName>(["title", "new", "daily", "history"]);
+export const OUTSIDE: ReadonlySet<ScreenName> = new Set<ScreenName>(["title", "new", "daily", "history", "keys"]);
 
 /** Events that only happen in a mission, and those that only happen in a run. */
 export const inMission = (event: EventName) => /^(mission\.(start|end)$|(wave|tower|drill|build|game)\.)/.test(event);

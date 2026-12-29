@@ -1,4 +1,4 @@
-import { beforeEach, expect, test, vi } from "vitest";
+import { beforeEach, describe, expect, test, vi } from "vitest";
 import { Hand } from "./hand";
 import { homeRun } from "./run/sample";
 import { choose, missionOf } from "./run/run";
@@ -9,7 +9,7 @@ let game: Game;
 let hand: Hand;
 let sent: Command[];
 let refused: Refusal[];
-const view = { preview: vi.fn(), select: vi.fn(), project: (p: Point) => p };
+const view = { preview: vi.fn(), select: vi.fn(), mark: vi.fn(), camera: { along: (x: number, y: number) => ({ x, y }) }, project: (p: Point) => p };
 beforeEach(() => {
   game = new Game(missionOf(choose(homeRun(5), 0)));
   sent = [];
@@ -68,4 +68,44 @@ test("deposits are labelled while a drill is held, and nothing else", () => {
   const { x, y } = game.state.deposits[0];
   hand.point({ x, y });
   expect(hand.labels().filter((l) => l.near)).toHaveLength(1);
+});
+
+describe("with the keyboard", () => {
+  test("a tower is built, selected and left cell by cell", () => {
+    const at = free();
+    hand.pick("railgun");
+    hand.step(1, 0, { x: at.x, y: at.y });
+    // The first press shows the cell, later ones go on from there.
+    expect(view.mark).toHaveBeenLastCalledWith(at);
+    hand.enter(false);
+    expect(game.state.towers).toMatchObject([at]);
+    expect(hand.selected).toBeUndefined();
+    hand.enter(false);
+    expect(hand.selected).toMatchObject(at);
+    hand.step(0, 1);
+    expect(view.mark).toHaveBeenLastCalledWith({ x: at.x, y: at.y + 1 });
+  });
+
+  test("it never leaves the board", () => {
+    const { width, height } = game.mission.map;
+    hand.step(0, 0);
+    for (let i = 0; i < width + height; i++) hand.step(1, 1);
+    expect(view.mark).toHaveBeenLastCalledWith({ x: width - 1, y: height - 1 });
+    for (let i = 0; i < width + height; i++) hand.step(-1, -1);
+    expect(view.mark).toHaveBeenLastCalledWith({ x: 0, y: 0 });
+  });
+
+  test("a mouse that lies still does not take the cell away, one that moves does", () => {
+    hand.point({ x: 2, y: 2 });
+    hand.step(1, 0);
+    expect(view.mark).toHaveBeenLastCalledWith({ x: 3, y: 2 });
+    hand.point({ x: 2, y: 2 });
+    expect(view.mark).toHaveBeenLastCalledWith({ x: 3, y: 2 });
+    hand.point({ x: 5, y: 2 });
+    expect(view.mark).toHaveBeenLastCalledWith(undefined);
+    // Enter belongs to the cell of the keyboard only.
+    hand.pick("railgun");
+    hand.enter(false);
+    expect(sent).toEqual([]);
+  });
 });

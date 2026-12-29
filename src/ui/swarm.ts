@@ -53,6 +53,9 @@ export function matchHtml(front: Front, icon: (kind: TowerKind) => string) {
     .join("")}</ul>`;
 }
 
+/** What the bar shows in words, in the same order: nobody has to tell the colours apart. */
+export const damageShares = (shares: State["dealt"]) => `<ul class="shares">${DAMAGE_TYPES.filter((t) => shares[t]).map((t) => `<li class="dmg ${t}">${t} ${shares[t]}%</li>`).join("")}</ul>`;
+
 /** Shares of the damage types as one bar in their colours. */
 export const damageBar = (dealt: State["dealt"]) => `<div class="dealt">${DAMAGE_TYPES.map((t) => `<i class="dmg ${t}" style="flex-grow:${sharesOf(dealt)[t]}"></i>`).join("")}</div>`;
 
