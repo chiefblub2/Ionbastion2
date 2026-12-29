@@ -5,7 +5,7 @@ import { extname, join } from "node:path";
 import { gzipSync } from "node:zlib";
 import type { Page } from "playwright-core";
 import { newRun } from "../src/run/run";
-import { launch } from "./browser";
+import { launch, windowOf } from "./browser";
 
 /**
  * Plays through visits to the built game (`npm run build` before) with `sw.js`: without a network, with new versions that arrive whole, late, broken off or broken,
@@ -56,7 +56,7 @@ assert.ok(address && typeof address === "object");
 const url = `http://localhost:${address.port}${base}?quality=low`;
 
 const browser = await launch();
-const context = await browser.newContext({ viewport: { width: 800, height: 450 } });
+const context = await windowOf(browser, { viewport: { width: 800, height: 450 } });
 const versionOf = (page: Page) => page.evaluate(() => Number(/v(\d+)\.js$/.exec(document.querySelector<HTMLScriptElement>("script[src]")!.src)?.[1] ?? 1));
 /**
  * Opens the game anew and says which version runs. `whole`: until it has drawn its picture. `blocked`: without graphics it only says so, which is quicker and still shows that its files are there.
@@ -74,7 +74,7 @@ async function visit(how: "whole" | "blocked" | "dead" = "whole", beside = false
   const broke = how === "dead" && page.waitForEvent("pageerror", { timeout: 30000 });
   await page.goto(url, { waitUntil: "commit" });
   if (broke) assert.match((await broke).message, /broken build/);
-  else await page.locator(how === "whole" ? '[data-a="new"]' : "#app h1").waitFor({ timeout: 30000 });
+  else await page.locator(how === "whole" ? '[data-a="new"]' : "#app h1").waitFor();
   return { page, version: await versionOf(page) };
 }
 type Notes = { active?: string; previous?: string; booted?: boolean; tried?: boolean; bad?: object; clients: Record<string, unknown>; builds: Record<string, number> };

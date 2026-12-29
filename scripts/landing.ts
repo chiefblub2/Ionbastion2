@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { extname, join } from "node:path";
 import { check } from "../src/telemetry/contract";
 import type { Entry } from "../src/telemetry/layer";
-import { launch } from "./browser";
+import { launch, windowOf } from "./browser";
 
 /** Builds the game for its live address and opens it there with the link of a campaign. The browser gets every file from this script, so nothing has to be deployed. `TRACE=<file>` keeps the first events. */
 const HOME = "https://chiefblub2.github.io/Ionbastion2/";
@@ -18,7 +18,7 @@ execFileSync("npx", ["vite", "build", "--outDir", dist, "--emptyOutDir", "--logL
 const browser = await launch();
 /** Opens an address and gives the first events of the page and the state after them. */
 async function land(query: string, graphics = true) {
-  const context = await browser.newContext({ viewport: { width: 960, height: 600 }, serviceWorkers: "block" });
+  const context = await windowOf(browser, { viewport: { width: 960, height: 600 }, serviceWorkers: "block" });
   const strange: string[] = [];
   await context.route("**/*", (route) => {
     const url = route.request().url().split(/[?#]/)[0];
@@ -32,7 +32,7 @@ async function land(query: string, graphics = true) {
   const page = await context.newPage();
   if (!graphics) await page.addInitScript(() => void (HTMLCanvasElement.prototype.getContext = () => null));
   await page.goto(HOME + query);
-  await page.waitForFunction((last) => window.adobeDataLayer?.getState && window.adobeDataLayer.some((e) => (e as Entry).event === last), graphics ? "app.ready" : "app.error", { timeout: 60000 });
+  await page.waitForFunction((last) => window.adobeDataLayer?.getState && window.adobeDataLayer.some((e) => (e as Entry).event === last), graphics ? "app.ready" : "app.error");
   const [entries, state] = await page.evaluate(() => [[...window.adobeDataLayer!] as Entry[], window.adobeDataLayer!.getState!("page")] as const);
   await context.close();
   assert.deepEqual(strange, [], "the page asked another host");

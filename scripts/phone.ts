@@ -6,7 +6,7 @@ import { onPaper, wayInto, homeRun } from "../src/run/sample";
 import type { Game } from "../src/sim/game";
 import type { BoardView } from "../src/render/view";
 import type { Command } from "../src/sim/types";
-import { launch } from "./browser";
+import { launch, pause, windowOf } from "./browser";
 
 /**
  * Plays with real fingers on phone sizes and walks through the menus (`npm run dev` running). Fails when the interface
@@ -41,13 +41,12 @@ function screens() {
 }
 
 async function open(width: number, height: number, notch: number, angle?: number) {
-  const context = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true });
-  context.setDefaultTimeout(30000);
+  const context = await windowOf(browser, { viewport: { width, height }, hasTouch: true, isMobile: true });
   const page = await context.newPage();
   await page.addInitScript((angle) => Object.defineProperty(window, "orientation", { get: () => (innerWidth > innerHeight ? angle : 0) }), angle ?? 0);
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
-  await page.goto("http://localhost:4180/?quality=low", { timeout: 60000 });
+  await page.goto("http://localhost:4180/?quality=low");
   await page.waitForFunction("window.__xeno");
   // Software WebGL is slow: a picture is drawn only when one is taken.
   await page.evaluate(() => {
@@ -115,7 +114,7 @@ async function mission(width: number, height: number, notch: number, angle: numb
   await page.tap('[data-a="start"]');
   // Always the same board.
   await page.evaluate((run) => (window as never as Hook).__xeno.go(run), choose(homeRun(5), 0));
-  await page.waitForTimeout(700);
+  await pause(page, 700);
   /** Free cells near the middle, far from each other. */
   const spots = await page.evaluate(() => {
     const { game } = (window as never as Hook).__xeno;
@@ -129,7 +128,7 @@ async function mission(width: number, height: number, notch: number, angle: numb
   const at = (p: { x: number; y: number }) => page.evaluate((p) => (window as never as Hook).__xeno.view.project(p), p);
   /** The text of a hint stands beside its field, whole on the screen. */
   const told = async (name: string) => {
-    await page.waitForTimeout(300);
+    await pause(page, 300);
     assert.deepEqual(await flaws(page), [], `${size} hint ${name}`);
     const lesson = page.locator(".lesson:visible");
     if (!(await lesson.count())) return;
@@ -143,7 +142,7 @@ async function mission(width: number, height: number, notch: number, angle: numb
   const learnAll = async (run: Run) => {
     for (let i = 0; ; i++) {
       await page.evaluate((run) => (window as never as Hook).__xeno.go(run), { ...run, seed: run.seed + i });
-      await page.waitForTimeout(500);
+      await pause(page, 500);
       const button = page.locator('.hud [data-a="tour-next"]:visible, .guide [data-a="heed"]:visible');
       if (!(await button.count())) return;
       assert.ok(i < 5, "a hint comes back");
@@ -151,14 +150,14 @@ async function mission(width: number, height: number, notch: number, angle: numb
         await told(`${i}-${step}`);
         await shot(`hint-${i}-${step}`);
         await button.tap();
-        await page.waitForTimeout(150);
+        await pause(page, 150);
       }
     }
   };
   const tap = async (p: { x: number; y: number }) => {
     const { x, y } = await at(p);
     await page.touchscreen.tap(x, y);
-    await page.waitForTimeout(120);
+    await pause(page, 120);
   };
 
   // The board lies between the columns, whole and as large as possible.
@@ -184,7 +183,7 @@ async function mission(width: number, height: number, notch: number, angle: numb
   await page.tap('[data-tool="railgun"]');
   await tap(spots[0]);
   assert.equal((await state()).towers.length, 0, "the first tap already built");
-  await page.locator(".confirm").waitFor({ timeout: 4000 });
+  await page.locator(".confirm").waitFor();
   await shot("place");
   await tap(spots[0]);
   assert.equal((await state()).towers.length, 1, "the second tap does not build");
@@ -204,13 +203,13 @@ async function mission(width: number, height: number, notch: number, angle: numb
   await touch("touchStart", [[mid.x - 30, mid.y], [mid.x + 30, mid.y]]);
   for (let i = 1; i <= 6; i++) await touch("touchMove", [[mid.x - 30 - i * 5, mid.y], [mid.x + 30 + i * 5, mid.y]]);
   await touch("touchEnd", []);
-  await page.waitForTimeout(200);
+  await pause(page, 200);
   const after = await at({ x: 13, y: 6 });
   assert.ok(Math.hypot(after.x - mid.x, after.y - mid.y) < 6, `the ground slips from under the fingers by ${Math.hypot(after.x - mid.x, after.y - mid.y).toFixed(1)} px`);
   await touch("touchStart", [[mid.x, mid.y]]);
   for (let i = 1; i <= 5; i++) await touch("touchMove", [[mid.x - i * 8, mid.y]]);
   await touch("touchEnd", []);
-  await page.waitForTimeout(200);
+  await pause(page, 200);
   const moved = await at({ x: 13, y: 6 });
   assert.ok(Math.abs(moved.x - after.x + 40) < 6, "one finger does not pan the zoomed board");
   assert.equal((await state()).towers.length, 2, "a gesture built a tower");
@@ -218,7 +217,7 @@ async function mission(width: number, height: number, notch: number, angle: numb
   assert.deepEqual(await tiles(page), []);
   await shot("zoom");
   await page.tap('[data-a="whole"]');
-  await page.waitForTimeout(900);
+  await pause(page, 900);
   await page.tap('[data-tool="mortar"]');
 
   // An acid tower has the longest card.
@@ -226,7 +225,7 @@ async function mission(width: number, height: number, notch: number, angle: numb
   await tap(spots[2]);
   await page.tap(".confirm");
   await tap(spots[2]);
-  await page.locator(".card").waitFor({ timeout: 4000 });
+  await page.locator(".card").waitFor();
   assert.deepEqual(await flaws(page), []);
   const buttons = await page.locator(".card .acts button").all();
   for (const b of buttons) assert.ok((await b.boundingBox())!.y + 44 <= height - (notch ? 21 : 0), "a button of the card lies below the screen");
@@ -237,11 +236,11 @@ async function mission(width: number, height: number, notch: number, angle: numb
   assert.equal((await state()).towers.at(-1)!.level, 2);
   await page.tap('[data-a="close"]');
   await page.tap(".wave");
-  await page.locator(".forecast").waitFor({ timeout: 4000 });
+  await page.locator(".forecast").waitFor();
   await shot("forecast");
   await page.tap('[data-a="more"]');
   assert.ok(!(await page.locator(".forecast").isVisible()));
-  await page.locator('[data-a="menu"] >> nth=0').waitFor({ timeout: 4000 });
+  await page.locator('[data-a="menu"] >> nth=0').waitFor();
   assert.deepEqual(await flaws(page), []);
   await shot("more");
   await tap({ x: 18, y: 1 });
@@ -250,11 +249,11 @@ async function mission(width: number, height: number, notch: number, angle: numb
 
   // Upright, the mission waits.
   await page.setViewportSize({ width: 402, height: 740 });
-  await page.waitForTimeout(300);
+  await pause(page, 300);
   const { tick } = await state();
-  await page.waitForTimeout(400);
+  await pause(page, 400);
   assert.equal((await state()).tick, tick, "the mission runs on while the phone is upright");
-  await page.locator(".turn").waitFor({ timeout: 4000 });
+  await page.locator(".turn").waitFor();
   if (height === 340) await picture(page, "upright-mission");
   await page.setViewportSize({ width, height });
   await page.waitForFunction((t) => (window as never as Hook).__xeno.game.state.tick > t, tick);
@@ -281,7 +280,7 @@ async function mission(width: number, height: number, notch: number, angle: numb
     for (let i = 5 * 20 + 6; ; i++) if (!game.blocked(i % 20, Math.floor(i / 20))) return command({ type: "build", tower: "acid", x: i % 20, y: Math.floor(i / 20) }) && { x: i % 20, y: Math.floor(i / 20) };
   });
   await tap(spot as { x: number; y: number });
-  await page.locator(".card .verdict").waitFor({ timeout: 4000 });
+  await page.locator(".card .verdict").waitFor();
   assert.ok(!(await page.locator(".news").isVisible()));
   assert.deepEqual(await flaws(page), []);
   for (const b of await page.locator(".card .acts button").all()) assert.ok((await b.boundingBox())!.y + 44 <= height - (notch ? 21 : 0), "a button of the full card lies below the screen");
@@ -309,13 +308,11 @@ async function guide(width: number, height: number, notch: number, angle?: numbe
   };
   for (let i = 0; (await state()).wave < 5; i++) {
     assert.ok(i < 80, `${size}: the hints lead nowhere`);
-    await page.waitForTimeout(250);
-    // The hint follows the next picture, which may take a while with three windows at work.
-    await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+    await pause(page, 250);
     const { status, core, wave } = await state();
     assert.equal(core, 20, `${size}: aliens got through in wave ${wave}`);
     if (status === "wave") {
-      await page.waitForTimeout(400);
+      await pause(page, 400);
       await look(`wave-${wave}`);
       // The rest of the wave without pictures.
       await page.evaluate(() => {
@@ -331,11 +328,11 @@ async function guide(width: number, height: number, notch: number, angle?: numbe
     if (await next.count()) {
       // The wave's window is read alone.
       await page.tap(".learning");
-      await page.locator(".forecast").waitFor({ timeout: 4000 });
-      await page.waitForTimeout(200);
+      await page.locator(".forecast").waitFor();
+      await pause(page, 200);
       await look("forecast");
       await page.tap(".wave");
-      await page.waitForTimeout(200);
+      await pause(page, 200);
       await next.tap();
       continue;
     }
@@ -348,9 +345,9 @@ async function guide(width: number, height: number, notch: number, angle?: numbe
     const [x, y] = [lit.x + lit.width / 2, lit.y + lit.height / 2];
     const placing = await page.evaluate(() => !!document.querySelector(".tool.active"));
     await page.touchscreen.tap(x, y);
-    await page.waitForTimeout(200);
+    await pause(page, 200);
     if (placing) {
-      await page.locator(".confirm").waitFor({ timeout: 4000 });
+      await page.locator(".confirm").waitFor();
       await page.touchscreen.tap(x, y);
     } else if (await page.locator(".card").isVisible()) {
       await look("card");
@@ -368,7 +365,7 @@ async function menus(width: number, height: number, notch: number, angle?: numbe
   const page = await open(width, height, notch, angle);
   for (const [name, run] of Object.entries(screens())) {
     if (run) await page.evaluate((run) => (window as never as Hook).__xeno.go(run), run);
-    await page.waitForTimeout(100);
+    await pause(page, 100);
     // On the way to a mission the workshop opens by itself.
     if (name === "map") {
       await picture(page, `${size}-shop-auto`);
@@ -377,7 +374,7 @@ async function menus(width: number, height: number, notch: number, angle?: numbe
       assert.ok(on.x >= 0 && on.x + on.width <= width && on.y >= 0 && on.height >= 44, `${size} workshop: the way on is out of sight`);
       // The tour lights one field after the other, and its text never covers it.
       const tour = async (field: string, tap: string, of = "") => {
-        await page.waitForTimeout(350);
+        await pause(page, 350);
         const step = await page.locator(".lesson:visible b").first().innerText();
         await picture(page, `${size}-tour-${of.trim()}${step[0]}`);
         assert.deepEqual(await flaws(page), [], `${size} tour ${step}`);
@@ -400,7 +397,7 @@ async function menus(width: number, height: number, notch: number, angle?: numbe
       await page.evaluate((run) => (window as never as Hook).__xeno.go(run), run!);
     }
     if (name === "camp") {
-      await page.waitForTimeout(350);
+      await pause(page, 350);
       assert.ok(await page.locator(".lesson:visible").count(), `${size}: the first camp is not explained`);
       await picture(page, `${size}-camp-hint`);
       assert.deepEqual(await flaws(page), [], `${size} camp hint`);
@@ -480,7 +477,7 @@ async function tablet(width: number, height: number) {
   const page = await open(width, height, 0);
   const run = onPaper(homeRun(5), (r) => r.phase === "mission" && r.column === 5);
   await page.evaluate((run) => (window as never as Hook).__xeno.go(run), run);
-  await page.waitForTimeout(700);
+  await pause(page, 700);
   assert.deepEqual(await flaws(page), [], size);
   await picture(page, `${size}-mission`);
   await page.tap('[data-a="mods"]');
