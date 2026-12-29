@@ -16,7 +16,11 @@ const GEOMETRY = ["src/render/cell.test.ts", "src/render/fittings.test.ts"];
 export default defineConfig({
   base: process.env.VITE_BASE ?? "/",
   plugins: [files()],
-  build: { chunkSizeWarningLimit: 1200 },
+  build: {
+    chunkSizeWarningLimit: 1200,
+    // The engine changes far less often than the game: in a file of its own, a new version of the game leaves it in the browser's cache.
+    rolldownOptions: { output: { codeSplitting: { groups: [{ name: "engine", test: /node_modules[\\/](three|postprocessing)[\\/]/ }] } } },
+  },
   test: {
     projects: [
       { extends: true, test: { name: "game", include: ["src/**/*.test.ts"], exclude: GEOMETRY, sequence: { groupOrder: 0 } } },

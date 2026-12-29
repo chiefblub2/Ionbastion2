@@ -31,7 +31,6 @@ import {
   ToneMappingMode,
   VignetteEffect,
 } from "postprocessing";
-import { N8AOPostPass } from "n8ao";
 import { type BiomeLook, SUN } from "./biome";
 import type { Quality } from "./quality";
 import { isShared } from "./shared";
@@ -79,12 +78,18 @@ export function device() {
   return (gpu = renderer);
 }
 
+type Occlusion = typeof import("n8ao");
+let occlusion: Occlusion | undefined;
+/** Only the high quality needs it, so only that one waits for it. */
+const loadOcclusion = () => import("n8ao").then((ao) => (occlusion = ao), () => undefined);
+
 /** Light and picture finish of one view. Knows nothing about the game. */
 export class Stage {
   readonly scene = new Scene();
   readonly renderer: WebGLRenderer;
   private composer: EffectComposer;
   private frame = 0;
+  private gone = false;
 
   constructor(host: HTMLElement, private camera: PerspectiveCamera, private quality: Quality, reach: number, look: BiomeLook) {
     this.renderer = device();
@@ -111,11 +116,9 @@ export class Stage {
     this.composer = new EffectComposer(this.renderer, { frameBufferType: HalfFloatType });
     this.composer.addPass(new RenderPass(scene, camera));
     if (quality.ambientOcclusion) {
-      const ao = new N8AOPostPass(scene, camera);
-      Object.assign(ao.configuration, { aoRadius: 0.9, distanceFalloff: 0.6, intensity: 2.6, halfRes: true, gammaCorrection: false });
-      ao.configuration.color = new Color(0x050310);
-      ao.setQualityMode("Medium");
-      this.composer.addPass(ao);
+      if (occlusion) this.shade(occlusion);
+      // Until it is here the picture does without; so it does when it cannot be loaded.
+      else void loadOcclusion().then((ao) => ao && !this.gone && this.shade(ao));
     }
     this.composer.addPass(
       new EffectPass(
@@ -128,6 +131,15 @@ export class Stage {
       ),
     );
     this.composer.addPass(new EffectPass(camera, new SMAAEffect()));
+  }
+
+  /** Soft shadows where things meet, drawn right after the scene. */
+  private shade({ N8AOPostPass }: Occlusion) {
+    const ao = new N8AOPostPass(this.scene, this.camera);
+    Object.assign(ao.configuration, { aoRadius: 0.9, distanceFalloff: 0.6, intensity: 2.6, halfRes: true, gammaCorrection: false });
+    ao.configuration.color = new Color(0x050310);
+    ao.setQualityMode("Medium");
+    this.composer.addPass(ao, 1);
   }
 
   private size = "";
@@ -150,6 +162,7 @@ export class Stage {
 
   /** Frees everything that belongs to this view; the renderer and whatever is marked as shared stay. */
   dispose() {
+    this.gone = true;
     this.composer.dispose();
     this.scene.traverse((o) => {
       if (o instanceof InstancedMesh || o instanceof Light) o.dispose();
