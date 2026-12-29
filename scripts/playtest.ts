@@ -21,7 +21,11 @@ type Hook = { __xeno: { game: Game; view: BoardView; go(run: Run): void } };
 const browser = await launch();
 // All acts at once, each in a window of its own. The later ones start as runs that have just beaten the boss before.
 const part = process.argv.slice(2).find((w) => ["acts", "builders", "races", "faults", "saves", "keys", "events"].includes(w));
-if (!part || part === "acts") await Promise.all([colony(await open()), rifts(await open(wayInto(2, 5))), hive(await open(wayInto(3, 5)))]);
+if (!part || part === "acts") {
+  // None plays before all are open: on a small machine the first would leave the others no time to load.
+  const [first, second, third] = [await open(), await open(wayInto(2, 5)), await open(wayInto(3, 5))];
+  await Promise.all([colony(first), rifts(second), hive(third)]);
+}
 if (!part || part === "builders") await builders(await open());
 if (!part || part === "races") await races(await open());
 if (!part || part === "faults") await faults(await open());
@@ -36,6 +40,7 @@ await browser.close();
 /** A window with the game and everything a player does in it. */
 async function open(run?: Run) {
   const page = await (await browser.newContext({ viewport: { width: 960, height: 600 }, permissions: ["clipboard-read", "clipboard-write"] })).newPage();
+  page.setDefaultNavigationTimeout(60000);
   if (run) await page.addInitScript((text) => localStorage.getItem("xeno:run") ?? localStorage.setItem("xeno:run", text), JSON.stringify(run));
   // Set as soon as the page offers the game, so a reload draws nothing either.
   await page.addInitScript(() => {
@@ -1005,7 +1010,7 @@ async function visitor() {
       await load();
       await page.waitForFunction("window.__xeno && window.adobeDataLayer.getState && seen.some((e) => e.event === 'app.ready')");
     };
-    await go(() => page.goto(`http://localhost:4180/${query}`, { referer }));
+    await go(() => page.goto(`http://localhost:4180/${query}`, { referer, timeout: 60000 }));
     const seen = async <K extends EventName>(name?: K) => ((await page.evaluate("seen")) as Seen[]).filter((e) => !name || e.event === name);
     const only = async (name: EventName) => {
       const all = await seen(name);
@@ -1177,7 +1182,7 @@ async function others({ visit, step, faults, context }: Awaited<ReturnType<typeo
   step("test missions are marked and leave the player's run alone");
 
   // Recordings of the first version stay until they are deleted.
-  await test.page.goto("http://localhost:4180/?quality=low");
+  await test.page.goto("http://localhost:4180/?quality=low", { timeout: 60000 });
   await test.page.evaluate(() => localStorage.setItem("xeno:telemetry", JSON.stringify({ game: "ion-bastion-2-xeno", schema: 1, version: "0", state: {}, events: [{ event: "app.error", page: { fullUrl: "https://chiefblub2.github.io/Ionbastion2/?utm_source=Facebok" }, eventInfo: { time: Date.now(), message: "secret words" } }] })));
   const panel = await visit(`?telemetry&quality=low&utm_source=reddit`);
   await panel.page.click(".telemetry .chip");
@@ -1245,7 +1250,7 @@ async function starts() {
         return Array.prototype.push.apply(layers, items);
       };
     }, [graphics, broken] as const);
-    await page.goto("http://localhost:4180/?quality=low");
+    await page.goto("http://localhost:4180/?quality=low", { timeout: 60000 });
     if (graphics) await page.waitForFunction("seen.some((e) => e.event === 'app.ready')");
     else await page.waitForFunction("seen.some((e) => e.event === 'app.error')");
     await page.waitForTimeout(500);
@@ -1348,7 +1353,7 @@ async function saves() {
         Object.defineProperty(window, "__xeno", { get: () => xeno, set: (v) => (Object.getPrototypeOf((xeno = v).view.stage).render = () => {}) });
       }, kept);
       const ready = () => page.waitForFunction("window.__xeno && window.adobeDataLayer?.some?.((e) => e.event === 'app.ready')");
-      await page.goto("http://localhost:4180/?quality=low");
+      await page.goto("http://localhost:4180/?quality=low", { timeout: 60000 });
       await ready();
       const go = (run: Run) => page.evaluate((run) => (window as never as Hook).__xeno.go(run), run);
       const fail = (...faults: number[]) => page.evaluate((faults) => sessionStorage.setItem("faults", JSON.stringify(faults)), faults);
