@@ -15,7 +15,14 @@ jobs:
         include:
           - { script: phone, part: mission }
           - { script: phone, part: guide }
-          - { script: phone, part: menus }
+          - { script: phone, part: menus 402 }
+          - { script: phone, part: menus 667 }
+          - { script: phone, part: menus 874 }
+          - { script: phone, part: menus 956 }
+          - { script: phone, part: menus 610 }
+          - { script: phone, part: menus 744 }
+          - { script: phone, part: menus 820 }
+          - { script: phone, part: menus 1180 }
           - { script: bench, part: leak }
           - { script: sound-check }
     uses: ./.github/workflows/browser.yml
