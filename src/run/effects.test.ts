@@ -28,7 +28,17 @@ const PLACE = 3;
 
 /** A running wave, with a tower of level 1 in row 0 and aliens on the path. */
 function field(over: Partial<Mission>, tower?: { kind: TowerKind; x?: number }, ...aliens: [AlienKind, number][]) {
-  const game = new Game({ id: "e", name: "E", map, ore: 5000, core: 50, hpGrowth: 0, builder: tower && builderOf(tower.kind), waves: [[{ alien: "skitter", count: 1, interval: 1, delay: 9999 }]], ...over });
+  const game = new Game({
+    id: "e",
+    name: "E",
+    map,
+    ore: 5000,
+    core: 50,
+    hpGrowth: 0,
+    builder: tower && builderOf(tower.kind),
+    waves: [[{ alien: "skitter", count: 1, interval: 1, delay: 9999 }]],
+    ...over,
+  });
   if (tower) expect(game.command({ type: "build", tower: tower.kind, x: tower.x ?? PLACE, y: 0 }).ok).toBe(true);
   game.command({ type: "wave" });
   for (const t of game.state.towers) t.cooldown = 0;

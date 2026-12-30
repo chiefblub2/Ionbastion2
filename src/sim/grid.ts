@@ -9,7 +9,8 @@ import type { Alien, Attack, Point, Tower, TowerLevel } from "./types";
 /** Burns everything between the pylon and its target, and in the beams to linked pylons. */
 export function burn(game: Game, tower: Tower, stats: TowerLevel, spec: Extract<Attack, { kind: "beam" }>, target: Alien, at: (a: Alien) => Point) {
   const pylons = linked(game, tower).filter((t) => t.kind === tower.kind);
-  const hits = game.state.aliens.filter((a) => a === target || (canHit(TOWERS[tower.kind].targets, a) && (beside(tower, at(target), at(a)) <= spec.width || pylons.some((p) => beside(tower, p, at(a)) <= spec.width))));
+  const hits = game.state.aliens.filter((a) =>
+    a === target || (canHit(TOWERS[tower.kind].targets, a) && (beside(tower, at(target), at(a)) <= spec.width || pylons.some((p) => beside(tower, p, at(a)) <= spec.width))));
   game.emit({ type: "beam", tower: tower.id, to: at(target), alien: target.id, pylons: pylons.map((p) => p.id) });
   for (const alien of hits) strike(game, tower, alien, stats.damage);
 }

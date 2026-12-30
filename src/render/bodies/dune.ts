@@ -14,7 +14,8 @@ const EYE = hue(0xe0a8ff, 2.5);
 /** Long legs, a small body and a sting held high. */
 function sandling() {
   const p = new Parts();
-  for (const side of [-1, 1]) [0.1, 0, -0.11].forEach((x, i) => jointed(p, [[x, 0.15, side * 0.05], [x * 1.4, 0.27, side * 0.16], [x * 2.1, 0, side * 0.24]], 0.024, DARK, walk(i, side, 0.6, 0.04, 0.2)));
+  for (const side of [-1, 1])
+    [0.1, 0, -0.11].forEach((x, i) => jointed(p, [[x, 0.15, side * 0.05], [x * 1.4, 0.27, side * 0.16], [x * 2.1, 0, side * 0.24]], 0.024, DARK, walk(i, side, 0.6, 0.04, 0.2)));
   p.add(ball(0.09, 10), BRONZE, { at: [0.03, 0.16, 0], scale: [1.6, 0.75, 0.95] });
   p.add(ball(0.07, 8), glow(1.2), { at: [-0.08, 0.17, 0], scale: [1.2, 0.8, 0.9] });
   for (let i = 0; i < 3; i++) p.add(ball(0.09, 9), i % 2 ? DARK : BRONZE, { at: [0.09 - i * 0.075, 0.185, 0], scale: [0.5, 0.72, 1 - i * 0.08], rot: [0, 0, 0.3] });
@@ -31,7 +32,8 @@ function sandling() {
 /** A walking boulder: whatever hits it takes only a chip off. */
 function scarab() {
   const p = new Parts();
-  for (const side of [-1, 1]) [0.2, 0, -0.2].forEach((x, i) => jointed(p, [[x, 0.18, side * 0.18], [x * 1.3, 0.25, side * 0.38], [x * 1.6, 0, side * 0.44]], 0.052, DARK, walk(i, side, 0.75, 0.2, 0.42), BRONZE));
+  for (const side of [-1, 1])
+    [0.2, 0, -0.2].forEach((x, i) => jointed(p, [[x, 0.18, side * 0.18], [x * 1.3, 0.25, side * 0.38], [x * 1.6, 0, side * 0.44]], 0.052, DARK, walk(i, side, 0.75, 0.2, 0.42), BRONZE));
   p.add(ball(0.3, 18), DARK, { at: [0, 0.2, 0], scale: [1.18, 0.5, 1.02] });
   p.add(ball(0.3, 16), glow(1.3), { at: [-0.02, 0.21, 0], scale: [1.05, 0.62, 0.72] });
   // Two halves of a stone dome with a seam of light, in ridges.
@@ -62,7 +64,12 @@ function locust() {
     p.add(ball(0.035, 7), glow(1.8), { at: [-0.36, 0.56, side * 0.2], limb: hind });
     p.add(limb([[-0.36, 0.56, side * 0.2], [-0.28, 0.28, side * 0.23], [-0.2, 0, side * 0.24]], 0.024, 0.01, 5, 6), DARK, { limb: hind });
     // Long wings, half open.
-    for (let i = 0; i < 3; i++) p.add(limb([[0.1, 0.34, side * 0.05], [-0.18 - i * 0.03, 0.39 - i * 0.015, side * (0.1 + i * 0.07)], [-0.56 + i * 0.09, 0.34 - i * 0.02, side * (0.12 + i * 0.12)]], 0.06, 0.016, 5, 7), i ? { color: 0xc89a6a, rough: 0.35 } : BRONZE, { limb: air, scale: [1, 1, 1] });
+    for (let i = 0; i < 3; i++)
+      p.add(
+        limb([[0.1, 0.34, side * 0.05], [-0.18 - i * 0.03, 0.39 - i * 0.015, side * (0.1 + i * 0.07)], [-0.56 + i * 0.09, 0.34 - i * 0.02, side * (0.12 + i * 0.12)]], 0.06, 0.016, 5, 7),
+        i ? { color: 0xc89a6a, rough: 0.35 } : BRONZE,
+        { limb: air, scale: [1, 1, 1] }
+      );
   }
   p.add(ball(0.11, 12), BRONZE, { at: [0.12, 0.27, 0], scale: [1.5, 0.95, 0.9] });
   for (let i = 0; i < 5; i++) p.add(ball(0.095 - i * 0.009, 9), i % 2 ? HIDE : DARK, { at: [-0.04 - i * 0.095, 0.25 - i * 0.012, 0], scale: [0.72, 0.95, 0.9] });
@@ -78,7 +85,8 @@ function locust() {
 /** Funnels on its back blow sand into the air. */
 function dustcaller() {
   const p = new Parts();
-  for (const side of [-1, 1]) [0.17, 0, -0.18].forEach((x, i) => jointed(p, [[x, 0.22, side * 0.12], [x * 1.4, 0.34, side * 0.3], [x * 1.9, 0, side * 0.36]], 0.042, DARK, walk(i, side, 0.75, 0.12, 0.32)));
+  for (const side of [-1, 1])
+    [0.17, 0, -0.18].forEach((x, i) => jointed(p, [[x, 0.22, side * 0.12], [x * 1.4, 0.34, side * 0.3], [x * 1.9, 0, side * 0.36]], 0.042, DARK, walk(i, side, 0.75, 0.12, 0.32)));
   p.add(ball(0.21, 16), HIDE, { at: [0, 0.27, 0], scale: [1.3, 0.75, 1.05] });
   p.add(ball(0.2, 14), glow(1), { at: [-0.02, 0.32, 0], scale: [1.2, 0.65, 0.95] });
   const funnel: [number, number][] = [[0.055, 0], [0.05, 0.12], [0.085, 0.24], [0.13, 0.31], [0.11, 0.31], [0.06, 0.2], [0, 0.17]];
@@ -160,7 +168,8 @@ function sandworm() {
     p.add(ball(r, 18), i % 2 ? DARK : BRONZE, { at: [x, y, z], scale: [0.46, 1, 1.04], rot: [0, 0, tilt], limb: heave });
     p.add(ball(r * 0.95, 16), glow(1.25), { at: [x + Math.cos(tilt) * 0.075, y + Math.sin(tilt) * 0.075, z], scale: [0.3, 0.97, 1], rot: [0, 0, tilt], limb: heave });
     // Spines along the back, short feet along the flanks.
-    if (i % 2 === 0) p.add(spike([x - Math.sin(tilt) * r * 0.9, y + Math.cos(tilt) * r * 0.9, z], [x - Math.sin(tilt) * r * 1.5 - 0.14, y + Math.cos(tilt) * r * 1.55, z], 0.075, 4, i), HORN, { limb: heave });
+    if (i % 2 === 0)
+      p.add(spike([x - Math.sin(tilt) * r * 0.9, y + Math.cos(tilt) * r * 0.9, z], [x - Math.sin(tilt) * r * 1.5 - 0.14, y + Math.cos(tilt) * r * 1.55, z], 0.075, 4, i), HORN, { limb: heave });
     for (const side of [-1, 1]) p.add(spike([x, y - 0.05, side * r * 0.95], [x - 0.12, y - 0.18, side * (r + 0.2)], 0.05, 4, i + side), i % 2 ? HORN : BRONZE, { limb: heave });
   }
   // The head: four jaws around a throat full of light.
@@ -178,7 +187,11 @@ function sandworm() {
     const a = 0.785 + i * 1.571;
     const [c, s] = [Math.cos(a), Math.sin(a)];
     const jaw: Weights = (v) => [0, 0, 0, s * 0.22 * Math.max(0, v.x - hx - 0.2)];
-    p.add(limb([[hx + 0.05 + c * 0.12, hy + c * 0.36, s * 0.38], [hx + 0.42 + c * 0.1, hy - 0.12 + c * 0.44, s * 0.46], [hx + 0.72, hy - 0.26 + c * 0.2, s * 0.2]], 0.12, 0.012, 7, 9), i % 2 ? DARK : BRONZE, { limb: jaw });
+    p.add(
+      limb([[hx + 0.05 + c * 0.12, hy + c * 0.36, s * 0.38], [hx + 0.42 + c * 0.1, hy - 0.12 + c * 0.44, s * 0.46], [hx + 0.72, hy - 0.26 + c * 0.2, s * 0.2]], 0.12, 0.012, 7, 9),
+      i % 2 ? DARK : BRONZE,
+      { limb: jaw }
+    );
   }
   for (const side of [-1, 1]) for (const [dx, dy, dz, r] of [[0.12, 0.34, 0.2, 0.04], [0.2, 0.25, 0.3, 0.03], [0.03, 0.27, 0.33, 0.026]]) p.add(ball(r, 8), EYE, { at: [hx + dx, hy + dy, side * dz] });
   return p.build();

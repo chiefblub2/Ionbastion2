@@ -88,22 +88,46 @@ const HALL = parseMap(
 /** Who comes in each wave: the usual list of every stage, then the others. */
 const CASTS = [
   cast(HEALTH[0], [
-    [["frostling"], ["frostling", "stalker"], ["frostwing"], ["glacier", "frostling"], ["stalker", "frostwing"], ["glacier", "stalker"], ["frostling", "frostwing"], ["glacier", "stalker", "frostwing"]],
+    [
+      ["frostling"], ["frostling", "stalker"], ["frostwing"], ["glacier", "frostling"], ["stalker", "frostwing"], ["glacier", "stalker"],
+      ["frostling", "frostwing"], ["glacier", "stalker", "frostwing"],
+    ],
     [["frostwing"], ["frostling"], ["stalker", "frostling"], ["frostwing", "stalker"], ["glacier"], ["frostling", "frostwing"], ["stalker", "glacier"], ["frostwing", "glacier", "frostling"]],
     [["stalker"], ["frostwing", "frostling"], ["glacier"], ["stalker"], ["frostwing", "glacier"], ["frostling", "stalker"], ["glacier", "frostwing"], ["stalker", "glacier", "frostling"]],
   ]),
   cast(HEALTH[1], [
-    [["frostling"], ["revenant"], ["stalker", "frostwing"], ["revenant", "glacier"], ["frostwing"], ["revenant", "stalker"], ["glacier", "frostling"], ["revenant", "frostwing"], ["glacier", "stalker", "revenant"]],
-    [["frostwing"], ["frostling", "revenant"], ["glacier"], ["stalker", "frostling"], ["revenant", "frostwing"], ["glacier", "stalker"], ["revenant", "frostling"], ["frostwing", "stalker"], ["revenant", "glacier", "frostwing"]],
-    [["stalker"], ["frostwing"], ["revenant", "frostling"], ["glacier", "frostwing"], ["stalker", "revenant"], ["frostling", "frostwing"], ["glacier", "revenant"], ["stalker"], ["revenant", "stalker", "frostwing"]],
+    [
+      ["frostling"], ["revenant"], ["stalker", "frostwing"], ["revenant", "glacier"], ["frostwing"], ["revenant", "stalker"], ["glacier", "frostling"],
+      ["revenant", "frostwing"], ["glacier", "stalker", "revenant"],
+    ],
+    [
+      ["frostwing"], ["frostling", "revenant"], ["glacier"], ["stalker", "frostling"], ["revenant", "frostwing"], ["glacier", "stalker"],
+      ["revenant", "frostling"], ["frostwing", "stalker"], ["revenant", "glacier", "frostwing"],
+    ],
+    [
+      ["stalker"], ["frostwing"], ["revenant", "frostling"], ["glacier", "frostwing"], ["stalker", "revenant"], ["frostling", "frostwing"],
+      ["glacier", "revenant"], ["stalker"], ["revenant", "stalker", "frostwing"],
+    ],
   ]),
   cast(HEALTH[2], [
-    [["revenant"], ["rimecaller", "frostling"], ["stalker", "frostwing"], ["rimecaller", "glacier"], ["revenant", "frostwing"], ["rimecaller", "stalker"], ["glacier", "revenant"], ["rimecaller", "frostling", "frostwing"], ["rimecaller", "glacier", "stalker", "revenant"]],
-    [["frostling"], ["rimecaller", "stalker"], ["revenant", "glacier"], ["frostwing"], ["rimecaller", "revenant"], ["stalker", "glacier"], ["rimecaller", "frostwing"], ["frostling", "revenant"], ["rimecaller", "glacier", "stalker", "frostwing"]],
-    [["frostwing"], ["rimecaller", "revenant"], ["frostling", "stalker"], ["rimecaller", "glacier"], ["stalker", "revenant"], ["rimecaller", "frostling", "frostwing"], ["glacier"], ["rimecaller", "stalker"], ["rimecaller", "revenant", "glacier", "frostwing"]],
+    [
+      ["revenant"], ["rimecaller", "frostling"], ["stalker", "frostwing"], ["rimecaller", "glacier"], ["revenant", "frostwing"], ["rimecaller", "stalker"],
+      ["glacier", "revenant"], ["rimecaller", "frostling", "frostwing"], ["rimecaller", "glacier", "stalker", "revenant"],
+    ],
+    [
+      ["frostling"], ["rimecaller", "stalker"], ["revenant", "glacier"], ["frostwing"], ["rimecaller", "revenant"], ["stalker", "glacier"],
+      ["rimecaller", "frostwing"], ["frostling", "revenant"], ["rimecaller", "glacier", "stalker", "frostwing"],
+    ],
+    [
+      ["frostwing"], ["rimecaller", "revenant"], ["frostling", "stalker"], ["rimecaller", "glacier"], ["stalker", "revenant"],
+      ["rimecaller", "frostling", "frostwing"], ["glacier"], ["rimecaller", "stalker"], ["rimecaller", "revenant", "glacier", "frostwing"],
+    ],
   ]),
   cast(HEALTH[3], [
-    [["stalker", "frostling"], ["rimecaller", "revenant"], ["frostwing"], ["glacier", "stalker"], ["rimecaller", "revenant", "frostling"], ["frostwing", "stalker"], ["rimecaller", "glacier", "revenant"]],
+    [
+      ["stalker", "frostling"], ["rimecaller", "revenant"], ["frostwing"], ["glacier", "stalker"], ["rimecaller", "revenant", "frostling"],
+      ["frostwing", "stalker"], ["rimecaller", "glacier", "revenant"],
+    ],
     [["revenant"], ["rimecaller", "frostling"], ["glacier", "frostwing"], ["stalker", "revenant"], ["rimecaller", "stalker"], ["revenant", "glacier"], ["rimecaller", "frostwing", "frostling"]],
     [["frostwing"], ["rimecaller", "stalker"], ["revenant", "frostling"], ["glacier", "frostwing"], ["rimecaller", "revenant"], ["stalker", "glacier"], ["rimecaller", "revenant", "frostwing"]],
   ], [

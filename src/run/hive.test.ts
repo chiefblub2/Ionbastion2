@@ -20,7 +20,16 @@ import { parseRun } from "./storage";
 const CORTEX = PLACES.cortex.map;
 const GULLET = PLACES.gullet.map;
 
-const mission = (over: Partial<Mission> = {}): Mission => ({ id: "t", name: "T", map: GULLET, ore: 9999, core: 20, hpGrowth: 0, waves: [[{ alien: "mite", count: 1, interval: 1, delay: 9999 }]], ...over });
+const mission = (over: Partial<Mission> = {}): Mission => ({
+  id: "t",
+  name: "T",
+  map: GULLET,
+  ore: 9999,
+  core: 20,
+  hpGrowth: 0,
+  waves: [[{ alien: "mite", count: 1, interval: 1, delay: 9999 }]],
+  ...over,
+});
 const tower = (kind: TowerKind, at: { x: number; y: number }, id = 900) => ({ id, kind, x: at.x, y: at.y, level: 1, cooldown: 0, spent: 0, priority: "first" as const, damageDealt: 0, kills: 0 });
 const cell = (kind: string) => {
   const i = GULLET.cells.indexOf(kind as never);
@@ -69,7 +78,14 @@ test("a tower with two genomes uses both, the second at mutation I", () => {
   expect([...seen].sort()).toEqual(["crack", "stun"]);
 });
 
-const camp = (over: Partial<Run> = {}): Run => ({ ...onPaper(wayInto(3, 5), (r) => r.act === 3 && r.phase === "camp"), hybrids: { railgun: "chitin" }, potent: undefined, twins: undefined, genomes: { chitin: 20, spore: 20, synapse: 20 }, ...over });
+const camp = (over: Partial<Run> = {}): Run => ({
+  ...onPaper(wayInto(3, 5), (r) => r.act === 3 && r.phase === "camp"),
+  hybrids: { railgun: "chitin" },
+  potent: undefined,
+  twins: undefined,
+  genomes: { chitin: 20, spore: 20, synapse: 20 },
+  ...over,
+});
 
 test("camps of the third act add a second genome and never touch the first", () => {
   const run = camp();

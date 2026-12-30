@@ -140,7 +140,27 @@ export class Game {
         const { attack: sort, interval } = towerStats(this.mission, { kind: c.tower, level, x: c.x, y: c.y });
         // During a wave a tower has to load first. Ready at once, one sold and built again would fire as fast as the player can press.
         const loading = s.status === "wave";
-        s.towers.push({ id, kind: c.tower, x: c.x, y: c.y, level, cooldown: loading ? interval : 0, spent: cost, priority: TOWERS[c.tower].priority ?? "first", damageDealt: 0, kills: 0, aim: undefined, stunned: undefined, cold: undefined, dust: undefined, shots: undefined, charged: undefined, charge: loading && sort.kind === "gate" ? { left: 0, next: interval } : undefined, links: undefined, lost: undefined });
+        s.towers.push({
+          id,
+          kind: c.tower,
+          x: c.x,
+          y: c.y,
+          level,
+          cooldown: loading ? interval : 0,
+          spent: cost,
+          priority: TOWERS[c.tower].priority ?? "first",
+          damageDealt: 0,
+          kills: 0,
+          aim: undefined,
+          stunned: undefined,
+          cold: undefined,
+          dust: undefined,
+          shots: undefined,
+          charged: undefined,
+          charge: loading && sort.kind === "gate" ? { left: 0, next: interval } : undefined,
+          links: undefined,
+          lost: undefined,
+        });
         relink(this);
         this.emit({ type: "build", at: { x: c.x, y: c.y } });
         return { ok: true, id };

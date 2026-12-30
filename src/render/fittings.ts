@@ -71,7 +71,12 @@ const FITTINGS: Record<PartId, Fitting> = {
     const bell = turned([[d.bulk * 1.2, -0.12], [d.bulk * 1.34, -0.04], [r * 1.12, 0.1], [r * 1.16, 0.14], [r * 1.02, 0.15], [d.bulk * 1.05, 0.02], [d.bulk * 0.7, -0.03]], 26);
     d.barrel.add(bell, ALLOY, { at: [end, 0, 0], rot: AHEAD, scale: wide });
     d.barrel.add(cyl(d.bulk * 1.02, d.bulk * 1.02, 0.012, 24), { ...EMBER, glow: 1.5 }, { at: [end + 0.03, 0, 0], rot: AHEAD, scale: wide });
-    for (const x of [0.13, -0.1]) d.barrel.add(turned([[(x > 0 ? r * 1.14 : d.bulk * 1.28) + 0.018, -0.022], [(x > 0 ? r * 1.14 : d.bulk * 1.28) + 0.018, 0.022], [d.bulk, 0.022], [d.bulk, -0.022]], 28), ORANGE, { at: [end + x, 0, 0], rot: AHEAD, scale: wide });
+    for (const x of [0.13, -0.1])
+      d.barrel.add(
+        turned([[(x > 0 ? r * 1.14 : d.bulk * 1.28) + 0.018, -0.022], [(x > 0 ? r * 1.14 : d.bulk * 1.28) + 0.018, 0.022], [d.bulk, 0.022], [d.bulk, -0.022]], 28),
+        ORANGE,
+        { at: [end + x, 0, 0], rot: AHEAD, scale: wide }
+      );
     d.muzzle += 0.14;
   },
   "short-bore": (d) => {
@@ -80,7 +85,11 @@ const FITTINGS: Record<PartId, Fitting> = {
     d.barrel.reshape(0, cut);
     d.muzzle = cut(d.muzzle);
     for (const [y, z] of d.bores) {
-      d.barrel.add(turned([[d.bulk * 0.86, -0.05], [d.bulk * 1.42, -0.05], [d.bulk * 1.5, -0.02], [d.bulk * 1.5, 0.05], [d.bulk * 1.36, 0.075], [d.bulk * 0.86, 0.075]], 8), ORANGE, { at: [d.muzzle - 0.02, y, z], rot: AHEAD });
+      d.barrel.add(
+        turned([[d.bulk * 0.86, -0.05], [d.bulk * 1.42, -0.05], [d.bulk * 1.5, -0.02], [d.bulk * 1.5, 0.05], [d.bulk * 1.36, 0.075], [d.bulk * 0.86, 0.075]], 8),
+        ORANGE,
+        { at: [d.muzzle - 0.02, y, z], rot: AHEAD }
+      );
       d.barrel.add(turned([[d.bulk * 1.2, 0], [d.bulk * 1.34, 0], [d.bulk * 1.34, 0.05], [d.bulk * 1.2, 0.05]], 8), ALLOY, { at: [0.02, y, z], rot: AHEAD });
     }
     const side = Math.max(...d.bores.map(([, z]) => z)) + d.bulk * 1.05;
@@ -94,7 +103,11 @@ const FITTINGS: Record<PartId, Fitting> = {
     // A huge shell lies ready on each side.
     const z = Math.max(...d.bores.map(([, side]) => side)) + d.bulk + 0.215;
     for (const side of SIDES) {
-      d.head.add(turned([[0, -0.2], [0.072, -0.2], [0.072, -0.17], [0.062, -0.16], [0.078, -0.13], [0.078, 0.08], [0.058, 0.17], [0.024, 0.24], [0, 0.25]], 18), BRASS, { at: [-0.04, 0.25, side * z], rot: AHEAD });
+      d.head.add(
+        turned([[0, -0.2], [0.072, -0.2], [0.072, -0.17], [0.062, -0.16], [0.078, -0.13], [0.078, 0.08], [0.058, 0.17], [0.024, 0.24], [0, 0.25]], 18),
+        BRASS,
+        { at: [-0.04, 0.25, side * z], rot: AHEAD }
+      );
       d.head.add(turned([[0.0785, -0.02], [0.081, -0.02], [0.081, 0.03], [0.0785, 0.03]], 18), EMBER, { at: [0, 0.25, side * z], rot: AHEAD });
       for (const x of [-0.14, 0.09]) {
         d.head.add(box(0.045, 0.06, 0.19, 0.012), ORANGE, { at: [x - 0.03, 0.165, side * z] });
@@ -159,7 +172,11 @@ const FITTINGS: Record<PartId, Fitting> = {
     // A flat fan that joins all nozzles.
     const at = d.muzzle - 0.05;
     const w = 0.25 + Math.max(...d.bores.map(([, z]) => z)) * 0.4;
-    d.barrel.add(slab([[-0.06, -w * 0.4], [0.05, -w * 0.5], [0.2, -w], [0.25, -w], [0.25, w], [0.2, w], [0.05, w * 0.5], [-0.06, w * 0.4]], 0.1, 0.022), ALLOY, { at: [at, 0, 0], rot: [PI / 2, 0, 0] });
+    d.barrel.add(
+      slab([[-0.06, -w * 0.4], [0.05, -w * 0.5], [0.2, -w], [0.25, -w], [0.25, w], [0.2, w], [0.05, w * 0.5], [-0.06, w * 0.4]], 0.1, 0.022),
+      ALLOY,
+      { at: [at, 0, 0], rot: [PI / 2, 0, 0] }
+    );
     d.barrel.add(box(0.014, 0.045, w * 1.8, 0.006), { ...ACID, glow: 2.1 }, { at: [at + 0.274, 0, 0] });
     for (const y of SIDES) d.barrel.add(box(0.05, 0.03, w * 2.08, 0.01), ORANGE, { at: [at + 0.215, y * 0.062, 0] });
     for (let i = -2; i <= 2; i++) d.barrel.add(slab([[0, 0], [0.17, 0], [0.13, 0.045], [0.03, 0.03]], 0.018, 0.005), DARK, { at: [at + 0.01, 0.055, i * w * 0.24], rot: [0, -i * 0.22, 0] });
@@ -197,9 +214,13 @@ const FITTINGS: Record<PartId, Fitting> = {
     for (const [i, long] of [0.2, 0.12, 0.26, 0.15, 0.22, 0.1].entries()) {
       const a = i * 1.05 + 0.3;
       const [c, s] = [Math.cos(a), Math.sin(a)];
-      d.head.add(limb([[x + c * 0.17, y + 0.165, s * 0.17], [x + c * 0.225, y + 0.14, s * 0.225], [x + c * 0.222, y + 0.14 - long, s * 0.222]], 0.026, 0.02, 8, 9), GOO).add(ball(0.031, 10), GOO, { at: [x + c * 0.222, y + 0.14 - long, s * 0.222] });
+      d.head
+        .add(limb([[x + c * 0.17, y + 0.165, s * 0.17], [x + c * 0.225, y + 0.14, s * 0.225], [x + c * 0.222, y + 0.14 - long, s * 0.222]], 0.026, 0.02, 8, 9), GOO)
+        .add(ball(0.031, 10), GOO, { at: [x + c * 0.222, y + 0.14 - long, s * 0.222] });
     }
-    for (const [by, z] of d.bores) for (const [k, drop] of [0.05, 0.12].entries()) d.barrel.add(turned([[0, -0.05], [0.03, -0.035], [0.034, 0], [0.012, 0.05], [0.006, 0.09 + drop]], 10), GOO, { at: [d.muzzle - 0.08 - k * 0.07, by - 0.11 - drop, z] });
+    for (const [by, z] of d.bores)
+      for (const [k, drop] of [0.05, 0.12].entries())
+        d.barrel.add(turned([[0, -0.05], [0.03, -0.035], [0.034, 0], [0.012, 0.05], [0.006, 0.09 + drop]], 10), GOO, { at: [d.muzzle - 0.08 - k * 0.07, by - 0.11 - drop, z] });
   },
 
   "long-flak": (d) => {

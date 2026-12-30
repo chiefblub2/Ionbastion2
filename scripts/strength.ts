@@ -42,7 +42,11 @@ async function answer() {
   const plain = [...new Map(asked.flatMap((a) => a.missions.map((m) => [keyOf(m, a.towers), { do: "hold" as const, mission: m, towers: a.towers, from: START, step: STEP }]))).entries()];
   const base = new Map((await crew(plain.map(([, job]) => job), (j) => `plain ${j.mission.id}`)).map((r, i) => [plain[i][0], r]));
   // What the plain defense holds nearly unharmed is not played again: up to there the result is taken as the same.
-  const jobs = asked.flatMap((a) => a.missions.map((m): HoldJob & { label: string } => ({ do: "hold", label: a.label, mission: a.change(m), towers: a.towers, from: START * STEP ** skipped(base.get(keyOf(m, a.towers))), step: STEP, mixed: a.mixed })));
+  const jobs = asked.flatMap((a) =>
+    a.missions.map((m): HoldJob & { label: string } => ({
+      do: "hold", label: a.label, mission: a.change(m), towers: a.towers, from: START * STEP ** skipped(base.get(keyOf(m, a.towers))), step: STEP,
+      mixed: a.mixed,
+    })));
   const results = await crew(jobs, (j) => `${j.label.trim()} ${j.mission.id}`);
   let next = 0;
   for (const { label, missions, towers } of asked) {
@@ -63,7 +67,10 @@ const percent = (log: number) => `${log < 0 ? "" : "+"}${((Math.exp(log) - 1) * 
 
 const middle: Mission[] = [...stagesOf(1).slice(1), ...stagesOf(2).slice(0, 3)];
 /** Flak needs something to shoot at: every wave flies, with the same health. */
-const flying = (m: Mission): Mission => ({ ...m, waves: m.waves.map((w) => [{ alien: "drifter", interval: 0.8, delay: 0, count: Math.ceil(w.reduce((sum, g) => sum + g.count * ALIENS[g.alien].hp, 0) / ALIENS.drifter.hp / 1.5) }]) });
+const flying = (m: Mission): Mission => ({
+  ...m,
+  waves: m.waves.map((w) => [{ alien: "drifter", interval: 0.8, delay: 0, count: Math.ceil(w.reduce((sum, g) => sum + g.count * ALIENS[g.alien].hp, 0) / ALIENS.drifter.hp / 1.5) }]),
+});
 for (const tower of words.includes("swap") ? [] : TOWER_KINDS.filter((t) => words.includes(t) || words.includes(builderOf(t)))) {
   const role = roleOf(tower);
   const builder = builderOf(tower);

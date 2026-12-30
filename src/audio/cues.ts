@@ -62,7 +62,16 @@ const CUES: { [T in GameEvent["type"]]: (e: Of<T>, game: Game) => Cue[] } = {
   cut: (e) => [{ id: "cut", at: e.at }],
   blast: (e) => [{ id: "blast", at: e.at, speed: Math.min(1.15, Math.max(0.8, 1.35 - e.radius * 0.25)) }],
   spores: (e) => [{ id: "spores", at: e.at }],
-  death: (e) => [{ id: BODY[e.kind], at: e.at, speed: ({ mite: 1.25, sparkmite: 1.3, larva: 1.3, frostling: 1.2, frostwing: 1.1, glacier: 0.75, sandling: 1.25, skimmer: 1.15, delver: 0.8, warden: 0.9, sandworm: 0.8, shade: 1.15, tyrant: 0.85, hivemind: 0.78 } as Partial<Record<AlienKind, number>>)[e.kind] ?? 1 }],
+  death: (e) =>
+    [{
+      id: BODY[e.kind],
+      at: e.at,
+      speed: ({
+        mite: 1.25, sparkmite: 1.3, larva: 1.3, frostling: 1.2, frostwing: 1.1, glacier: 0.75, sandling: 1.25, skimmer: 1.15, delver: 0.8, warden: 0.9,
+        sandworm: 0.8, shade: 1.15, tyrant: 0.85, hivemind: 0.78,
+      } as Partial<Record<AlienKind, number>>)[e.kind]
+        ?? 1,
+    }],
   brood: (e) => [{ id: "brood", at: e.at }],
   phase: () => [{ id: "phase" }],
   adapt: (e) => [{ id: "adapt", at: e.at }],

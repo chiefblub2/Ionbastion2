@@ -60,7 +60,14 @@ export function fitted(a: Attack, fit: Fit, power: number): Attack {
     case "douse":
       return { ...a, speed: a.speed * fit.speed, radius: a.radius * fit.radius, dps: a.dps * power * fit.dps, duration: a.duration * fit.duration };
     case "tow":
-      return { ...a, speed: a.speed * fit.speed, radius: a.radius * fit.radius, factor: fit.chill === 1 ? a.factor : 1 - (1 - a.factor) * fit.chill, duration: a.duration * fit.duration, expose: a.expose + fit.expose };
+      return {
+        ...a,
+        speed: a.speed * fit.speed,
+        radius: a.radius * fit.radius,
+        factor: fit.chill === 1 ? a.factor : 1 - (1 - a.factor) * fit.chill,
+        duration: a.duration * fit.duration,
+        expose: a.expose + fit.expose,
+      };
     case "pulse":
       return { ...a, haste: a.haste * fit.bond };
     case "beam":
@@ -83,6 +90,13 @@ export function fitted(a: Attack, fit: Fit, power: number): Attack {
     case "crawl":
       return { ...a, ...squad(a, fit), radius: a.radius * fit.radius, dps: a.dps * power * fit.dps, duration: a.duration * fit.duration };
     case "guard":
-      return { ...a, ...squad(a, fit), radius: a.radius * fit.radius, factor: fit.chill === 1 ? a.factor : 1 - (1 - a.factor) * fit.chill, duration: a.duration * fit.duration, expose: a.expose + fit.expose };
+      return {
+        ...a,
+        ...squad(a, fit),
+        radius: a.radius * fit.radius,
+        factor: fit.chill === 1 ? a.factor : 1 - (1 - a.factor) * fit.chill,
+        duration: a.duration * fit.duration,
+        expose: a.expose + fit.expose,
+      };
   }
 }

@@ -53,7 +53,9 @@ function pulse(level: number, coat: Finish): Design {
     for (let i = 0; i < 1 + level; i++) barrel.add(ring(0.04, 0.011, 14), COPPER, { at: [0.12 + i * 0.055, 0, s * gap * 1.53], rot: [0, 0, PI / 2] });
     barrel.add(ball(0.021, 9), ION, { at: [long, 0, s * gap] });
   }
-  if (level > 2) for (const s of SIDES) barrel.add(limb([[0.02, s * 0.05, 0], [0.12, s * gap * 1.45, 0], [long * 0.55, s * gap * 1.4, 0], [long * 0.85, s * gap * 0.8, 0]], 0.028, 0.013, 7, 12), level > 3 ? GILT : STEEL);
+  if (level > 2)
+    for (const s of SIDES)
+      barrel.add(limb([[0.02, s * 0.05, 0], [0.12, s * gap * 1.45, 0], [long * 0.55, s * gap * 1.4, 0], [long * 0.85, s * gap * 0.8, 0]], 0.028, 0.013, 7, 12), level > 3 ? GILT : STEEL);
   barrel.add(ball(0.045 + level * 0.007, 14), { ...ION, glow: 3 }, { at: [long * 0.72, 0, 0] });
   return { base, head, barrel, headY: 0.2, barrelAt: [0.14, 0.17, 0], muzzle: long, pitch: 0.05, recoil: 0.06, bores: [[0, 0]], bulk: 0.09 };
 }
@@ -198,7 +200,10 @@ function stasis(level: number, coat: Finish): Design {
 /** A box with a socket and a cable: one more link. */
 function port(d: Design) {
   for (const s of SIDES) {
-    d.base.add(box(0.16, 0.16, 0.13, 0.02), ORANGE, { at: [0, 0.15, s * 0.47] }).add(cyl(0.045, 0.045, 0.05, 14), ALLOY, { at: [0, 0.25, s * 0.47] }).add(ball(0.036, 11), LINK, { at: [0, 0.29, s * 0.47] });
+    d.base
+      .add(box(0.16, 0.16, 0.13, 0.02), ORANGE, { at: [0, 0.15, s * 0.47] })
+      .add(cyl(0.045, 0.045, 0.05, 14), ALLOY, { at: [0, 0.25, s * 0.47] })
+      .add(ball(0.036, 11), LINK, { at: [0, 0.29, s * 0.47] });
     d.base.add(limb([[0.07, 0.2, s * 0.47], [0.2, 0.24, s * 0.46], [0.24, 0.14, s * 0.3], [0.14, 0.16, s * 0.18]], 0.02, 0.02, 7, 14), ALLOY);
   }
 }
@@ -228,12 +233,18 @@ export const ENGINEER_LOOKS: Looks<EngineerTower, EngineerPart> = {
       d.muzzle += 0.28;
     },
     "dense-pulse": (d) => {
-      d.head.add(cyl(0.1, 0.12, 0.05, 18), ORANGE, { at: [-0.05, 0.31, 0] }).add(turned([[0, 0], [0.085, 0], [0.09, 0.03], [0.09, 0.17], [0.05, 0.22], [0, 0.22]], 20), TUNGSTEN, { at: [-0.05, 0.33, 0] });
+      d.head
+        .add(cyl(0.1, 0.12, 0.05, 18), ORANGE, { at: [-0.05, 0.31, 0] })
+        .add(turned([[0, 0], [0.085, 0], [0.09, 0.03], [0.09, 0.17], [0.05, 0.22], [0, 0.22]], 20), TUNGSTEN, { at: [-0.05, 0.33, 0] });
       for (const y of [0.39, 0.46]) d.head.add(ring(0.092, 0.012, 22), ION, { at: [-0.05, y, 0] });
     },
     sync: (d) => {
       // Two dials that run at the same time.
-      for (const s of SIDES) d.head.add(cyl(0.11, 0.11, 0.035, 22), ALLOY, { at: [-0.05, 0.22, s * 0.16], rot: [PI / 2, 0, 0] }).add(ring(0.1, 0.014, 22), ORANGE, { at: [-0.05, 0.22, s * 0.18], rot: [PI / 2, 0, 0] }).add(box(0.02, 0.09, 0.012, 0.004), LINK, { at: [-0.03, 0.25, s * 0.182], rot: [0, 0, -0.6] });
+      for (const s of SIDES)
+        d.head
+          .add(cyl(0.11, 0.11, 0.035, 22), ALLOY, { at: [-0.05, 0.22, s * 0.16], rot: [PI / 2, 0, 0] })
+          .add(ring(0.1, 0.014, 22), ORANGE, { at: [-0.05, 0.22, s * 0.18], rot: [PI / 2, 0, 0] })
+          .add(box(0.02, 0.09, 0.012, 0.004), LINK, { at: [-0.03, 0.25, s * 0.182], rot: [0, 0, -0.6] });
     },
 
     "wide-lens": (d) => {
@@ -241,7 +252,10 @@ export const ENGINEER_LOOKS: Looks<EngineerTower, EngineerPart> = {
       d.head.add(ring(d.bulk * 1.68, 0.016, 32), ORANGE, { at: [0.135, d.barrelAt[1], 0], rot: [0, 0, PI / 2] });
     },
     "far-lens": (d) => {
-      for (const [x, r] of [[0.14, 0.8], [0.27, 0.62]]) d.head.add(ring(d.bulk * r, 0.02, 24), ORANGE, { at: [x, d.barrelAt[1], 0], rot: [0, 0, PI / 2] }).add(cyl(d.bulk * r, d.bulk * r, 0.012, 22), { ...LENS, glow: 0.8 }, { at: [x, d.barrelAt[1], 0], rot: AHEAD });
+      for (const [x, r] of [[0.14, 0.8], [0.27, 0.62]])
+        d.head
+          .add(ring(d.bulk * r, 0.02, 24), ORANGE, { at: [x, d.barrelAt[1], 0], rot: [0, 0, PI / 2] })
+          .add(cyl(d.bulk * r, d.bulk * r, 0.012, 22), { ...LENS, glow: 0.8 }, { at: [x, d.barrelAt[1], 0], rot: AHEAD });
       for (const s of SIDES) d.head.add(cyl(0.013, 0.013, 0.28, 8), ALLOY, { at: [0.14, d.barrelAt[1], s * d.bulk * 0.95], rot: AHEAD });
     },
     "hot-core": (d) => {
@@ -273,7 +287,11 @@ export const ENGINEER_LOOKS: Looks<EngineerTower, EngineerPart> = {
     switch: (d) => {
       // Knife switches like in an old power station.
       d.base.add(box(0.1, 0.32, 0.34, 0.02), ALLOY, { at: [0.47, 0.26, 0] });
-      for (const z of [-0.09, 0.09]) d.base.add(box(0.03, 0.05, 0.05, 0.008), ORANGE, { at: [0.53, 0.18, z] }).add(limb([[0.53, 0.18, z], [0.62, 0.36, z]], 0.018, 0.018, 7, 4), COPPER).add(ball(0.03, 10), VOLT, { at: [0.62, 0.38, z] });
+      for (const z of [-0.09, 0.09])
+        d.base
+          .add(box(0.03, 0.05, 0.05, 0.008), ORANGE, { at: [0.53, 0.18, z] })
+          .add(limb([[0.53, 0.18, z], [0.62, 0.36, z]], 0.018, 0.018, 7, 4), COPPER)
+          .add(ball(0.03, 10), VOLT, { at: [0.62, 0.38, z] });
     },
 
     "thick-lines": (d) => {
@@ -283,7 +301,8 @@ export const ENGINEER_LOOKS: Looks<EngineerTower, EngineerPart> = {
     "splash-head": (d) => {
       const x = d.muzzle;
       d.barrel.add(cyl(0.03, 0.03, 0.3, 12), ALLOY, { at: [x, 0, 0], rot: [PI / 2, 0, 0] });
-      for (const z of [-0.14, 0, 0.14]) d.barrel.add(cyl(0.045, 0.022, 0.09, 12), z ? ORANGE : ALLOY, { at: [x + 0.05, 0, z], rot: [AHEAD[0], -z * 2, AHEAD[2]] }).add(ball(0.024, 9), ACID, { at: [x + 0.1, 0, z * 1.15] });
+      for (const z of [-0.14, 0, 0.14])
+        d.barrel.add(cyl(0.045, 0.022, 0.09, 12), z ? ORANGE : ALLOY, { at: [x + 0.05, 0, z], rot: [AHEAD[0], -z * 2, AHEAD[2]] }).add(ball(0.024, 9), ACID, { at: [x + 0.1, 0, z * 1.15] });
       d.muzzle += 0.08;
     },
     "pure-acid": (d) => {

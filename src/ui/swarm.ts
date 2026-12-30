@@ -35,7 +35,9 @@ export function towersHtml(front: Front, icon: (kind: TowerKind) => string) {
     return verdict ? [{ kind, ...verdict }] : [];
   });
   const side = (label: string, side: typeof all) =>
-    side.length ? `<span class="side ${side[0].factor < 1 ? "bad" : "good"}"><i>${label}</i>${side.map((t) => `<span title="${TOWERS[t.kind].name}. ${t.text}"><img src="${icon(t.kind)}" alt="${TOWERS[t.kind].name}"><b>${t.short}</b></span>`).join("")}</span>` : "";
+    side.length
+      ? `<span class="side ${side[0].factor < 1 ? "bad" : "good"}"><i>${label}</i>${side.map((t) => `<span title="${TOWERS[t.kind].name}. ${t.text}"><img src="${icon(t.kind)}" alt="${TOWERS[t.kind].name}"><b>${t.short}</b></span>`).join("")}</span>`
+      : "";
   const html = side("Weaker", all.filter((t) => t.factor < 1)) + side("Stronger", all.filter((t) => t.factor > 1));
   return html && `<div class="sides">${html}</div>`;
 }

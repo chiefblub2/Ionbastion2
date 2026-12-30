@@ -112,7 +112,14 @@ function railgun(level: number, coat: Finish): Design {
   const coils = 1 + level;
   for (let i = 0; i < coils; i++) barrel.add(box(0.05, 0.2, 0.15, 0.022), i % 2 ? COPPER : coat, { at: [0.22 + (i * (length - 0.26)) / coils, 0, 0] });
   // From the third level on, the rails open into a claw.
-  if (level > 2) for (const y of SIDES) for (const z of SIDES) barrel.add(slab([[-0.26, 0], [0.02, 0.05], [0.13, 0.02], [0.02, 0.1], [-0.24, 0.05]], 0.03, 0.008), level > 3 ? GILT : coat, { at: [0.06 + length, y * 0.05, z * 0.045], scale: [1, y, 1], rot: [y * z * 0.5, 0, 0] });
+  if (level > 2)
+    for (const y of SIDES)
+      for (const z of SIDES)
+        barrel.add(
+          slab([[-0.26, 0], [0.02, 0.05], [0.13, 0.02], [0.02, 0.1], [-0.24, 0.05]], 0.03, 0.008),
+          level > 3 ? GILT : coat,
+          { at: [0.06 + length, y * 0.05, z * 0.045], scale: [1, y, 1], rot: [y * z * 0.5, 0, 0] }
+        );
   return { base, head, barrel, headY: 0.45, barrelAt: [0, 0.18, 0], muzzle: 0.08 + length, pitch: 0, recoil: 0.14, bores: [[0, 0]], bulk: 0.09 };
 }
 
@@ -148,7 +155,13 @@ function mortar(level: number, coat: Finish): Design {
 
   const barrel = new Parts();
   for (const z of twin ? [-apart, apart] : [0]) {
-    const tube = turned([[0, -0.17], [wide, -0.15], [wide * 1.2, -0.05], [wide * 1.2, 0.07], [wide, 0.12], [wide * 0.96, length - 0.12], [wide * 1.24, length - 0.09], [wide * 1.24, length], [wide * 0.84, length], [wide * 0.78, length - 0.16], [0, length - 0.18]], 22);
+    const tube = turned(
+      [
+        [0, -0.17], [wide, -0.15], [wide * 1.2, -0.05], [wide * 1.2, 0.07], [wide, 0.12], [wide * 0.96, length - 0.12], [wide * 1.24, length - 0.09],
+        [wide * 1.24, length], [wide * 0.84, length], [wide * 0.78, length - 0.16], [0, length - 0.18],
+      ],
+      22
+    );
     barrel.add(tube, DARK, { at: [0, 0, z], rot: AHEAD });
     barrel.add(cyl(wide * 0.76, wide * 0.76, 0.01, 18), { ...EMBER, glow: 1.7 }, { at: [length - 0.15, 0, z], rot: AHEAD });
     for (let i = 0; i < level; i++) barrel.add(cyl(wide * 1.12, wide * 1.12, 0.04, 22), i % 2 ? COPPER : coat, { at: [0.15 + (i * (length - 0.28)) / level, 0, z], rot: AHEAD });
@@ -194,7 +207,10 @@ function arc(level: number, coat: Finish): Design {
     head.around(4, ball(0.042, 10), VOLT, { radius: 0.34, at: [0, 0.39, 0] });
   }
   if (level > 3) head.add(ring(0.33, 0.018, 40), GILT, { at: [0, top + 0.05, 0], rot: [-0.35, 0, 0.25] }).add(ring(0.27, 0.014, 40), GILT, { at: [0, top + 0.05, 0], rot: [0.5, 0, -0.4] });
-  return { base, head, barrel: new Parts().add(cyl(0.012, 0.012, 0.03, 6), STEEL), headY: h, barrelAt: [0, top + 0.05, 0], muzzle: 0.02, pitch: 0, recoil: 0, bores: [], bulk: 0.17 + (rings - 1) * 0.075 };
+  return {
+    base, head, barrel: new Parts().add(cyl(0.012, 0.012, 0.03, 6), STEEL), headY: h, barrelAt: [0, top + 0.05, 0], muzzle: 0.02, pitch: 0, recoil: 0,
+    bores: [], bulk: 0.17 + (rings - 1) * 0.075,
+  };
 }
 
 /** A still: round glass full of acid, more vessels with every level, and a wide funnel. */
@@ -282,7 +298,18 @@ function flak(level: number, coat: Finish): Design {
     if (level > 1) barrel.add(cyl(0.1, 0.1, 0.09, 18), COPPER, { at: [-0.03, -0.03, z + side * (0.09 + columns.length * 0.02)], rot: [PI / 2, 0, 0] });
     if (level > 3) barrel.add(slab([[-0.2, 0.1], [0.36, 0.12], [0.26, 0.19], [-0.16, 0.22]], 0.2, 0.02), GILT, { at: [0, 0.02, z] });
   }
-  return { base, head, barrel, headY: 0.2, barrelAt: [0.02, 0.2, 0], muzzle: 0.13 + length, pitch: 0.62, recoil: 0.07, bores: SIDES.flatMap((s) => rows.flatMap((y) => columns.map((c): [number, number] => [y, s * (span + 0.03) + c]))), bulk: span + 0.03 };
+  return {
+    base,
+    head,
+    barrel,
+    headY: 0.2,
+    barrelAt: [0.02, 0.2, 0],
+    muzzle: 0.13 + length,
+    pitch: 0.62,
+    recoil: 0.07,
+    bores: SIDES.flatMap((s) => rows.flatMap((y) => columns.map((c): [number, number] => [y, s * (span + 0.03) + c]))),
+    bulk: span + 0.03,
+  };
 }
 
 /** No gun at all: a crystal growing out of a frozen basin, larger with every level. The head turns slowly on its own. */
@@ -319,7 +346,9 @@ function cryo(level: number, coat: Finish): Design {
 }
 
 /** How slowed aliens look, by builder. */
-export const SLOW: Record<BuilderId, [number, number, number]> = { gunner: [0.55, 0.8, 0.95], trapper: TRAPPER_LOOKS.slow, pilot: PILOT_LOOKS.slow, engineer: ENGINEER_LOOKS.slow, commander: COMMANDER_LOOKS.slow };
+export const SLOW: Record<BuilderId, [number, number, number]> = {
+  gunner: [0.55, 0.8, 0.95], trapper: TRAPPER_LOOKS.slow, pilot: PILOT_LOOKS.slow, engineer: ENGINEER_LOOKS.slow, commander: COMMANDER_LOOKS.slow,
+};
 export const LOOKS: Record<TowerKind | "drill", Look> = {
   railgun: { coat: { color: 0xc6d2da, metal: 0.15, rough: 0.45 }, gleam: 0x3fd8ff, foot: 0.5, design: railgun },
   mortar: { coat: { color: 0xa14f26, metal: 0.15, rough: 0.6 }, gleam: 0xff7a26, foot: 0.56, design: mortar },
@@ -395,7 +424,14 @@ export function createModel(kind: TowerKind | "drill", level: number, genes: Gen
   let d = cache.get(key);
   if (!d) {
     const design = assemble(kind, level, genes);
-    d = { ...design, base: shared(design.base.build()), head: shared(design.head.build()), barrel: shared(design.barrel.build()), ...(kind === "drill" ? { foot: 1, top: 1, length: 1 } : keepToCell(design, SIZE[level - 1])), turning: design.gears?.map((g) => shared(g.parts.build())) };
+    d = {
+      ...design,
+      base: shared(design.base.build()),
+      head: shared(design.head.build()),
+      barrel: shared(design.barrel.build()),
+      ...(kind === "drill" ? { foot: 1, top: 1, length: 1 } : keepToCell(design, SIZE[level - 1])),
+      turning: design.gears?.map((g) => shared(g.parts.build())),
+    };
     cache.set(key, d);
   }
   const mesh = (g: ReturnType<Parts["build"]>) => {

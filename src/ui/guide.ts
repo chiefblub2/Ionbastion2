@@ -106,7 +106,11 @@ export function guideOf(game: Game, seen: Seen, touch = false): Hint | undefined
     if (seen.tool === "drill") {
       const free = s.deposits.filter((d) => !game.drillBlocked(d.x, d.y));
       const rich = central(game, free.filter((d) => d.left === Math.max(...free.map((o) => o.left))), (d) => d);
-      return hint("deposit", touch ? "Tap a glowing crystal. Tap it again to build." : "Place it on a glowing crystal. Crystals near the path hold the most ore.", rich && { cells: [{ x: rich.x, y: rich.y }] });
+      return hint(
+        "deposit",
+        touch ? "Tap a glowing crystal. Tap it again to build." : "Place it on a glowing crystal. Crystals near the path hold the most ore.",
+        rich && { cells: [{ x: rich.x, y: rich.y }] }
+      );
     }
     return hint("drill", `You need ore to build towers. ${tap} the Drill and place it on a green crystal to mine more.`, { at: "drill" });
   }
@@ -150,9 +154,26 @@ function resistHint({ mission }: Game, { read }: Seen): Hint | undefined {
   const good = towers.filter((t) => t.factor >= 1 && TOWERS[t.kind].targets.includes("ground")).reduce<typeof weak | undefined>((a, b) => (a && a.factor >= b.factor ? a : b), undefined);
   const of = good ? 2 : 1;
   const share = (factor: number) => `${Math.round(Math.abs(factor - 1) * 100)}%`;
-  if (!good || !read.includes("resist-weak")) return { id: "resist-weak", topic: "resist", step: 1, of, at: weak.kind, next: true, text: `Aliens now resist ${TOWERS[weak.kind].type} damage. Your ${TOWERS[weak.kind].name} deals ${share(weak.factor)} less damage in this mission.` };
+  if (!good || !read.includes("resist-weak"))
+    return {
+      id: "resist-weak",
+      topic: "resist",
+      step: 1,
+      of,
+      at: weak.kind,
+      next: true,
+      text: `Aliens now resist ${TOWERS[weak.kind].type} damage. Your ${TOWERS[weak.kind].name} deals ${share(weak.factor)} less damage in this mission.`,
+    };
   const { name } = TOWERS[good.kind];
-  return { id: "resist-good", topic: "resist", step: 2, of, at: good.kind, next: true, text: `${good.factor > 1 ? `The ${name} deals ${share(good.factor)} more damage.` : `The ${name} still deals full damage.`} Build different towers, because aliens adapt to the damage type you use most.` };
+  return {
+    id: "resist-good",
+    topic: "resist",
+    step: 2,
+    of,
+    at: good.kind,
+    next: true,
+    text: `${good.factor > 1 ? `The ${name} deals ${share(good.factor)} more damage.` : `The ${name} still deals full damage.`} Build different towers, because aliens adapt to the damage type you use most.`,
+  };
 }
 
 /** The first map with cells of a kind that improve towers. */
@@ -162,7 +183,14 @@ function cellsHint(game: Game, _: Seen, knows: (topic: Topic) => boolean): Hint 
   if (!fresh.length) return;
   for (const kind of towersOf(mission)) {
     const spot = central(game, boostsFor(game, kind).filter((b) => fresh.some((cell) => cell === b.cell)), (b) => b.at[0]);
-    if (spot) return { id: `cells-${spot.cell}`, topic: `cells-${spot.cell}`, cells: spot.at, next: true, text: `${groundText({ cell: spot.cell, helps: true }, mission.mods)}. Select a tower to see all cells that improve it.` };
+    if (spot)
+      return {
+        id: `cells-${spot.cell}`,
+        topic: `cells-${spot.cell}`,
+        cells: spot.at,
+        next: true,
+        text: `${groundText({ cell: spot.cell, helps: true }, mission.mods)}. Select a tower to see all cells that improve it.`,
+      };
   }
 }
 
@@ -172,8 +200,17 @@ function bossHint({ state: s, mission }: Game): Hint | undefined {
   const kind = waveOf(mission, s.wave).find((g) => ALIENS[g.alien].phases)?.alien;
   if (!kind) return;
   // A genome can make a tower strong against aliens that resist its damage, so the tower is named and not the damage.
-  const best = towersOf(mission).filter((k) => TOWERS[k].targets.includes("ground")).map((k) => ({ name: TOWERS[k].name, factor: verdictOf(mission, k)?.factor ?? 1 })).reduce((a, b) => (b.factor > a.factor ? b : a));
-  return { id: `boss-${kind}`, topic: `boss-${kind}`, at: "forecast", next: true, text: `The boss comes with the next wave. ${ALIENS[kind].name}: ${bossTraits(ALIENS[kind]).join(", ")}.${best.factor > 1 ? ` Your ${best.name} deals the most extra damage.` : ""} Spend your ore before you start.` };
+  const best = towersOf(mission)
+    .filter((k) => TOWERS[k].targets.includes("ground"))
+    .map((k) => ({ name: TOWERS[k].name, factor: verdictOf(mission, k)?.factor ?? 1 }))
+    .reduce((a, b) => (b.factor > a.factor ? b : a));
+  return {
+    id: `boss-${kind}`,
+    topic: `boss-${kind}`,
+    at: "forecast",
+    next: true,
+    text: `The boss comes with the next wave. ${ALIENS[kind].name}: ${bossTraits(ALIENS[kind]).join(", ")}.${best.factor > 1 ? ` Your ${best.name} deals the most extra damage.` : ""} Spend your ore before you start.`,
+  };
 }
 
 /** The first time the next wave could be called while hardly anything is left of the last one. */
@@ -209,7 +246,9 @@ export function mapGuideOf(run: Run, read: string[]): Hint | undefined {
   if (stops.length < 2) return;
   const match = stops.some(({ stop }) => matchHtml({ builder: run.builder, swarm: forecast(run, stop), hybrids: run.hybrids, mods: modsOf(run.relics) }, () => ""));
   const steps: Pick<Hint, "id" | "at" | "text">[] = [
-    ...(stops.some(({ stop, lane }) => wavesOf(run, stop.stage, lane).specials.length) ? [{ id: "map-special", at: "special" as const, text: "Choose one of two missions. This one has a special wave: make sure you have towers against it." }] : []),
+    ...(stops.some(({ stop, lane }) => wavesOf(run, stop.stage, lane).specials.length)
+      ? [{ id: "map-special", at: "special" as const, text: "Choose one of two missions. This one has a special wave: make sure you have towers against it." }]
+      : []),
     ...(match ? [{ id: "map-match", at: "match" as const, text: "This is how much more or less damage your towers deal here. Pick the mission where the towers you like are strong." }] : []),
     { id: "map-details", at: "details", text: "Details shows the aliens and mutations of both missions. Start the one you prefer." },
   ];

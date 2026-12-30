@@ -12,7 +12,9 @@ const mission: Mission = { id: "t", name: "t", map, ore: 1e5, core: 20, hpGrowth
 /** A running wave with one tower beside the path and aliens at a distance from the nest. */
 function field(kind: TowerKind, aliens: [AlienKind, number][] = [], over: Partial<Mission> = {}) {
   const game = new Game({ ...mission, ...over });
-  const spot = map.cells.flatMap((c, i) => (c === "build" ? [{ x: i % map.width, y: Math.floor(i / map.width) }] : [])).find((p) => map.path.slice(6).some((q) => Math.abs(p.x - q.x) + Math.abs(p.y - q.y) === 1))!;
+  const spot = map.cells
+    .flatMap((c, i) => (c === "build" ? [{ x: i % map.width, y: Math.floor(i / map.width) }] : []))
+    .find((p) => map.path.slice(6).some((q) => Math.abs(p.x - q.x) + Math.abs(p.y - q.y) === 1))!;
   expect(game.command({ type: "build", tower: kind, ...spot })).toMatchObject({ ok: true });
   game.command({ type: "wave" });
   const near = map.path.findIndex((q, i) => i >= 6 && Math.abs(spot.x - q.x) + Math.abs(spot.y - q.y) === 1);

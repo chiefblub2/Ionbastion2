@@ -17,7 +17,11 @@ const STEP = 1.12;
 const mean = (n: number[]) => n.reduce((a, b) => a + b, 0) / n.length;
 const home = HOMES[act - 1];
 const wanted = [...new Set([home, ...races])];
-const jobs = wanted.flatMap((race) => stagesOf(act, race).flatMap((m, stage) => (builders.length ? builders : (["gunner"] as const)).flatMap((builder) => [m.waves, ...m.others].map((waves): HoldJob & { race: RaceId; stage: number } => ({ do: "hold", race, stage, mission: { ...m, waves, builder }, towers: "smart", from: 0.2, step: STEP })))));
+const jobs = wanted.flatMap((race) =>
+  stagesOf(act, race).flatMap((m, stage) =>
+    (builders.length ? builders : (["gunner"] as const)).flatMap((builder) => [m.waves, ...m.others].map((waves): HoldJob & { race: RaceId; stage: number } => ({
+      do: "hold", race, stage, mission: { ...m, waves, builder }, towers: "smart", from: 0.2, step: STEP,
+    })))));
 const results = await crew(jobs, (j) => `${j.mission.id} against ${j.race}`);
 const all = (race: RaceId) => stagesOf(act, race).map((_, stage) => mean(jobs.flatMap((j, i) => (j.race === race && j.stage === stage ? [results[i]?.area ?? NaN] : []))));
 console.log(`act ${act}, ${home} holds ${all(home).map((n) => Math.exp(n).toFixed(2)).join(" ")}`);

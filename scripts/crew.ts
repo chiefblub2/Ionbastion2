@@ -19,7 +19,11 @@ export async function crew<J extends Job>(jobs: J[], nameOf: (job: J) => string,
   for (const signal of ["SIGINT", "SIGTERM"] as const) process.once(signal, () => (clean(), process.exit(1)));
   const results: (Result<J> | undefined)[] = Array(jobs.length).fill(undefined);
   try {
-    await build({ configFile: false, logLevel: "error", build: { ssr: resolve("scripts/jobs.ts"), outDir, emptyOutDir: true, minify: false, target: "esnext", rolldownOptions: { output: { entryFileNames: "jobs.mjs", codeSplitting: false } } } });
+    await build({
+      configFile: false,
+      logLevel: "error",
+      build: { ssr: resolve("scripts/jobs.ts"), outDir, emptyOutDir: true, minify: false, target: "esnext", rolldownOptions: { output: { entryFileNames: "jobs.mjs", codeSplitting: false } } },
+    });
     let next = 0;
     const fail = (i: number, why: string) => {
       process.exitCode = 1;

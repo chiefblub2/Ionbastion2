@@ -431,7 +431,13 @@ export class Effects {
     this.burst(9, to, color, 3.4, { size: 0.04, life: 0.4, gravity: 7 });
     this.chips(3, to, 0x3a3440, 2, 0.06);
     for (let i = 0; i < 6; i++) {
-      this.puff(this.light, { at: from.clone().lerp(to, this.random()), velocity: new Vector3(this.random() - 0.5, this.random() * 0.6, this.random() - 0.5), color: new Color(color), life: 0.5, size: 0.035 });
+      this.puff(this.light, {
+        at: from.clone().lerp(to, this.random()),
+        velocity: new Vector3(this.random() - 0.5, this.random() * 0.6, this.random() - 0.5),
+        color: new Color(color),
+        life: 0.5,
+        size: 0.035,
+      });
     }
   }
 
@@ -636,7 +642,14 @@ export class Effects {
       const a = (i / 26) * 6.283 + this.random() * 0.2;
       const r = radius * (0.75 + this.random() * 0.25);
       const v = r * 2.6;
-      this.puff(this.light, { at: at.clone().add(new Vector3(Math.cos(a) * r, 0.05 + this.random() * 0.35, Math.sin(a) * r)), velocity: new Vector3(-Math.cos(a) * v, 0.1, -Math.sin(a) * v), color: c, life: 0.6, size: 0.05, kind: STREAK });
+      this.puff(this.light, {
+        at: at.clone().add(new Vector3(Math.cos(a) * r, 0.05 + this.random() * 0.35, Math.sin(a) * r)),
+        velocity: new Vector3(-Math.cos(a) * v, 0.1, -Math.sin(a) * v),
+        color: c,
+        life: 0.6,
+        size: 0.05,
+        kind: STREAK,
+      });
     }
     this.shock(at, radius * 0.45, color, 0.5);
   }
@@ -648,7 +661,14 @@ export class Effects {
     for (let i = 0; i < 16; i++) {
       const a = this.random() * 6.283;
       const r = Math.sqrt(this.random()) * radius;
-      this.puff(this.light, { at: at.clone().add(new Vector3(Math.cos(a) * r, 0.1 + this.random() * 0.3, Math.sin(a) * r)), velocity: new Vector3(0, 0.25, 0), color: new Color(color), life: 0.9, size: 0.035, alpha: 0.8 });
+      this.puff(this.light, {
+        at: at.clone().add(new Vector3(Math.cos(a) * r, 0.1 + this.random() * 0.3, Math.sin(a) * r)),
+        velocity: new Vector3(0, 0.25, 0),
+        color: new Color(color),
+        life: 0.9,
+        size: 0.035,
+        alpha: 0.8,
+      });
     }
   }
 
@@ -676,7 +696,14 @@ export class Effects {
   /** Its shell of that colour afterwards. */
   guard(at: Vector3, color: number) {
     const a = this.random() * 6.283;
-    this.puff(this.light, { at: at.clone().add(new Vector3(Math.cos(a) * 1.05, 0.1 + this.random() * 0.5, Math.sin(a) * 1.05)), velocity: new Vector3(-Math.sin(a) * 0.7, 0.9, Math.cos(a) * 0.7), color: new Color(color), life: 1.1, size: 0.075, alpha: 0.9 });
+    this.puff(this.light, {
+      at: at.clone().add(new Vector3(Math.cos(a) * 1.05, 0.1 + this.random() * 0.5, Math.sin(a) * 1.05)),
+      velocity: new Vector3(-Math.sin(a) * 0.7, 0.9, Math.cos(a) * 0.7),
+      color: new Color(color),
+      life: 1.1,
+      size: 0.075,
+      alpha: 0.9,
+    });
   }
 
   /** A Binder's hold on its neighbours. */
@@ -730,7 +757,14 @@ export class Effects {
   veil(at: Vector3, radius: number) {
     for (let i = 0; i < 2; i++) {
       const a = this.random() * 6.283;
-      this.puff(this.light, { at: at.clone().add(new Vector3(Math.cos(a) * radius, 0.05, Math.sin(a) * radius)), velocity: new Vector3(-Math.sin(a) * 0.4, 0.35, Math.cos(a) * 0.4), color: new Color(0xffa050), life: 1, size: 0.045, alpha: 0.8 });
+      this.puff(this.light, {
+        at: at.clone().add(new Vector3(Math.cos(a) * radius, 0.05, Math.sin(a) * radius)),
+        velocity: new Vector3(-Math.sin(a) * 0.4, 0.35, Math.cos(a) * 0.4),
+        color: new Color(0xffa050),
+        life: 1,
+        size: 0.045,
+        alpha: 0.8,
+      });
     }
   }
 
@@ -762,7 +796,15 @@ export class Effects {
 
   /** A tower that suffers from it. */
   hampered(at: Vector3, what: Hardship) {
-    this.puff(this.smoke, { at: at.clone().add(new Vector3((this.random() - 0.5) * 0.6, this.random() * 0.5, (this.random() - 0.5) * 0.6)), velocity: new Vector3(0.5, 0.15, 0.2), color: new Color(GUST[what].body), life: 0.9, size: 0.2, grow: 1.9, alpha: 0.5 });
+    this.puff(this.smoke, {
+      at: at.clone().add(new Vector3((this.random() - 0.5) * 0.6, this.random() * 0.5, (this.random() - 0.5) * 0.6)),
+      velocity: new Vector3(0.5, 0.15, 0.2),
+      color: new Color(GUST[what].body),
+      life: 0.9,
+      size: 0.2,
+      grow: 1.9,
+      alpha: 0.5,
+    });
   }
 
   /** An alien turns to ice, or breaks out of it. */
@@ -892,14 +934,39 @@ export class Effects {
 
   /** Drifting spores or embers over the board. */
   drift(at: Vector3, { color, rise, size }: { color: number; rise: number; size: number }) {
-    this.puff(this.light, { at, velocity: new Vector3((this.random() - 0.3) * 0.5, rise + this.random() * rise * 1.6, (this.random() - 0.5) * 0.4), color: new Color(color), life: 5 + this.random() * 4, size: size * (0.7 + this.random() * 0.6), alpha: 0.55 });
+    this.puff(this.light, {
+      at,
+      velocity: new Vector3((this.random() - 0.3) * 0.5, rise + this.random() * rise * 1.6, (this.random() - 0.5) * 0.4),
+      color: new Color(color),
+      life: 5 + this.random() * 4,
+      size: size * (0.7 + this.random() * 0.6),
+      alpha: 0.55,
+    });
   }
 
   /** Flakes that sink from the smoke above. */
   ash(at: Vector3, fall?: { color: number; size: number; wind: number }) {
     // Snow sinks slowly, sand flies past.
-    if (fall) return this.puff(this.smoke, { at, velocity: new Vector3((1 + this.random() * 0.8) * fall.wind, fall.wind > 2 ? -0.5 : -0.95, (this.random() - 0.4) * fall.wind * 0.7), color: new Color(fall.color), life: 6 + this.random() * 4, size: fall.size * (0.6 + this.random() * 0.8), gravity: 0.01, alpha: 0.85 });
-    this.puff(this.smoke, { at, velocity: new Vector3(1.4 + this.random() * 1.6, -1.1, (this.random() - 0.5) * 1.4), color: new Color(0x8a807c), life: 7 + this.random() * 4, size: 0.035 + this.random() * 0.03, gravity: 0.02, alpha: 0.6, kind: CHIP });
+    if (fall)
+      return this.puff(this.smoke, {
+        at,
+        velocity: new Vector3((1 + this.random() * 0.8) * fall.wind, fall.wind > 2 ? -0.5 : -0.95, (this.random() - 0.4) * fall.wind * 0.7),
+        color: new Color(fall.color),
+        life: 6 + this.random() * 4,
+        size: fall.size * (0.6 + this.random() * 0.8),
+        gravity: 0.01,
+        alpha: 0.85,
+      });
+    this.puff(this.smoke, {
+      at,
+      velocity: new Vector3(1.4 + this.random() * 1.6, -1.1, (this.random() - 0.5) * 1.4),
+      color: new Color(0x8a807c),
+      life: 7 + this.random() * 4,
+      size: 0.035 + this.random() * 0.03,
+      gravity: 0.02,
+      alpha: 0.6,
+      kind: CHIP,
+    });
   }
 
   /** Hot air out of a vent. */

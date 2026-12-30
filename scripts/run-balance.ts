@@ -52,7 +52,8 @@ const sets = builders.flatMap((builder) =>
     .filter(([name]) => (filter in plansOf(builder) ? name === filter : name.includes(filter)))
     .map(([name, plan]) => ({ builder, name, plan })),
 );
-const jobs = sets.flatMap(({ builder, name, plan }) => Array.from({ length: seeds }, (_, i): RunJob & { name: string } => ({ do: "run", seed: first + i, builder, name, plan, from, difficulty, races, once })));
+const jobs = sets.flatMap(({ builder, name, plan }) =>
+  Array.from({ length: seeds }, (_, i): RunJob & { name: string } => ({ do: "run", seed: first + i, builder, name, plan, from, difficulty, races, once })));
 const start = performance.now();
 const open = sets.map(() => seeds);
 

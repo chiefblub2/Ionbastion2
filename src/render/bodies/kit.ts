@@ -46,7 +46,11 @@ export function spike(from: Spot, to: Spot, wide: number, sides = 5, seed = 0) {
   const corner = (k: number, t: number, r: number) => {
     const turn = ((k % sides) / sides) * Math.PI * 2 + seed;
     const own = r * wide * (0.75 + 0.5 * hash01(k % sides, seed * 10, 301));
-    return a.clone().addScaledVector(axis, t * (1 + 0.16 * (hash01(k % sides, seed * 10, 302) - 0.5) * Number(t > 0))).addScaledVector(u, Math.cos(turn) * own).addScaledVector(v, Math.sin(turn) * own);
+    return a
+      .clone()
+      .addScaledVector(axis, t * (1 + 0.16 * (hash01(k % sides, seed * 10, 302) - 0.5) * Number(t > 0)))
+      .addScaledVector(u, Math.cos(turn) * own)
+      .addScaledVector(v, Math.sin(turn) * own);
   };
   const at: number[] = [];
   const face = (...points: Vector3[]) => points.forEach((p) => at.push(p.x, p.y, p.z));

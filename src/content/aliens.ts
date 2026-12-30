@@ -114,7 +114,15 @@ export const ALIENS: Record<AlienKind, AlienDef> = {
     phases: [
       { below: 1, speed: 1, armor: 10, brood: { alien: "sandling", count: 4, every: 8 }, burrow: { period: 6, below: 1.8 } },
       { below: 0.66, speed: 1.1, armor: 6, brood: { alien: "skimmer", count: 2, every: 8 }, storm: { what: "dust", radius: 4, share: 0.3, time: 4, every: 9 } },
-      { below: 0.33, speed: 1.4, armor: 0, brood: { alien: "sandling", count: 5, every: 7 }, storm: { what: "dust", radius: 4, share: 0.3, time: 4, every: 9 }, burrow: { period: 6, below: 1.8 }, cap: 0.02 },
+      {
+        below: 0.33,
+        speed: 1.4,
+        armor: 0,
+        brood: { alien: "sandling", count: 5, every: 7 },
+        storm: { what: "dust", radius: 4, share: 0.3, time: 4, every: 9 },
+        burrow: { period: 6, below: 1.8 },
+        cap: 0.02,
+      },
     ],
   },
 };

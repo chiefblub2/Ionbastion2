@@ -6,7 +6,16 @@ import type { Run } from "./run";
 import { homeRun } from "./sample";
 
 const TODAY = "2026-12-26";
-const over = (runId: string, phase: "won" | "lost" = "won", extra: Partial<Run> = {}): Run => ({ ...homeRun(1), runId, ended: TODAY, column: 5, lane: 0, phase, log: Array(12).fill({ name: "Landfall", core: 9, kills: 1, mined: 1 }), ...extra });
+const over = (runId: string, phase: "won" | "lost" = "won", extra: Partial<Run> = {}): Run => ({
+  ...homeRun(1),
+  runId,
+  ended: TODAY,
+  column: 5,
+  lane: 0,
+  phase,
+  log: Array(12).fill({ name: "Landfall", core: 9, kills: 1, mined: 1 }),
+  ...extra,
+});
 
 /** What the browser keeps, and a tab that has just been opened on it. */
 let kept: Map<string, string>;

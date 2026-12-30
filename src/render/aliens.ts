@@ -49,8 +49,17 @@ function gnawer() {
   p.add(ball(0.07, 12), { ...BIO, color: 0xff6a3a, glow: 1.6 }, { at: [0.45, 0.18, 0], scale: [0.6, 0.7, 1.2] });
   for (const side of [-1, 1]) {
     for (const [dx, dy, dz] of [[0.43, 0.3, 0.09], [0.4, 0.34, 0.05], [0.4, 0.29, 0.14]]) p.add(ball(0.021, 6), { ...BIO, color: 0xffa03a }, { at: [dx, dy, side * dz] });
-    p.add(limb([[0.4, 0.18, side * 0.13], [0.56, 0.17, side * 0.2], [0.68, 0.15, side * 0.12], [0.72, 0.14, side * 0.015]], 0.05, 0.008, 6, 8), BONE, { limb: (v) => [0, 0, 0, side * 0.3 * Math.max(0, v.x - 0.4)] });
-    for (let i = 0; i < 3; i++) p.add(limb([[0.54 + i * 0.05, 0.16, side * (0.18 - i * 0.03)], [0.56 + i * 0.05, 0.155, side * (0.1 - i * 0.02)]], 0.018, 0.002, 5, 3), BONE, { limb: (v) => [0, 0, 0, side * 0.3 * Math.max(0, v.x - 0.4)] });
+    p.add(
+      limb([[0.4, 0.18, side * 0.13], [0.56, 0.17, side * 0.2], [0.68, 0.15, side * 0.12], [0.72, 0.14, side * 0.015]], 0.05, 0.008, 6, 8),
+      BONE,
+      { limb: (v) => [0, 0, 0, side * 0.3 * Math.max(0, v.x - 0.4)] }
+    );
+    for (let i = 0; i < 3; i++)
+      p.add(
+        limb([[0.54 + i * 0.05, 0.16, side * (0.18 - i * 0.03)], [0.56 + i * 0.05, 0.155, side * (0.1 - i * 0.02)]], 0.018, 0.002, 5, 3),
+        BONE,
+        { limb: (v) => [0, 0, 0, side * 0.3 * Math.max(0, v.x - 0.4)] }
+      );
   }
   return p.build();
 }
@@ -75,7 +84,15 @@ function bulwark() {
   const p = new Parts();
   const plateFinish = { color: 0x554a63, metal: 0.45, rough: 0.5, skin: "chitin" as const };
   const hide = { ...FLESH, color: 0x33203f };
-  for (const side of [-1, 1]) [0.26, 0, -0.26].forEach((x, i) => jointed(p, [[x, 0.28, side * 0.18], [x + 0.05, 0.32, side * 0.4], [x + 0.02, 0, side * 0.44]], 0.1, hide, (v) => { const w = Math.min(1, Math.max(0, (0.34 - v.y) / 0.3)); return [i * 2.1 + (side > 0 ? Math.PI : 0), 0.09 * w, 0.07 * w, 0]; }));
+  for (const side of [-1, 1])
+    [0.26, 0, -0.26].forEach((x, i) =>
+      jointed(
+        p,
+        [[x, 0.28, side * 0.18], [x + 0.05, 0.32, side * 0.4], [x + 0.02, 0, side * 0.44]],
+        0.1,
+        hide,
+        (v) => { const w = Math.min(1, Math.max(0, (0.34 - v.y) / 0.3)); return [i * 2.1 + (side > 0 ? Math.PI : 0), 0.09 * w, 0.07 * w, 0]; }
+      ));
   p.add(ball(0.33, 16), hide, { at: [-0.03, 0.32, 0], scale: [1.25, 0.72, 0.95] });
   p.add(ball(0.3, 14), hue(0x55c8ff, 0.8), { at: [-0.05, 0.37, 0], scale: [1.2, 0.75, 0.95] });
   // Domed plates overlap from the neck to the tail, each with a keel and spikes at its hem.
@@ -167,13 +184,21 @@ function burrower() {
     const wave = (): [number, number, number, number] => [i * 0.9, 0, 0.05, 0];
     p.add(ball(r * 0.93, 12), hue(0xff7a3a, 0.7), { at: [x, 0.17, 0], scale: [0.7, 0.9, 0.95], limb: wave });
     p.add(ball(r, 12), armour, { at: [x + 0.03, 0.18, 0], scale: [0.42, 0.95, 1.06], limb: wave });
-    for (const side of [-1, 1]) p.add(limb([[x, 0.1, side * r * 0.8], [x - 0.03, 0.08, side * (r + 0.1)], [x - 0.06, 0, side * (r + 0.13)]], 0.022, 0.003, 4, 4), BONE, { limb: () => [i * 0.9 + (side > 0 ? Math.PI : 0), 0.05, 0.03, 0] });
+    for (const side of [-1, 1])
+      p.add(
+        limb([[x, 0.1, side * r * 0.8], [x - 0.03, 0.08, side * (r + 0.1)], [x - 0.06, 0, side * (r + 0.13)]], 0.022, 0.003, 4, 4),
+        BONE,
+        { limb: () => [i * 0.9 + (side > 0 ? Math.PI : 0), 0.05, 0.03, 0] }
+      );
   }
   p.add(turned([[0.09, 0], [0.17, 0.03], [0.16, 0.12], [0.1, 0.16], [0.06, 0.1]], 16), armour, { at: [0.24, 0.18, 0], rot: [0, 0, -Math.PI / 2] });
   p.add(ball(0.07, 8), hue(0xff7a3a, 1.8), { at: [0.33, 0.18, 0] });
   for (let i = 0; i < 6; i++) {
     const a = i * 1.047;
-    p.add(limb([[0.36, 0.18 + Math.cos(a) * 0.13, Math.sin(a) * 0.13], [0.48, 0.18 + Math.cos(a) * 0.12, Math.sin(a) * 0.12], [0.55, 0.18 + Math.cos(a) * 0.03, Math.sin(a) * 0.03]], 0.028, 0.002, 5, 6), BONE);
+    p.add(
+      limb([[0.36, 0.18 + Math.cos(a) * 0.13, Math.sin(a) * 0.13], [0.48, 0.18 + Math.cos(a) * 0.12, Math.sin(a) * 0.12], [0.55, 0.18 + Math.cos(a) * 0.03, Math.sin(a) * 0.03]], 0.028, 0.002, 5, 6),
+      BONE
+    );
   }
   return p.build();
 }
@@ -183,7 +208,15 @@ function matriarch() {
   const p = new Parts();
   const armour = { color: 0x2a1c40, metal: 0.35, rough: 0.3, skin: "chitin" as const };
   const flesh = { ...FLESH, color: 0x6b2a60 };
-  for (const side of [-1, 1]) [0.42, 0.22, 0.02, -0.18].forEach((x, i) => jointed(p, [[x, 0.5, side * 0.2], [x + 0.17 - i * 0.09, 0.98, side * 0.58], [x + 0.3 - i * 0.2, 0, side * 0.92]], 0.085, armour, (v) => { const w = Math.min(1, Math.max(0, (Math.abs(v.z) - 0.2) / 0.6)); return [i * 1.7 + (side > 0 ? Math.PI : 0), 0.15 * w, 0.17 * w, 0]; }));
+  for (const side of [-1, 1])
+    [0.42, 0.22, 0.02, -0.18].forEach((x, i) =>
+      jointed(
+        p,
+        [[x, 0.5, side * 0.2], [x + 0.17 - i * 0.09, 0.98, side * 0.58], [x + 0.3 - i * 0.2, 0, side * 0.92]],
+        0.085,
+        armour,
+        (v) => { const w = Math.min(1, Math.max(0, (Math.abs(v.z) - 0.2) / 0.6)); return [i * 1.7 + (side > 0 ? Math.PI : 0), 0.15 * w, 0.17 * w, 0]; }
+      ));
   // Brood chamber: ribbed plates over glowing eggs.
   p.add(ball(0.48, 24), flesh, { at: [-0.62, 0.55, 0], scale: [1.35, 0.92, 1] });
   for (let i = 0; i < 26; i++) {
@@ -203,7 +236,11 @@ function matriarch() {
   p.add(ball(0.2, 18), armour, { at: [0.86, 1, 0], scale: [1.35, 0.8, 0.95] });
   for (const side of [-1, 1]) {
     for (const [dx, dy, dz] of [[1.08, 1.05, 0.06], [1.03, 1.1, 0.11], [1.06, 0.98, 0.12]]) p.add(ball(0.032, 8), hue(0xffd24a, 2.4), { at: [dx, dy, side * dz] });
-    p.add(limb([[1, 0.92, side * 0.12], [1.2, 0.84, side * 0.26], [1.36, 0.76, side * 0.12], [1.4, 0.74, side * 0.02]], 0.06, 0.008, 7, 10), BONE, { limb: (v) => [0, 0, 0, side * 0.3 * Math.max(0, v.x - 1)] });
+    p.add(
+      limb([[1, 0.92, side * 0.12], [1.2, 0.84, side * 0.26], [1.36, 0.76, side * 0.12], [1.4, 0.74, side * 0.02]], 0.06, 0.008, 7, 10),
+      BONE,
+      { limb: (v) => [0, 0, 0, side * 0.3 * Math.max(0, v.x - 1)] }
+    );
     p.add(limb([[0.4, 0.52, side * 0.22], [0.8, 0.6, side * 0.5], [1.15, 0.35, side * 0.42], [1.35, 0.12, side * 0.2]], 0.07, 0.006, 7, 12), armour);
   }
   // Skin sags between the plates, feelers trail behind.
@@ -251,7 +288,15 @@ function cinderling() {
 /** A boulder on legs: cooled slag over a molten body. */
 function slagback() {
   const p = new Parts();
-  for (const side of [-1, 1]) [0.26, 0.02, -0.24].forEach((x, i) => jointed(p, [[x, 0.26, side * 0.2], [x + 0.07, 0.34, side * 0.46], [x + 0.04, 0, side * 0.52]], 0.092, CHAR, (v) => { const w = Math.min(1, Math.max(0, (0.34 - v.y) / 0.3)); return [i * 2.1 + (side > 0 ? Math.PI : 0), 0.09 * w, 0.07 * w, 0]; }));
+  for (const side of [-1, 1])
+    [0.26, 0.02, -0.24].forEach((x, i) =>
+      jointed(
+        p,
+        [[x, 0.26, side * 0.2], [x + 0.07, 0.34, side * 0.46], [x + 0.04, 0, side * 0.52]],
+        0.092,
+        CHAR,
+        (v) => { const w = Math.min(1, Math.max(0, (0.34 - v.y) / 0.3)); return [i * 2.1 + (side > 0 ? Math.PI : 0), 0.09 * w, 0.07 * w, 0]; }
+      ));
   p.add(ball(0.33, 16), hot(1.3), { at: [-0.04, 0.36, 0], scale: [1.22, 0.86, 1.02] });
   // Slabs of crust with gaps the fire shines through.
   for (let i = 0; i < 26; i++) {
@@ -299,7 +344,15 @@ function emberwing() {
 function ashweaver() {
   const p = new Parts();
   const veil = { color: 0x9b8f8a, metal: 0, rough: 0.9, skin: "chitin" as const };
-  for (const side of [-1, 1]) [0.13, 0, -0.13].forEach((x, i) => jointed(p, [[x, 0.34, side * 0.06], [x * 1.9, 0.6, side * 0.3], [x * 2.8, 0, side * 0.45]], 0.033, CHAR, (v) => { const w = Math.min(1, Math.max(0, (Math.abs(v.z) - 0.08) / 0.3)); return [i * 2.1 + (side > 0 ? Math.PI : 0), 0.08 * w, 0.08 * w, 0]; }));
+  for (const side of [-1, 1])
+    [0.13, 0, -0.13].forEach((x, i) =>
+      jointed(
+        p,
+        [[x, 0.34, side * 0.06], [x * 1.9, 0.6, side * 0.3], [x * 2.8, 0, side * 0.45]],
+        0.033,
+        CHAR,
+        (v) => { const w = Math.min(1, Math.max(0, (Math.abs(v.z) - 0.08) / 0.3)); return [i * 2.1 + (side > 0 ? Math.PI : 0), 0.08 * w, 0.08 * w, 0]; }
+      ));
   p.add(ball(0.12, 12), CHAR, { at: [0.03, 0.36, 0], scale: [1.4, 0.8, 0.85] });
   p.add(ball(0.13, 12), hot(1.5), { at: [-0.16, 0.42, 0], scale: [1.1, 1.1, 0.95] });
   for (let i = 0; i < 4; i++) p.add(ring(0.137 - Math.abs(i - 1.5) * 0.02, 0.016, 16), veil, { at: [-0.25 + i * 0.06, 0.42, 0], rot: [0, 0, Math.PI / 2] });
@@ -320,7 +373,15 @@ function ashweaver() {
 function tyrant() {
   const p = new Parts();
   const plate = { color: 0x30211f, metal: 0, rough: 0.78, skin: "chitin" as const };
-  for (const side of [-1, 1]) [0.5, 0.05, -0.45].forEach((x, i) => jointed(p, [[x, 0.6, side * 0.32], [x + 0.16, 0.95, side * 0.78], [x + 0.2 - i * 0.16, 0, side * 1.02]], 0.16, plate, (v) => { const w = Math.min(1, Math.max(0, (Math.abs(v.z) - 0.35) / 0.55)); return [i * 2.1 + (side > 0 ? Math.PI : 0), 0.15 * w, 0.15 * w, 0]; }));
+  for (const side of [-1, 1])
+    [0.5, 0.05, -0.45].forEach((x, i) =>
+      jointed(
+        p,
+        [[x, 0.6, side * 0.32], [x + 0.16, 0.95, side * 0.78], [x + 0.2 - i * 0.16, 0, side * 1.02]],
+        0.16,
+        plate,
+        (v) => { const w = Math.min(1, Math.max(0, (Math.abs(v.z) - 0.35) / 0.55)); return [i * 2.1 + (side > 0 ? Math.PI : 0), 0.15 * w, 0.15 * w, 0]; }
+      ));
   p.add(ball(0.52, 24), hot(1.2), { at: [-0.22, 0.72, 0], scale: [1.6, 0.88, 1.02] });
   for (let i = 0; i < 48; i++) {
     const y = 0.99 - (i / 48) * 1.35;
@@ -344,17 +405,27 @@ function tyrant() {
   p.add(ball(0.17, 14), hot(2.4), { at: [1.05, 0.68, 0], scale: [0.9, 0.7, 1.15] });
   for (const side of [-1, 1]) {
     for (const [dx, dy, dz] of [[1.12, 0.9, 0.1], [1.06, 0.96, 0.17], [1.1, 0.84, 0.2]]) p.add(ball(0.036, 8), spark(2.6), { at: [dx, dy, side * dz] });
-    p.add(limb([[0.98, 0.64, side * 0.22], [1.3, 0.56, side * 0.38], [1.52, 0.52, side * 0.2], [1.58, 0.52, side * 0.02]], 0.1, 0.012, 8, 10), BONE, { limb: (v) => [0, 0, 0, side * 0.32 * Math.max(0, v.x - 1)] });
+    p.add(
+      limb([[0.98, 0.64, side * 0.22], [1.3, 0.56, side * 0.38], [1.52, 0.52, side * 0.2], [1.58, 0.52, side * 0.02]], 0.1, 0.012, 8, 10),
+      BONE,
+      { limb: (v) => [0, 0, 0, side * 0.32 * Math.max(0, v.x - 1)] }
+    );
     p.add(limb([[0.78, 0.98, side * 0.18], [0.86, 1.32, side * 0.36], [1.2, 1.5, side * 0.34]], 0.085, 0.008, 7, 10), BONE);
     p.add(limb([[0.66, 0.98, side * 0.24], [0.58, 1.22, side * 0.5], [0.78, 1.42, side * 0.6]], 0.06, 0.006, 6, 8), BONE);
   }
   // A segmented tail with a burning end, shoulder plates and a beard of drips under the jaw.
   p.add(limb([[-1, 0.7, 0], [-1.35, 0.72, 0], [-1.7, 0.95, 0]], 0.22, 0.05, 8, 10), hot(1.1));
-  for (let i = 0; i < 4; i++) p.add(turned([[0.24 - i * 0.04, 0], [0.26 - i * 0.045, 0.05], [0.17 - i * 0.035, 0.17], [0.1, 0.16]], 8), i % 2 ? SLAG : plate, { at: [-1.02 - i * 0.19, 0.7 + i * i * 0.025, 0], rot: [0, 0, 1.55 - i * 0.2] });
+  for (let i = 0; i < 4; i++)
+    p.add(
+      turned([[0.24 - i * 0.04, 0], [0.26 - i * 0.045, 0.05], [0.17 - i * 0.035, 0.17], [0.1, 0.16]], 8),
+      i % 2 ? SLAG : plate,
+      { at: [-1.02 - i * 0.19, 0.7 + i * i * 0.025, 0], rot: [0, 0, 1.55 - i * 0.2] }
+    );
   p.add(turned([[0.07, 0], [0.09, 0.08], [0, 0.34]], 5), BONE, { at: [-1.68, 0.92, 0], rot: [0, 0, 0.7] });
   for (const side of [-1, 1]) {
     p.add(slab([[-0.26, -0.08], [0.16, -0.14], [0.32, 0], [0.12, 0.14], [-0.2, 0.12]], 0.16, 0.035), SLAG, { at: [0.5, 1.02, side * 0.36], rot: [side * -0.85, 0, -0.25] });
-    for (let i = 0; i < 3; i++) p.add(limb([[0.92 + i * 0.09, 0.55, side * (0.08 + i * 0.03)], [0.95 + i * 0.09, 0.42, side * (0.09 + i * 0.03)], [1.02 + i * 0.09, 0.32, side * 0.08]], 0.035, 0.004, 5, 3), BONE);
+    for (let i = 0; i < 3; i++)
+      p.add(limb([[0.92 + i * 0.09, 0.55, side * (0.08 + i * 0.03)], [0.95 + i * 0.09, 0.42, side * (0.09 + i * 0.03)], [1.02 + i * 0.09, 0.32, side * 0.08]], 0.035, 0.004, 5, 3), BONE);
   }
   return p.build();
 }
@@ -379,7 +450,9 @@ function ravager() {
   p.add(ball(0.17, 14), RAW, { at: [0.12, 0.36, 0], scale: [1.35, 0.85, 0.9], rot: [0, 0, 0.25] });
   p.add(ball(0.13, 12), RAW, { at: [-0.18, 0.3, 0], scale: [1.6, 0.72, 0.78] });
   // Ribs close around the raw chest.
-  for (let i = 0; i < 5; i++) for (const side of [-1, 1]) p.add(limb([[0.24 - i * 0.09, 0.49 - i * 0.02, side * 0.02], [0.27 - i * 0.09, 0.38, side * (0.175 - i * 0.01)], [0.29 - i * 0.09, 0.24, side * 0.07]], 0.03, 0.012, 5, 8), PALE);
+  for (let i = 0; i < 5; i++)
+    for (const side of [-1, 1])
+      p.add(limb([[0.24 - i * 0.09, 0.49 - i * 0.02, side * 0.02], [0.27 - i * 0.09, 0.38, side * (0.175 - i * 0.01)], [0.29 - i * 0.09, 0.24, side * 0.07]], 0.03, 0.012, 5, 8), PALE);
   // Vertebrae stand out along the back and run into a whip of a tail.
   for (let i = 0; i < 8; i++) {
     const x = 0.28 - i * 0.095;
@@ -405,14 +478,20 @@ function shade() {
   const cloak = { color: 0x9aa6bd, metal: 0.05, rough: 0.3, skin: "chitin" as const };
   const dim = { ...cloak, color: 0x66708f };
   const cold = hue(0x9fd0ff, 2);
-  for (const side of [-1, 1]) [0.08, -0.08].forEach((x, i) => p.add(limb([[x, 0.3, side * 0.05], [x + 0.05 - i * 0.1, 0.2, side * 0.17], [x + 0.08 - i * 0.16, 0, side * 0.2]], 0.026, 0.003, 5, 7), dim, { limb: walk(i, side, 0.8, 0.05, 0.18) }));
+  for (const side of [-1, 1])
+    [0.08, -0.08].forEach((x, i) =>
+      p.add(limb([[x, 0.3, side * 0.05], [x + 0.05 - i * 0.1, 0.2, side * 0.17], [x + 0.08 - i * 0.16, 0, side * 0.2]], 0.026, 0.003, 5, 7), dim, { limb: walk(i, side, 0.8, 0.05, 0.18) }));
   p.add(ball(0.075, 12), cold, { at: [0.02, 0.4, 0], scale: [0.85, 1.5, 0.85] });
   // Tatters hang from the shoulders and sway with the steps.
   for (let i = 0; i < 13; i++) {
     const a = 0.65 + (i / 12) * 4.98;
     const [c, s] = [Math.cos(a), Math.sin(a)];
     const long = 0.13 + ((i * 7) % 5) * 0.022;
-    p.add(limb([[c * 0.05, 0.66, s * 0.05], [c * 0.13, 0.52, s * 0.13], [c * 0.17 - 0.04, 0.34, s * 0.18], [c * 0.21 - 0.1, long, s * 0.21]], 0.05, 0.004, 5, 9), i % 2 ? cloak : dim, { limb: (v) => [i * 1.3, 0, 0.09 * Math.max(0, 0.6 - v.y), 0] });
+    p.add(
+      limb([[c * 0.05, 0.66, s * 0.05], [c * 0.13, 0.52, s * 0.13], [c * 0.17 - 0.04, 0.34, s * 0.18], [c * 0.21 - 0.1, long, s * 0.21]], 0.05, 0.004, 5, 9),
+      i % 2 ? cloak : dim,
+      { limb: (v) => [i * 1.3, 0, 0.09 * Math.max(0, 0.6 - v.y), 0] }
+    );
   }
   // Arms folded in front, blades for hands.
   for (const side of [-1, 1]) {
@@ -467,7 +546,8 @@ function carrier() {
 function binder() {
   const p = new Parts();
   const nerve = hue(0xb9a2ff, 1.9);
-  for (const side of [-1, 1]) [0.18, 0, -0.18].forEach((x, i) => jointed(p, [[x, 0.2, side * 0.12], [x * 1.4, 0.32, side * 0.32], [x * 1.9, 0, side * 0.42]], 0.045, PALE, walk(i, side, 0.75, 0.12, 0.34)));
+  for (const side of [-1, 1])
+    [0.18, 0, -0.18].forEach((x, i) => jointed(p, [[x, 0.2, side * 0.12], [x * 1.4, 0.32, side * 0.32], [x * 1.9, 0, side * 0.42]], 0.045, PALE, walk(i, side, 0.75, 0.12, 0.34)));
   p.add(ball(0.2, 16), PALE, { at: [0, 0.22, 0], scale: [1.35, 0.62, 1.05] });
   p.add(ball(0.17, 16), { ...RAW, color: 0x8f5a86 }, { at: [-0.03, 0.31, 0], scale: [1.15, 0.8, 1] });
   // Folds of a bare brain on its back.
@@ -480,7 +560,11 @@ function binder() {
     const a = (i / 6) * 6.283 + 0.52;
     const [c, s] = [Math.cos(a), Math.sin(a)];
     const sway: Weights = (v) => [i * 1.05, 0, 0.12 * Math.max(0, v.y - 0.35), 0];
-    p.add(limb([[-0.03 + c * 0.13, 0.33, s * 0.13], [-0.03 + c * 0.24, 0.5, s * 0.24], [-0.03 + c * 0.21, 0.68, s * 0.21], [-0.03 + c * 0.3, 0.82, s * 0.3]], 0.034, 0.012, 6, 11), PALE, { limb: sway });
+    p.add(
+      limb([[-0.03 + c * 0.13, 0.33, s * 0.13], [-0.03 + c * 0.24, 0.5, s * 0.24], [-0.03 + c * 0.21, 0.68, s * 0.21], [-0.03 + c * 0.3, 0.82, s * 0.3]], 0.034, 0.012, 6, 11),
+      PALE,
+      { limb: sway }
+    );
     p.add(limb([[-0.03 + c * 0.15, 0.36, s * 0.15], [-0.03 + c * 0.265, 0.5, s * 0.265], [-0.03 + c * 0.23, 0.68, s * 0.23]], 0.01, 0.008, 4, 8), nerve, { limb: sway });
     p.add(ball(0.042, 9), nerve, { at: [-0.03 + c * 0.3, 0.83, s * 0.3], limb: sway });
   }
@@ -498,14 +582,25 @@ function hivemind() {
   const grey = { ...FLESH, color: 0xb07a8e, rough: 0.28 };
   const deep = hue(0xb48cff, 1.5);
   const spark = hue(0xe2d4ff, 2.6);
-  for (const side of [-1, 1]) [0.5, 0.2, -0.12, -0.44].forEach((x, i) => jointed(p, [[x, 0.55, side * 0.3], [x * 1.3, 0.98, side * 0.72], [x * 1.9, 0, side * (1 - Math.abs(x) * 0.2)]], 0.12, PALE, walk(i, side, 1, 0.3, 0.85), BONE));
+  for (const side of [-1, 1])
+    [0.5, 0.2, -0.12, -0.44].forEach((x, i) =>
+      jointed(p, [[x, 0.55, side * 0.3], [x * 1.3, 0.98, side * 0.72], [x * 1.9, 0, side * (1 - Math.abs(x) * 0.2)]], 0.12, PALE, walk(i, side, 1, 0.3, 0.85), BONE));
   // Underside of raw flesh with feelers, a rim of bone plates, and the brain above it.
   p.add(ball(0.5, 22), RAW, { at: [-0.08, 0.6, 0], scale: [1.45, 0.62, 1] });
   for (let i = 0; i < 16; i++) {
     const a = (i / 16) * 6.283;
     const [c, s] = [Math.cos(a), Math.sin(a)];
-    p.add(slab([[-0.13, -0.16], [0.13, -0.16], [0.16, 0.05], [0, 0.24], [-0.16, 0.05]], 0.09, 0.025), i % 2 ? PALE : BONE, { at: [-0.08 + c * 0.72, 0.68, s * 0.5], rot: [0, Math.PI / 2 - Math.atan2(s * 1.4, c), 0] });
-    if (i % 2) p.add(limb([[-0.08 + c * 0.5, 0.42, s * 0.34], [-0.08 + c * 0.6, 0.24, s * 0.42], [-0.08 + c * 0.52, 0.08, s * 0.44]], 0.035, 0.004, 5, 7), RAW, { limb: (v) => [i, 0, 0.14 * Math.max(0, 0.45 - v.y), 0] });
+    p.add(
+      slab([[-0.13, -0.16], [0.13, -0.16], [0.16, 0.05], [0, 0.24], [-0.16, 0.05]], 0.09, 0.025),
+      i % 2 ? PALE : BONE,
+      { at: [-0.08 + c * 0.72, 0.68, s * 0.5], rot: [0, Math.PI / 2 - Math.atan2(s * 1.4, c), 0] }
+    );
+    if (i % 2)
+      p.add(
+        limb([[-0.08 + c * 0.5, 0.42, s * 0.34], [-0.08 + c * 0.6, 0.24, s * 0.42], [-0.08 + c * 0.52, 0.08, s * 0.44]], 0.035, 0.004, 5, 7),
+        RAW,
+        { limb: (v) => [i, 0, 0.14 * Math.max(0, 0.45 - v.y), 0] }
+      );
   }
   p.add(ball(0.56, 26), deep, { at: [-0.1, 0.9, 0], scale: [1.18, 0.82, 0.84] });
   // Two halves of folds; light runs in the gaps between them.
@@ -533,7 +628,11 @@ function hivemind() {
   p.add(ball(0.15, 12), hue(0xff3a5a, 1.2), { at: [0.93, 0.52, 0], scale: [0.8, 0.8, 1.05] });
   for (const side of [-1, 1]) {
     for (const [dx, dy, dz, r] of [[1.03, 0.82, 0.09, 0.05], [0.99, 0.94, 0.13, 0.034], [0.98, 0.78, 0.2, 0.034], [0.93, 0.92, 0.23, 0.026]]) p.add(ball(r, 9), spark, { at: [dx, dy, side * dz] });
-    p.add(limb([[0.86, 0.56, side * 0.22], [1.12, 0.44, side * 0.34], [1.32, 0.3, side * 0.2], [1.36, 0.2, side * 0.04]], 0.085, 0.008, 7, 11), BONE, { limb: (v) => [0, 0, 0, side * 0.3 * Math.max(0, v.x - 0.88)] });
+    p.add(
+      limb([[0.86, 0.56, side * 0.22], [1.12, 0.44, side * 0.34], [1.32, 0.3, side * 0.2], [1.36, 0.2, side * 0.04]], 0.085, 0.008, 7, 11),
+      BONE,
+      { limb: (v) => [0, 0, 0, side * 0.3 * Math.max(0, v.x - 0.88)] }
+    );
     p.add(limb([[0.6, 0.96, side * 0.24], [0.62, 1.28, side * 0.46], [0.88, 1.5, side * 0.5]], 0.08, 0.006, 7, 10), PALE);
     // Thick cords feed the brain from the flanks.
     for (const x of [0.25, -0.1, -0.45]) p.add(limb([[x, 0.6, side * 0.46], [x - 0.04, 0.86, side * 0.6], [x - 0.08, 1.12, side * 0.36]], 0.05, 0.035, 6, 8), RAW);
@@ -542,7 +641,10 @@ function hivemind() {
   return p.build();
 }
 
-const BODIES: Record<AlienKind, () => BufferGeometry> = { skitter, mite, gnawer, bulwark, drifter, broodsac, mender, burrower, matriarch, cinderling, slagback, emberwing, ashweaver, tyrant, ravager, shade, carrier, binder, hivemind, ...FROST_BODIES, ...DUNE_BODIES, ...EXTRA_BODIES };
+const BODIES: Record<AlienKind, () => BufferGeometry> = {
+  skitter, mite, gnawer, bulwark, drifter, broodsac, mender, burrower, matriarch, cinderling, slagback, emberwing, ashweaver, tyrant, ravager, shade, carrier,
+  binder, hivemind, ...FROST_BODIES, ...DUNE_BODIES, ...EXTRA_BODIES,
+};
 
 /** Stride per cell walked; flyers beat their wings with time instead. */
 export const STRIDE: Record<AlienKind, number> = { skitter: 15, mite: 22, gnawer: 10, bulwark: 9, drifter: 9, broodsac: 12, mender: 11, burrower: 9, matriarch: 7, cinderling: 13, slagback: 8, emberwing: 12, ashweaver: 10, tyrant: 6, ravager: 9, shade: 11, carrier: 7, binder: 11, hivemind: 6,

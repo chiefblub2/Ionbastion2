@@ -88,7 +88,9 @@ export function actOf(run: Pick<Run, "seed" | "act" | "races">): Stop[][] {
   const maps = random() < 0.5 ? [a, b] : [b, a];
   const wilds = wildsOf(act);
   const wild = () => wilds.splice(Math.floor(random() * wilds.length), 1)[0];
-  const mission = (stage: number, map: GameMap, extra: Partial<Stop & { kind: "mission" }> = {}): Stop => ({ kind: "mission", stage, map: vary(map, streamOf(seed, "map", map.id)), elite: false, ...extra });
+  const mission = (stage: number, map: GameMap, extra: Partial<Stop & { kind: "mission" }> = {}): Stop => ({
+    kind: "mission", stage, map: vary(map, streamOf(seed, "map", map.id)), elite: false, ...extra,
+  });
   return [
     [mission(0, first)],
     [mission(1, maps[0], { wild: { kind: wild(), level: 1 } }), mission(1, maps[1], { wild: { kind: wild(), level: 1 } })],
@@ -107,7 +109,13 @@ function born(seed: number, difficulty: number): Swarm {
 }
 
 /** The hints of the very first run belong to the Colony; every other run begins with a choice. */
-export const newRun = (seed: number, { first, difficulty = 0, daily, builder = "gunner", races = first ? [HOMES[0]] : [] }: { first?: boolean; difficulty?: number; daily?: string; builder?: BuilderId; races?: RaceId[] } = {}): Run => ({
+export const newRun = (seed: number, { first, difficulty = 0, daily, builder = "gunner", races = first ? [HOMES[0]] : [] }: {
+  first?: boolean;
+  difficulty?: number;
+  daily?: string;
+  builder?: BuilderId;
+  races?: RaceId[]
+} = {}): Run => ({
   v: 2,
   seed: seed >>> 0,
   builder,

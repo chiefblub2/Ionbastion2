@@ -92,7 +92,10 @@ for (const [name, shot] of Object.entries(SHOTS)) {
   if (YARD.includes(name) ? !only.includes(name) : only.some((n) => YARD.includes(n))) continue;
   if (shot.run) await page.evaluate(`{ const { game, view, command, pick } = window.__xeno; ${shot.run} }`);
   if (only.length && !only.includes(name)) continue;
-  await page.evaluate((look) => (window as never as { __xeno: { view: { camera: { look: (...a: number[]) => void; reset: () => void } } } }).__xeno.view.camera.look(...(look ?? [0, 0, 1, 0])), shot.look);
+  await page.evaluate(
+    (look) => (window as never as { __xeno: { view: { camera: { look: (...a: number[]) => void; reset: () => void } } } }).__xeno.view.camera.look(...(look ?? [0, 0, 1, 0])),
+    shot.look
+  );
   await page.waitForTimeout(2500);
   await page.screenshot({ path: `shots/${name}.png`, timeout: 120000 });
   console.log(`shots/${name}.png`);

@@ -88,19 +88,46 @@ const CRUCIBLE = parseMap(
 /** Who comes in each wave: the usual list of every stage, then the others. */
 const CASTS = [
   cast(HEALTH[0], [
-    [["cinderling"], ["sparkmite", "cinderling"], ["slagback", "sparkmite"], ["emberwing", "magmaw"], ["slagback", "cinderling"], ["magmaw", "slagback"], ["emberwing", "cinderling"], ["slagback", "emberwing", "sparkmite"]],
-    [["sparkmite"], ["cinderling", "sparkmite"], ["magmaw", "cinderling"], ["emberwing", "cinderling"], ["slagback", "emberwing"], ["magmaw", "emberwing"], ["cinderling", "sparkmite"], ["slagback", "magmaw", "cinderling"]],
-    [["emberwing"], ["cinderling", "emberwing"], ["cinderling", "magmaw"], ["sparkmite", "slagback"], ["emberwing", "cinderling"], ["slagback", "cinderling"], ["magmaw", "emberwing"], ["slagback", "emberwing", "cinderling"]],
+    [
+      ["cinderling"], ["sparkmite", "cinderling"], ["slagback", "sparkmite"], ["emberwing", "magmaw"], ["slagback", "cinderling"], ["magmaw", "slagback"],
+      ["emberwing", "cinderling"], ["slagback", "emberwing", "sparkmite"],
+    ],
+    [
+      ["sparkmite"], ["cinderling", "sparkmite"], ["magmaw", "cinderling"], ["emberwing", "cinderling"], ["slagback", "emberwing"], ["magmaw", "emberwing"],
+      ["cinderling", "sparkmite"], ["slagback", "magmaw", "cinderling"],
+    ],
+    [
+      ["emberwing"], ["cinderling", "emberwing"], ["cinderling", "magmaw"], ["sparkmite", "slagback"], ["emberwing", "cinderling"], ["slagback", "cinderling"],
+      ["magmaw", "emberwing"], ["slagback", "emberwing", "cinderling"],
+    ],
   ]),
   cast(HEALTH[1], [
-    [["cinderling"], ["emberwing"], ["slagback", "sparkmite"], ["emberwing", "magmaw"], ["magmaw", "cinderling"], ["slagback", "emberwing"], ["slagback", "magmaw"], ["emberwing", "sparkmite"], ["slagback", "cinderling", "emberwing"]],
-    [["sparkmite"], ["emberwing"], ["magmaw", "cinderling"], ["slagback", "emberwing"], ["magmaw", "cinderling"], ["slagback", "cinderling"], ["emberwing", "sparkmite"], ["magmaw", "slagback"], ["slagback", "emberwing", "cinderling"]],
-    [["cinderling", "sparkmite"], ["emberwing"], ["slagback", "cinderling"], ["magmaw", "emberwing"], ["emberwing", "cinderling"], ["slagback", "magmaw"], ["slagback", "sparkmite"], ["emberwing", "cinderling"], ["slagback", "magmaw", "emberwing"]],
+    [
+      ["cinderling"], ["emberwing"], ["slagback", "sparkmite"], ["emberwing", "magmaw"], ["magmaw", "cinderling"], ["slagback", "emberwing"],
+      ["slagback", "magmaw"], ["emberwing", "sparkmite"], ["slagback", "cinderling", "emberwing"],
+    ],
+    [
+      ["sparkmite"], ["emberwing"], ["magmaw", "cinderling"], ["slagback", "emberwing"], ["magmaw", "cinderling"], ["slagback", "cinderling"],
+      ["emberwing", "sparkmite"], ["magmaw", "slagback"], ["slagback", "emberwing", "cinderling"],
+    ],
+    [
+      ["cinderling", "sparkmite"], ["emberwing"], ["slagback", "cinderling"], ["magmaw", "emberwing"], ["emberwing", "cinderling"], ["slagback", "magmaw"],
+      ["slagback", "sparkmite"], ["emberwing", "cinderling"], ["slagback", "magmaw", "emberwing"],
+    ],
   ]),
   cast(HEALTH[2], [
-    [["cinderling", "sparkmite"], ["ashweaver", "cinderling"], ["ashweaver", "slagback"], ["emberwing", "magmaw"], ["ashweaver", "slagback"], ["ashweaver", "emberwing", "cinderling"], ["magmaw", "cinderling"], ["emberwing", "slagback"], ["ashweaver", "slagback", "magmaw", "cinderling"]],
-    [["cinderling"], ["ashweaver", "sparkmite"], ["ashweaver", "magmaw"], ["slagback", "emberwing"], ["ashweaver", "cinderling"], ["magmaw", "emberwing"], ["slagback", "cinderling"], ["ashweaver", "slagback", "magmaw"], ["ashweaver", "slagback", "emberwing", "cinderling"]],
-    [["emberwing"], ["ashweaver", "emberwing"], ["ashweaver", "slagback", "sparkmite"], ["magmaw", "cinderling"], ["ashweaver", "emberwing"], ["ashweaver", "slagback", "magmaw"], ["emberwing", "sparkmite"], ["slagback", "magmaw"], ["ashweaver", "slagback", "emberwing"]],
+    [
+      ["cinderling", "sparkmite"], ["ashweaver", "cinderling"], ["ashweaver", "slagback"], ["emberwing", "magmaw"], ["ashweaver", "slagback"],
+      ["ashweaver", "emberwing", "cinderling"], ["magmaw", "cinderling"], ["emberwing", "slagback"], ["ashweaver", "slagback", "magmaw", "cinderling"],
+    ],
+    [
+      ["cinderling"], ["ashweaver", "sparkmite"], ["ashweaver", "magmaw"], ["slagback", "emberwing"], ["ashweaver", "cinderling"], ["magmaw", "emberwing"],
+      ["slagback", "cinderling"], ["ashweaver", "slagback", "magmaw"], ["ashweaver", "slagback", "emberwing", "cinderling"],
+    ],
+    [
+      ["emberwing"], ["ashweaver", "emberwing"], ["ashweaver", "slagback", "sparkmite"], ["magmaw", "cinderling"], ["ashweaver", "emberwing"],
+      ["ashweaver", "slagback", "magmaw"], ["emberwing", "sparkmite"], ["slagback", "magmaw"], ["ashweaver", "slagback", "emberwing"],
+    ],
   ]),
   cast(HEALTH[3], [
     [["cinderling"], ["ashweaver", "slagback"], ["emberwing"], ["slagback", "magmaw"], ["ashweaver", "magmaw", "cinderling"], ["emberwing", "slagback"], ["ashweaver", "magmaw", "sparkmite"]],

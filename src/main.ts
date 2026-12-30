@@ -102,7 +102,10 @@ const cockpit: Cockpit = new Cockpit(app, keymap, telemetry, {
   about: () => session.about,
   shown: () => {
     hand.refresh();
-    Object.assign(window, { __xeno: { game: play.game, view: cockpit.view, command: play.command.bind(play), pick: (tool?: Tool) => hand.pick(tool), enter: () => session.enter(), load: (next: Game) => play.load(next), go: (run: Run) => session.go(run), exhibit: () => cockpit.showcase } });
+    Object.assign(window, { __xeno: {
+      game: play.game, view: cockpit.view, command: play.command.bind(play), pick: (tool?: Tool) => hand.pick(tool), enter: () => session.enter(),
+      load: (next: Game) => play.load(next), go: (run: Run) => session.go(run), exhibit: () => cockpit.showcase,
+    } });
   },
   command: (c) => play.command(c),
   pick: (tool) => hand.pick(tool),
@@ -200,7 +203,17 @@ const screens = new Screens(app, {
   repair: () => step(repair),
   leave: () => step(leaveCamp),
   title: () => session.title(),
-}, (kind, genes) => modelIcons([[kind, genes]])(kind, genes), () => ({ record: session.results.record, saving: session.results.saving, unsaved: losing(), knows, hinted: hinted(), touch: touching(), today: today(), difficulty: Number(readFlag("difficulty")) || 0, builder: BUILDER_IDS.find((b) => b === readFlag("builder")) ?? "gunner" }));
+}, (kind, genes) => modelIcons([[kind, genes]])(kind, genes), () => ({
+  record: session.results.record,
+  saving: session.results.saving,
+  unsaved: losing(),
+  knows,
+  hinted: hinted(),
+  touch: touching(),
+  today: today(),
+  difficulty: Number(readFlag("difficulty")) || 0,
+  builder: BUILDER_IDS.find((b) => b === readFlag("builder")) ?? "gunner",
+}));
 
 session.watch();
 

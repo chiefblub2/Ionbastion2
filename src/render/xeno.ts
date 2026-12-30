@@ -25,7 +25,11 @@ export function grow({ base, head, barrel, headY, barrelAt, muzzle, docks }: Des
     // Overlapping scales close around the foot, great horns stand over them.
     for (let i = 0; i < 9; i++) {
       const a = (i / 9) * 6.283;
-      base.add(slab([[-0.05, -0.04], [0.07, 0], [0.05, 0.2 + level * 0.03], [-0.06, 0.33 + level * 0.04]], 0.27, 0.025), i % 3 ? { color: 0x4b3129, rough: 0.28, skin: "chitin" } : horn, { at: at(a, 0.44, 0.03), rot: [0, -a, 0.3] });
+      base.add(
+        slab([[-0.05, -0.04], [0.07, 0], [0.05, 0.2 + level * 0.03], [-0.06, 0.33 + level * 0.04]], 0.27, 0.025),
+        i % 3 ? { color: 0x4b3129, rough: 0.28, skin: "chitin" } : horn,
+        { at: at(a, 0.44, 0.03), rot: [0, -a, 0.3] }
+      );
     }
     const horns = 2 + level;
     for (let i = 0; i < horns; i++) {
@@ -37,7 +41,16 @@ export function grow({ base, head, barrel, headY, barrelAt, muzzle, docks }: Des
     else for (const side of [-1, 1]) {
       // Jaws hold the barrel.
       const wide = kind === "mortar" || kind === "flak" ? 0.34 : 0.17;
-      barrel.add(limb([[muzzle * 0.25, -0.05, side * wide * 0.8], [muzzle * 0.7, 0, side * (wide + 0.13)], [muzzle + 0.08, 0, side * (wide + 0.06)], [muzzle + 0.24, 0, side * wide * 0.45]], 0.062, 0.008, 7, 12), horn);
+      barrel.add(
+        limb(
+          [[muzzle * 0.25, -0.05, side * wide * 0.8], [muzzle * 0.7, 0, side * (wide + 0.13)], [muzzle + 0.08, 0, side * (wide + 0.06)], [muzzle + 0.24, 0, side * wide * 0.45]],
+          0.062,
+          0.008,
+          7,
+          12
+        ),
+        horn
+      );
       for (let k = 0; k < 3; k++) barrel.add(limb([[muzzle * 0.72 + k * 0.11, 0, side * (wide + 0.11 - k * 0.02)], [muzzle * 0.76 + k * 0.12, 0, side * (wide + 0.0)]], 0.026, 0.003, 5, 3), horn);
       head.add(limb([[-0.2, 0.2, side * 0.12], [-0.42, 0.42, side * 0.2], [-0.34, 0.72 + level * 0.04, side * 0.24]], 0.065, 0.006, 7, 9), horn);
     }
@@ -72,7 +85,8 @@ export function grow({ base, head, barrel, headY, barrelAt, muzzle, docks }: Des
     }
     if (!tall) {
       // A folded brain sits behind the breech and holds the barrel by a coiled nerve.
-      for (const side of [-1, 1]) for (let i = 0; i < 3; i++) head.add(ball(0.115 - i * 0.012, 11), { ...skin, color: 0x9a5aa8 }, { at: [-0.24 - i * 0.09, 0.32 - i * 0.03, side * 0.065], scale: [0.8, 1, 0.9] });
+      for (const side of [-1, 1])
+        for (let i = 0; i < 3; i++) head.add(ball(0.115 - i * 0.012, 11), { ...skin, color: 0x9a5aa8 }, { at: [-0.24 - i * 0.09, 0.32 - i * 0.03, side * 0.065], scale: [0.8, 1, 0.9] });
       head.add(limb([[-0.12, 0.42, 0], [-0.26, 0.45, 0], [-0.46, 0.34, 0]], 0.022, 0.012, 5, 8), glow);
       const wide = kind === "mortar" ? 0.24 : kind === "flak" ? 0.1 : 0.12;
       barrel.add(limb(Array.from({ length: 13 }, (_, i): Spot => [muzzle * (0.12 + i * 0.062), Math.cos(i * 1.1) * wide, Math.sin(i * 1.1) * wide]), 0.022, 0.012, 5, 48), glow);
@@ -84,21 +98,34 @@ export function grow({ base, head, barrel, headY, barrelAt, muzzle, docks }: Des
 const MARKS: Record<MutationKind, (p: Parts, at: [number, number, number], s: number, i: number) => void> = {
   plating: (p, [x, y, z], s) => {
     // Two domed scales, one shoved under the other.
-    for (const [k, w] of [[0, 1], [1, 0.8]]) p.add(ball(0.2, 6), { color: 0x9aa7b4, metal: 0.8, rough: 0.3, skin: "chitin" as const }, { at: [x - k * 0.13 * s, y - k * 0.02 * s, z], scale: [s * 0.95 * w, s * 0.42, s * 1.05 * w], rot: [(z * 1.1) / s, 0, 0.22] });
+    for (const [k, w] of [[0, 1], [1, 0.8]])
+      p.add(
+        ball(0.2, 6),
+        { color: 0x9aa7b4, metal: 0.8, rough: 0.3, skin: "chitin" as const },
+        { at: [x - k * 0.13 * s, y - k * 0.02 * s, z], scale: [s * 0.95 * w, s * 0.42, s * 1.05 * w], rot: [(z * 1.1) / s, 0, 0.22] }
+      );
   },
   heatscale: (p, [x, y, z], s) => p.add(turned([[0.17, -0.05], [0.12, 0.1], [0, 0.42]], 5), { color: 0xff5a1c, rough: 0.5, glow: 0.75 }, { at: [x, y, z], scale: s, rot: [z * 1.2 / s, 0, 0.7] }),
   insulation: (p, [x, y, z], s, i) => p.add(ball(0.2 + (i % 2) * 0.05, 8), { color: 0xe6d089, rough: 0.95 }, { at: [x, y, z], scale: [s, s * 0.6, s] }),
   mucus: (p, [x, y, z], s, i) => p.add(ball(0.15 + (i % 3) * 0.04, 8), { color: 0xa6d83a, rough: 0.04, glow: 0.3 }, { at: [x, y - 0.03 * s, z * 1.15], scale: [s * 1.1, s * 0.8, s] }),
-  frenzy: (p, [x, y, z], s) => p.add(limb([[0, -0.05, 0], [-0.2, 0.28, 0], [-0.62, 0.42, 0]], 0.06, 0.006, 5, 6), { color: 0xff2a3c, rough: 0.35, glow: 1.1 }, { at: [x, y, z], scale: s, rot: [z * 1.3 / s, 0, 0] }),
+  frenzy: (p, [x, y, z], s) =>
+    p.add(limb([[0, -0.05, 0], [-0.2, 0.28, 0], [-0.62, 0.42, 0]], 0.06, 0.006, 5, 6), { color: 0xff2a3c, rough: 0.35, glow: 1.1 }, { at: [x, y, z], scale: s, rot: [z * 1.3 / s, 0, 0] }),
   carapace: (p, [x, y, z], s) => {
-    for (const [k, size] of [[0, 1], [1, 0.72], [2, 0.46]]) p.add(ball(0.19 * size, 9), { color: k % 2 ? 0x6d5a4a : 0xb59a78, metal: 0.1, rough: 0.6 }, { at: [x - k * 0.07 * s, y + k * 0.05 * s, z], scale: [s * 0.9, s * 0.4, s] });
+    for (const [k, size] of [[0, 1], [1, 0.72], [2, 0.46]])
+      p.add(ball(0.19 * size, 9), { color: k % 2 ? 0x6d5a4a : 0xb59a78, metal: 0.1, rough: 0.6 }, { at: [x - k * 0.07 * s, y + k * 0.05 * s, z], scale: [s * 0.9, s * 0.4, s] });
   },
   overbrood: (p, [x, y, z], s, i) => {
-    for (let k = 0; k < 4; k++) p.add(ball(0.075 + ((i + k) % 3) * 0.02, 7), { color: 0xffb14a, rough: 0.25, glow: 0.7 }, { at: [x + Math.cos(k * 1.7) * 0.1 * s, y + 0.03 * s, z + Math.sin(k * 1.7) * 0.1 * s], scale: s });
+    for (let k = 0; k < 4; k++)
+      p.add(ball(0.075 + ((i + k) % 3) * 0.02, 7), { color: 0xffb14a, rough: 0.25, glow: 0.7 }, { at: [x + Math.cos(k * 1.7) * 0.1 * s, y + 0.03 * s, z + Math.sin(k * 1.7) * 0.1 * s], scale: s });
   },
   // Frost that grows out of the hide, and swollen veins under pressure.
   coldblood: (p, [x, y, z], s, i) => {
-    for (let k = 0; k < 3; k++) p.add(gem(0.1 - k * 0.02), { color: 0x86bfe0, metal: 0.1, rough: 0.12, glow: 0.18 }, { at: [x + (k - 1) * 0.1 * s, y + 0.06 * s, z + ((i + k) % 2 ? 0.05 : -0.05) * s], scale: [s * 0.7, s * (2.1 - k * 0.4), s * 0.7], rot: [z / s, 0, (k - 1) * -0.4] });
+    for (let k = 0; k < 3; k++)
+      p.add(
+        gem(0.1 - k * 0.02),
+        { color: 0x86bfe0, metal: 0.1, rough: 0.12, glow: 0.18 },
+        { at: [x + (k - 1) * 0.1 * s, y + 0.06 * s, z + ((i + k) % 2 ? 0.05 : -0.05) * s], scale: [s * 0.7, s * (2.1 - k * 0.4), s * 0.7], rot: [z / s, 0, (k - 1) * -0.4] }
+      );
   },
   bloodlust: (p, [x, y, z], s) => {
     p.add(limb([[0.24, -0.02, 0.04], [0.1, 0.07, -0.05], [-0.08, 0.07, 0.06], [-0.26, -0.02, -0.03]], 0.034, 0.016, 6, 9), { color: 0xa81420, rough: 0.12, glow: 0.3 }, { at: [x, y, z], scale: s });

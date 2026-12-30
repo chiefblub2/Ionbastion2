@@ -55,7 +55,10 @@ export const MACHINES: Record<CommanderTower, Machine> = {
       trooperBody(p, COATS.trooper, 0.21, ION);
       p.add(box(0.07, 0.17, 0.15, 0.02), DARK, { at: [-0.13, 0.36, 0] }).add(cyl(0.008, 0.008, 0.2, 6), DARK, { at: [-0.14, 0.52, 0.05] });
       // Both hands on a long rifle.
-      p.add(box(0.24, 0.05, 0.035, 0.01), DARK, { at: [0.15, 0.33, 0.09] }).add(cyl(0.013, 0.013, 0.2, 8), STEEL, { at: [0.35, 0.338, 0.09], rot: AHEAD }).add(box(0.05, 0.02, 0.037, 0.005), ION, { at: [0.12, 0.345, 0.09] });
+      p
+        .add(box(0.24, 0.05, 0.035, 0.01), DARK, { at: [0.15, 0.33, 0.09] })
+        .add(cyl(0.013, 0.013, 0.2, 8), STEEL, { at: [0.35, 0.338, 0.09], rot: AHEAD })
+        .add(box(0.05, 0.02, 0.037, 0.005), ION, { at: [0.12, 0.345, 0.09] });
       p.add(limb([[0, 0.4, 0.14], [0.05, 0.31, 0.15], [0.14, 0.31, 0.1]], 0.026, 0.02, 6, 7), JOINT);
       return p.add(limb([[0, 0.4, -0.14], [0.1, 0.3, -0.11], [0.22, 0.32, 0.06]], 0.026, 0.02, 6, 7), JOINT);
     },
@@ -72,10 +75,16 @@ export const MACHINES: Record<CommanderTower, Machine> = {
       p.add(box(0.2, 0.012, 0.06, 0.004), HAZARD, { at: [-0.02, 0.645, 0], rot: [0, 0, -0.14] });
       for (const s of SIDES) {
         // Fuel on its back, a flamer on each arm.
-        p.add(cyl(0.065, 0.065, 0.26, 14), ORANGE, { at: [-0.23, 0.52, s * 0.085] }).add(ring(0.067, 0.012, 16), DARK, { at: [-0.23, 0.6, s * 0.085] }).add(ball(0.063, 11), STEEL, { at: [-0.23, 0.65, s * 0.085], scale: [1, 0.6, 1] });
+        p
+          .add(cyl(0.065, 0.065, 0.26, 14), ORANGE, { at: [-0.23, 0.52, s * 0.085] })
+          .add(ring(0.067, 0.012, 16), DARK, { at: [-0.23, 0.6, s * 0.085] })
+          .add(ball(0.063, 11), STEEL, { at: [-0.23, 0.65, s * 0.085], scale: [1, 0.6, 1] });
         p.add(ball(0.085, 12), coat, { at: [0, 0.56, s * 0.21], scale: [1, 0.9, 0.8] });
         p.add(limb([[0, 0.54, s * 0.22], [0.02, 0.44, s * 0.25], [0.12, 0.4, s * 0.25]], 0.04, 0.04, 7, 7), JOINT);
-        p.add(cyl(0.05, 0.055, 0.2, 14), DARK, { at: [0.2, 0.4, s * 0.25], rot: AHEAD }).add(cyl(0.036, 0.05, 0.08, 14), STEEL, { at: [0.33, 0.4, s * 0.25], rot: AHEAD }).add(cyl(0.028, 0.028, 0.02, 12), { ...EMBER, glow: 3 }, { at: [0.37, 0.4, s * 0.25], rot: AHEAD });
+        p
+          .add(cyl(0.05, 0.055, 0.2, 14), DARK, { at: [0.2, 0.4, s * 0.25], rot: AHEAD })
+          .add(cyl(0.036, 0.05, 0.08, 14), STEEL, { at: [0.33, 0.4, s * 0.25], rot: AHEAD })
+          .add(cyl(0.028, 0.028, 0.02, 12), { ...EMBER, glow: 3 }, { at: [0.37, 0.4, s * 0.25], rot: AHEAD });
         p.add(limb([[-0.2, 0.42, s * 0.1], [-0.12, 0.32, s * 0.26], [0.12, 0.35, s * 0.26]], 0.014, 0.014, 6, 9), RUBBER);
       }
       return p;
@@ -91,7 +100,10 @@ export const MACHINES: Record<CommanderTower, Machine> = {
         // Coils on wide shoulders, a crackling baton in each hand.
         p.add(turned([[0.05, 0], [0.085, 0.01], [0.08, 0.05], [0.04, 0.075], [0, 0.08]], 14), COATS.baton, { at: [0, 0.43, s * 0.15] }).add(ring(0.075, 0.012, 16), VOLT, { at: [0, 0.465, s * 0.15] });
         p.add(limb([[0, 0.43, s * 0.15], [0.02, 0.33, s * 0.18], [0.13, 0.33, s * 0.17]], 0.028, 0.024, 6, 8), JOINT);
-        p.add(cyl(0.02, 0.024, 0.12, 9), DARK, { at: [0.15, 0.37, s * 0.17], rot: [0, 0, -0.5] }).add(cyl(0.018, 0.018, 0.2, 9), { ...VOLT, glow: 3 }, { at: [0.225, 0.505, s * 0.17], rot: [0, 0, -0.5] }).add(ball(0.026, 9), COPPER, { at: [0.275, 0.6, s * 0.17] });
+        p
+          .add(cyl(0.02, 0.024, 0.12, 9), DARK, { at: [0.15, 0.37, s * 0.17], rot: [0, 0, -0.5] })
+          .add(cyl(0.018, 0.018, 0.2, 9), { ...VOLT, glow: 3 }, { at: [0.225, 0.505, s * 0.17], rot: [0, 0, -0.5] })
+          .add(ball(0.026, 9), COPPER, { at: [0.275, 0.6, s * 0.17] });
       }
       return p.add(box(0.07, 0.14, 0.14, 0.02), DARK, { at: [-0.13, 0.39, 0] }).add(ball(0.035, 9), VOLT, { at: [-0.17, 0.4, 0] });
     },
@@ -126,7 +138,9 @@ export const MACHINES: Record<CommanderTower, Machine> = {
         // A box of rockets on each arm.
         p.add(box(0.2, 0.09, 0.085, 0.016), DARK, { at: [0.08, 0.1, s * 0.17] });
         for (const y of SIDES) for (const z of SIDES) p.add(cyl(0.013, 0.013, 0.02, 8), SCAN, { at: [0.185, 0.1 + y * 0.02, s * 0.17 + z * 0.02], rot: AHEAD });
-        p.add(limb([[-0.08, 0.07, s * 0.05], [-0.16, -0.02, s * 0.06], [-0.27, -0.05, s * 0.06]], 0.034, 0.022, 7, 8), JOINT).add(box(0.09, 0.04, 0.05, 0.012), coat, { at: [-0.28, -0.055, s * 0.06], rot: [0, 0, 0.9] });
+        p
+          .add(limb([[-0.08, 0.07, s * 0.05], [-0.16, -0.02, s * 0.06], [-0.27, -0.05, s * 0.06]], 0.034, 0.022, 7, 8), JOINT)
+          .add(box(0.09, 0.04, 0.05, 0.012), coat, { at: [-0.28, -0.055, s * 0.06], rot: [0, 0, 0.9] });
       }
       return p;
     },
@@ -140,7 +154,8 @@ export const MACHINES: Record<CommanderTower, Machine> = {
       p.add(slab([[-0.15, 0], [0.08, 0], [0.13, 0.12], [0.08, 0.27], [-0.12, 0.28], [-0.18, 0.13]], 0.3, 0.035), coat, { at: [-0.02, 0.33, 0] });
       p.add(slab([[-0.06, 0], [0.06, 0], [0.08, 0.04], [0.04, 0.09], [-0.05, 0.09]], 0.13, 0.02), coat, { at: [0, 0.61, 0] }).add(box(0.02, 0.026, 0.11, 0.006), FROST, { at: [0.075, 0.65, 0] });
       p.add(ball(0.055, 12), FROST, { at: [-0.18, 0.5, 0] }).add(ring(0.08, 0.018, 18), DARK, { at: [-0.18, 0.5, 0], rot: [0, 0, PI / 2] });
-      for (const s of SIDES) p.add(ball(0.085, 12), coat, { at: [-0.02, 0.53, s * 0.2] }).add(limb([[-0.02, 0.5, s * 0.21], [0.05, 0.42, s * 0.22], [0.17, 0.42, s * 0.12]], 0.036, 0.032, 7, 7), JOINT);
+      for (const s of SIDES)
+        p.add(ball(0.085, 12), coat, { at: [-0.02, 0.53, s * 0.2] }).add(limb([[-0.02, 0.5, s * 0.21], [0.05, 0.42, s * 0.22], [0.17, 0.42, s * 0.12]], 0.036, 0.032, 7, 7), JOINT);
       // A shield as tall as itself, in three plates.
       for (const [z, turn] of [[-0.19, 0.55], [0, 0], [0.19, -0.55]]) {
         const x = 0.24 - Math.abs(z) * 0.28;
@@ -185,7 +200,8 @@ function trooper(level: number, coat: Finish): Design {
   const wide = stalls === 3 ? 0.27 : 0.34;
   const head = new Parts();
   const high = 0.62 + level * 0.02;
-  for (let i = 0; i <= stalls; i++) head.add(slab([[-0.38, 0], [0.16, 0], [0.12, 0.14], [-0.06, high * 0.62], [-0.12, high], [-0.38, high]], 0.05, 0.014), i % stalls ? STEEL : coat, { at: [0, 0, (i - stalls / 2) * wide] });
+  for (let i = 0; i <= stalls; i++)
+    head.add(slab([[-0.38, 0], [0.16, 0], [0.12, 0.14], [-0.06, high * 0.62], [-0.12, high], [-0.38, high]], 0.05, 0.014), i % stalls ? STEEL : coat, { at: [0, 0, (i - stalls / 2) * wide] });
   head.add(box(0.06, high, stalls * wide, 0.02), DARK, { at: [-0.36, high / 2, 0] });
   // A roof that leans forward, with a light over every stall.
   head.add(slab([[-0.42, 0.02], [-0.1, 0.02], [0.0, -0.05], [0.02, 0], [-0.08, 0.09], [-0.42, 0.09]], stalls * wide + 0.12, 0.018), coat, { at: [0, high, 0] });
@@ -212,13 +228,21 @@ function mech(level: number, coat: Finish): Design {
   for (const s of SIDES) {
     head.add(slab([[-0.2, 0], [0.1, 0], [0.02, high], [-0.16, high]], 0.09, 0.02), coat, { at: [-0.06, 0, s * 0.4] });
     for (let i = 0; i < 3; i++) head.add(box(0.2 - i * 0.03, 0.05, 0.095, 0.006), HAZARD, { at: [-0.1, 0.2 + i * 0.24, s * 0.4] });
-    if (level > 1) head.add(cyl(0.085, 0.085, 0.36, 16), ORANGE, { at: [-0.34, 0.22, s * 0.32] }).add(ball(0.083, 12), STEEL, { at: [-0.34, 0.4, s * 0.32], scale: [1, 0.6, 1] }).add(ring(0.087, 0.014, 18), DARK, { at: [-0.34, 0.12, s * 0.32] });
+    if (level > 1)
+      head
+        .add(cyl(0.085, 0.085, 0.36, 16), ORANGE, { at: [-0.34, 0.22, s * 0.32] })
+        .add(ball(0.083, 12), STEEL, { at: [-0.34, 0.4, s * 0.32], scale: [1, 0.6, 1] })
+        .add(ring(0.087, 0.014, 18), DARK, { at: [-0.34, 0.12, s * 0.32] });
   }
   head.add(box(0.24, 0.11, 0.92, 0.025), STEEL, { at: [-0.13, high, 0] });
   head.add(box(0.03, 0.03, 0.6, 0.008), { ...EMBER, glow: 1.6 }, { at: [0, high - 0.02, 0] });
   // Clamps hang down to its shoulders.
   for (const s of SIDES) head.add(cyl(0.022, 0.022, 0.2, 9), DARK, { at: [-0.1, high - 0.14, s * 0.16] }).add(box(0.09, 0.04, 0.05, 0.01), COPPER, { at: [-0.1, high - 0.23, s * 0.16] });
-  if (level > 2) head.add(limb([[-0.34, 0.45, 0.32], [-0.36, high * 0.8, 0.26], [-0.2, high + 0.08, 0.12], [-0.12, high + 0.06, 0]], 0.026, 0.026, 8, 12), RUBBER).add(cyl(0.05, 0.065, 0.2, 14), DARK, { at: [-0.13, high + 0.13, -0.24] }).add(cyl(0.04, 0.04, 0.02, 12), { ...EMBER, glow: 2.4 }, { at: [-0.13, high + 0.24, -0.24] });
+  if (level > 2)
+    head
+      .add(limb([[-0.34, 0.45, 0.32], [-0.36, high * 0.8, 0.26], [-0.2, high + 0.08, 0.12], [-0.12, high + 0.06, 0]], 0.026, 0.026, 8, 12), RUBBER)
+      .add(cyl(0.05, 0.065, 0.2, 14), DARK, { at: [-0.13, high + 0.13, -0.24] })
+      .add(cyl(0.04, 0.04, 0.02, 12), { ...EMBER, glow: 2.4 }, { at: [-0.13, high + 0.24, -0.24] });
   if (level > 3) head.add(slab([[-0.02, 0], [0.06, 0], [0.03, 0.2], [-0.02, 0.26]], 0.5, 0.012), GILT, { at: [-0.1, high + 0.04, 0] });
   return yard("mech", { base, head, headY: 0.09, bulk: 0.4 }, [[-0.04, 0.005, 0]]);
 }
@@ -243,7 +267,9 @@ function baton(level: number, coat: Finish): Design {
     docks.push([0.02, 0.04, z]);
   }
   if (level > 1) head.add(box(0.16, 0.34, 0.24, 0.03), DARK, { at: [-0.36, 0.17, 0] }).add(box(0.165, 0.05, 0.16, 0.008), VOLT, { at: [-0.362, 0.26, 0] });
-  if (level > 3) for (const z of spots) for (const s of SIDES) head.add(slab([[-0.26, high * 0.55], [-0.14, high * 0.6], [-0.18, high * 1.12], [-0.24, high * 1.12]], 0.022, 0.007), GILT, { at: [0, 0, z + s * r * 0.62] });
+  if (level > 3)
+    for (const z of spots)
+      for (const s of SIDES) head.add(slab([[-0.26, high * 0.55], [-0.14, high * 0.6], [-0.18, high * 1.12], [-0.24, high * 1.12]], 0.022, 0.007), GILT, { at: [0, 0, z + s * r * 0.62] });
   return yard("baton", { base, head, headY: 0.09, bulk: 0.3 }, docks);
 }
 
@@ -285,7 +311,9 @@ function jet(level: number, coat: Finish): Design {
   const docks: Spot[] = [];
   for (const [y, z] of spots) {
     head.add(limb([[-0.24, y - 0.18, z * 0.2], [-0.1, y - 0.12, z * 0.8], [0.04, y - 0.03, z]], 0.045, 0.035, 8, 9), coat);
-    head.add(turned([[0, 0], [0.17, 0], [0.22, 0.03], [0.21, 0.05], [0, 0.05]], 8), DARK, { at: [0.06, y - 0.04, z], rot: [0, PI / 8, 0] }).add(ring(0.165, 0.01, 28), { ...SCAN, glow: 1.8 }, { at: [0.06, y + 0.014, z] });
+    head
+      .add(turned([[0, 0], [0.17, 0], [0.22, 0.03], [0.21, 0.05], [0, 0.05]], 8), DARK, { at: [0.06, y - 0.04, z], rot: [0, PI / 8, 0] })
+      .add(ring(0.165, 0.01, 28), { ...SCAN, glow: 1.8 }, { at: [0.06, y + 0.014, z] });
     docks.push([0.06, y + 0.12, z]);
   }
   // A beacon, and flags of steel that show the wind.
@@ -309,11 +337,16 @@ function shieldbot(level: number, coat: Finish): Design {
     head.add(slab([[-0.42, 0], [-0.26, 0], [-0.2, high * 0.6], [-0.27, high], [-0.36, high], [-0.44, high * 0.4]], 0.13, 0.025), coat, { at: [0, 0, s * 0.33], rot: [0, s * 0.35, 0] });
     head.add(box(0.03, high * 0.5, 0.05, 0.01), FROST, { at: [-0.12, high * 0.45, s * 0.4], rot: [0, s * 0.35, 0.12] });
     // Low walls in front.
-    if (level > 1) head.add(slab([[0.1, 0], [0.4, 0], [0.34, 0.16], [0.14, 0.24]], 0.07, 0.016), coat, { at: [0, 0, s * 0.39] }).add(box(0.16, 0.018, 0.075, 0.005), FROST, { at: [0.24, 0.205, s * 0.39], rot: [0, 0, -0.38] });
+    if (level > 1)
+      head
+        .add(slab([[0.1, 0], [0.4, 0], [0.34, 0.16], [0.14, 0.24]], 0.07, 0.016), coat, { at: [0, 0, s * 0.39] })
+        .add(box(0.16, 0.018, 0.075, 0.005), FROST, { at: [0.24, 0.205, s * 0.39], rot: [0, 0, -0.38] });
   }
   head.add(box(0.1, 0.2 + level * 0.04, 0.5, 0.03), DARK, { at: [-0.38, 0.12, 0] });
-  if (level > 2) head.add(limb([[-0.32, high - 0.03, -0.32], [-0.36, high + 0.18, 0], [-0.32, high - 0.03, 0.32]], 0.035, 0.035, 8, 14), STEEL).add(ball(0.06, 13), FROST, { at: [-0.35, high + 0.14, 0] });
-  if (level > 3) for (const s of SIDES) head.add(slab([[-0.4, high * 0.55], [-0.3, high * 0.6], [-0.32, high * 1.3], [-0.38, high * 1.3]], 0.024, 0.007), GILT, { at: [0, 0, s * 0.42], rot: [0, s * 0.35, 0] });
+  if (level > 2)
+    head.add(limb([[-0.32, high - 0.03, -0.32], [-0.36, high + 0.18, 0], [-0.32, high - 0.03, 0.32]], 0.035, 0.035, 8, 14), STEEL).add(ball(0.06, 13), FROST, { at: [-0.35, high + 0.14, 0] });
+  if (level > 3)
+    for (const s of SIDES) head.add(slab([[-0.4, high * 0.55], [-0.3, high * 0.6], [-0.32, high * 1.3], [-0.38, high * 1.3]], 0.024, 0.007), GILT, { at: [0, 0, s * 0.42], rot: [0, s * 0.35, 0] });
   return yard("shieldbot", { base, head, headY: 0.09, bulk: 0.35 }, [[0, 0.03, 0]]);
 }
 
@@ -321,7 +354,10 @@ function shieldbot(level: number, coat: Finish): Design {
 function plates(d: Design, finish: Finish) {
   for (const s of SIDES) {
     d.base.add(box(0.62, 0.05, 0.12, 0.014), ORANGE, { at: [-0.04, 0.03, s * 0.55] });
-    for (const x of [-0.24, -0.04, 0.16]) d.base.add(slab([[-0.085, 0], [0.085, 0], [0.085, 0.3], [0, 0.4], [-0.085, 0.3]], 0.045, 0.014), finish, { at: [x, 0.05, s * 0.55], rot: [-s * 0.16, 0, 0] }).add(box(0.1, 0.035, 0.055, 0.006), ORANGE, { at: [x, 0.24, s * 0.525], rot: [-s * 0.16, 0, 0] });
+    for (const x of [-0.24, -0.04, 0.16])
+      d.base
+        .add(slab([[-0.085, 0], [0.085, 0], [0.085, 0.3], [0, 0.4], [-0.085, 0.3]], 0.045, 0.014), finish, { at: [x, 0.05, s * 0.55], rot: [-s * 0.16, 0, 0] })
+        .add(box(0.1, 0.035, 0.055, 0.006), ORANGE, { at: [x, 0.24, s * 0.525], rot: [-s * 0.16, 0, 0] });
   }
 }
 /** A robot arm that builds: one on each side. */
@@ -337,14 +373,18 @@ function arms(d: Design, light: Finish) {
 function rounds(d: Design, tip: Finish, r: number, h: number) {
   for (const s of SIDES) {
     d.base.add(box(0.2, 0.05, 0.3, 0.014), ORANGE, { at: [0.36, 0.06, s * 0.5] });
-    for (let i = 0; i < 4; i++) d.base.add(turned([[r, 0], [r, h * 0.55], [r * 0.6, h * 0.8], [0, h]], 12), i % 2 ? BRASS : tip, { at: [0.31 + (i >> 1) * 0.1, 0.08, s * 0.5 + ((i % 2) - 0.5) * 0.13] });
+    for (let i = 0; i < 4; i++)
+      d.base.add(turned([[r, 0], [r, h * 0.55], [r * 0.6, h * 0.8], [0, h]], 12), i % 2 ? BRASS : tip, { at: [0.31 + (i >> 1) * 0.1, 0.08, s * 0.5 + ((i % 2) - 0.5) * 0.13] });
   }
 }
 /** Tanks lying on both sides. */
 function bottles(d: Design, finish: Finish, r = 0.1) {
   for (const s of SIDES) {
     d.base.add(cyl(r, r, 0.42, 18), finish, { at: [-0.06, 0.16, s * 0.54], rot: AHEAD });
-    for (const e of SIDES) d.base.add(ball(r, 12), finish, { at: [-0.06 + e * 0.21, 0.16, s * 0.54], scale: [0.6, 1, 1] }).add(ring(r * 1.04, 0.016, 18), ORANGE, { at: [-0.06 + e * 0.12, 0.16, s * 0.54], rot: [0, 0, PI / 2] });
+    for (const e of SIDES)
+      d.base
+        .add(ball(r, 12), finish, { at: [-0.06 + e * 0.21, 0.16, s * 0.54], scale: [0.6, 1, 1] })
+        .add(ring(r * 1.04, 0.016, 18), ORANGE, { at: [-0.06 + e * 0.12, 0.16, s * 0.54], rot: [0, 0, PI / 2] });
   }
 }
 /** Cells with glowing caps on both sides. */
@@ -377,13 +417,21 @@ export const COMMANDER_LOOKS: Looks<CommanderTower, CommanderPart> = {
       // Spare rifles lean in racks beside the door.
       for (const s of SIDES) {
         d.base.add(box(0.08, 0.05, 0.3, 0.014), ORANGE, { at: [0.4, 0.05, s * 0.5] });
-        for (const k of [-0.09, 0, 0.09]) d.base.add(box(0.045, 0.2, 0.03, 0.008), DARK, { at: [0.38, 0.16, s * 0.5 + k], rot: [0, 0, 0.12] }).add(cyl(0.015, 0.015, 0.28, 8), ALLOY, { at: [0.35, 0.38, s * 0.5 + k], rot: [0, 0, 0.12] });
+        for (const k of [-0.09, 0, 0.09])
+          d.base
+            .add(box(0.045, 0.2, 0.03, 0.008), DARK, { at: [0.38, 0.16, s * 0.5 + k], rot: [0, 0, 0.12] })
+            .add(cyl(0.015, 0.015, 0.28, 8), ALLOY, { at: [0.35, 0.38, s * 0.5 + k], rot: [0, 0, 0.12] });
       }
     },
 
     "wide-flamer": (d) => {
       // Two wide burners stand ready.
-      for (const s of SIDES) d.base.add(cyl(0.05, 0.06, 0.3, 14), ALLOY, { at: [0.2, 0.18, s * 0.56], rot: [0, 0, -0.5] }).add(turned([[0.05, 0], [0.13, 0.14], [0.12, 0.14], [0.03, 0.02]], 18), ALLOY, { at: [0.27, 0.3, s * 0.56], rot: [0, 0, -0.5] }).add(cyl(0.07, 0.07, 0.01, 14), { ...EMBER, glow: 2.4 }, { at: [0.325, 0.4, s * 0.56], rot: [0, 0, -0.5] }).add(ring(0.066, 0.018, 16), ORANGE, { at: [0.17, 0.12, s * 0.56], rot: [0, 0, -0.5] });
+      for (const s of SIDES)
+        d.base
+          .add(cyl(0.05, 0.06, 0.3, 14), ALLOY, { at: [0.2, 0.18, s * 0.56], rot: [0, 0, -0.5] })
+          .add(turned([[0.05, 0], [0.13, 0.14], [0.12, 0.14], [0.03, 0.02]], 18), ALLOY, { at: [0.27, 0.3, s * 0.56], rot: [0, 0, -0.5] })
+          .add(cyl(0.07, 0.07, 0.01, 14), { ...EMBER, glow: 2.4 }, { at: [0.325, 0.4, s * 0.56], rot: [0, 0, -0.5] })
+          .add(ring(0.066, 0.018, 16), ORANGE, { at: [0.17, 0.12, s * 0.56], rot: [0, 0, -0.5] });
     },
     "mech-armor": (d) => plates(d, TUNGSTEN),
     "hot-fuel": (d) => bottles(d, { color: 0xffa32e, rough: 0.12, glow: 0.8 }),
@@ -391,8 +439,14 @@ export const COMMANDER_LOOKS: Looks<CommanderTower, CommanderPart> = {
       // A pump with a flywheel beside each pillar.
       for (const s of SIDES) {
         const z = s * 0.58;
-        d.base.add(box(0.3, 0.22, 0.16, 0.03), ALLOY, { at: [0, 0.14, z] }).add(cyl(0.13, 0.13, 0.04, 24), ORANGE, { at: [-0.04, 0.3, z + s * 0.1], rot: [PI / 2, 0, 0] }).add(cyl(0.08, 0.08, 0.05, 20), DARK, { at: [-0.04, 0.3, z + s * 0.1], rot: [PI / 2, 0, 0] });
-        d.base.add(cyl(0.025, 0.025, 0.14, 10), ALLOY, { at: [0.1, 0.31, z] }).add(ball(0.04, 11), EMBER, { at: [0.1, 0.4, z] }).add(limb([[0.08, 0.2, z], [0.24, 0.42, z], [0.12, 0.6, s * 0.44]], 0.026, 0.026, 8, 12), RUBBER);
+        d.base
+          .add(box(0.3, 0.22, 0.16, 0.03), ALLOY, { at: [0, 0.14, z] })
+          .add(cyl(0.13, 0.13, 0.04, 24), ORANGE, { at: [-0.04, 0.3, z + s * 0.1], rot: [PI / 2, 0, 0] })
+          .add(cyl(0.08, 0.08, 0.05, 20), DARK, { at: [-0.04, 0.3, z + s * 0.1], rot: [PI / 2, 0, 0] });
+        d.base
+          .add(cyl(0.025, 0.025, 0.14, 10), ALLOY, { at: [0.1, 0.31, z] })
+          .add(ball(0.04, 11), EMBER, { at: [0.1, 0.4, z] })
+          .add(limb([[0.08, 0.2, z], [0.24, 0.42, z], [0.12, 0.6, s * 0.44]], 0.026, 0.026, 8, 12), RUBBER);
       }
     },
 
@@ -401,7 +455,11 @@ export const COMMANDER_LOOKS: Looks<CommanderTower, CommanderPart> = {
     "high-charge": (d) => cells(d, VOLT),
     "stun-cells": (d) => {
       // Tall insulators with a spark between them.
-      for (const s of SIDES) d.base.add(turned([[0.07, 0], [0.05, 0.07], [0.08, 0.1], [0.05, 0.16], [0.075, 0.19], [0.045, 0.26], [0.06, 0.29], [0.03, 0.38], [0, 0.39]], 14), CERAMIC, { at: [0.3, 0.04, s * 0.5] }).add(ball(0.06, 13), BRASS, { at: [0.3, 0.46, s * 0.5] }).add(ring(0.08, 0.012, 18), VOLT, { at: [0.3, 0.46, s * 0.5] });
+      for (const s of SIDES)
+        d.base
+          .add(turned([[0.07, 0], [0.05, 0.07], [0.08, 0.1], [0.05, 0.16], [0.075, 0.19], [0.045, 0.26], [0.06, 0.29], [0.03, 0.38], [0, 0.39]], 14), CERAMIC, { at: [0.3, 0.04, s * 0.5] })
+          .add(ball(0.06, 13), BRASS, { at: [0.3, 0.46, s * 0.5] })
+          .add(ring(0.08, 0.012, 18), VOLT, { at: [0.3, 0.46, s * 0.5] });
     },
 
     "quick-hatch": (d) => arms(d, ACID),
@@ -409,7 +467,10 @@ export const COMMANDER_LOOKS: Looks<CommanderTower, CommanderPart> = {
     "strong-acid": (d) => cells(d, { color: 0xd6e01c, rough: 0.05, glow: 1.6 }),
     "big-burst": (d) => {
       // Charges strapped into a ring at the foot.
-      for (let i = 0; i < 6; i++) d.base.around(1, ball(0.085, 13), i % 2 ? TUNGSTEN : { color: 0xb8d43a, rough: 0.1, glow: 0.6 }, { radius: 0.56, at: [0, 0.11, 0], start: 1 + i * 0.86 }).around(1, ring(0.088, 0.015, 16), ORANGE, { radius: 0.56, at: [0, 0.11, 0], start: 1 + i * 0.86 });
+      for (let i = 0; i < 6; i++)
+        d.base
+          .around(1, ball(0.085, 13), i % 2 ? TUNGSTEN : { color: 0xb8d43a, rough: 0.1, glow: 0.6 }, { radius: 0.56, at: [0, 0.11, 0], start: 1 + i * 0.86 })
+          .around(1, ring(0.088, 0.015, 16), ORANGE, { radius: 0.56, at: [0, 0.11, 0], start: 1 + i * 0.86 });
     },
 
     "jet-armor": (d) => plates(d, ALLOY),
@@ -417,14 +478,22 @@ export const COMMANDER_LOOKS: Looks<CommanderTower, CommanderPart> = {
       // Two racks hand up fresh rockets.
       for (const s of SIDES) {
         d.base.add(box(0.12, 0.46, 0.05, 0.014), ALLOY, { at: [0.26, 0.29, s * 0.46], rot: [0, 0, -0.18] });
-        for (const y of [0.16, 0.28, 0.4]) d.base.add(cyl(0.03, 0.03, 0.26, 12), CERAMIC, { at: [0.29 + (y - 0.28) * 0.18, y, s * 0.52], rot: AHEAD }).add(turned([[0.03, 0], [0.018, 0.04], [0, 0.06]], 12), SCAN, { at: [0.42 + (y - 0.28) * 0.18, y, s * 0.52], rot: AHEAD });
+        for (const y of [0.16, 0.28, 0.4])
+          d.base
+            .add(cyl(0.03, 0.03, 0.26, 12), CERAMIC, { at: [0.29 + (y - 0.28) * 0.18, y, s * 0.52], rot: AHEAD })
+            .add(turned([[0.03, 0], [0.018, 0.04], [0, 0.06]], 12), SCAN, { at: [0.42 + (y - 0.28) * 0.18, y, s * 0.52], rot: AHEAD });
         d.base.add(box(0.14, 0.04, 0.12, 0.01), ORANGE, { at: [0.3, 0.52, s * 0.49] });
       }
     },
     "wide-rockets": (d) => rounds(d, ORANGE, 0.055, 0.22),
     "heavy-rockets": (d) => {
-      for (const s of SIDES) d.base.add(turned([[0.06, 0], [0.07, 0.03], [0.07, 0.36], [0.05, 0.46], [0, 0.54]], 16), TUNGSTEN, { at: [0.1, 0.04, s * 0.5] }).add(ring(0.072, 0.016, 18), ORANGE, { at: [0.1, 0.34, s * 0.5] }); 
-      for (const s of SIDES) for (let i = 0; i < 4; i++) d.base.add(box(0.09, 0.12, 0.014, 0.004), ALLOY, { at: [0.1 + Math.cos((i * PI) / 2) * 0.08, 0.09, s * 0.5 + Math.sin((i * PI) / 2) * 0.08], rot: [0, (-i * PI) / 2, 0] });
+      for (const s of SIDES)
+        d.base
+          .add(turned([[0.06, 0], [0.07, 0.03], [0.07, 0.36], [0.05, 0.46], [0, 0.54]], 16), TUNGSTEN, { at: [0.1, 0.04, s * 0.5] })
+          .add(ring(0.072, 0.016, 18), ORANGE, { at: [0.1, 0.34, s * 0.5] });
+      for (const s of SIDES)
+        for (let i = 0; i < 4; i++)
+          d.base.add(box(0.09, 0.12, 0.014, 0.004), ALLOY, { at: [0.1 + Math.cos((i * PI) / 2) * 0.08, 0.09, s * 0.5 + Math.sin((i * PI) / 2) * 0.08], rot: [0, (-i * PI) / 2, 0] });
     },
 
     "thick-shield": (d) => plates(d, TUNGSTEN),
@@ -439,7 +508,9 @@ export const COMMANDER_LOOKS: Looks<CommanderTower, CommanderPart> = {
     "cold-field": (d) => cells(d, FROST),
     scanner: (d) => {
       pole(d, 0.42, 1.02);
-      d.base.add(turned([[0, 0], [0.12, 0.03], [0.2, 0.12], [0.19, 0.125], [0.1, 0.05], [0, 0.03]], 22), ALLOY, { at: [-0.42, 1.0, 0.42], rot: [0, 0, -0.7] }).add(ball(0.04, 10), FROST, { at: [-0.34, 1.09, 0.42] });
+      d.base
+        .add(turned([[0, 0], [0.12, 0.03], [0.2, 0.12], [0.19, 0.125], [0.1, 0.05], [0, 0.03]], 22), ALLOY, { at: [-0.42, 1.0, 0.42], rot: [0, 0, -0.7] })
+        .add(ball(0.04, 10), FROST, { at: [-0.34, 1.09, 0.42] });
     },
   },
 };

@@ -76,7 +76,10 @@ function spires(seed: number, far = false) {
     const a = i * 2.1 + seed;
     const r = i ? 0.24 : 0;
     const high = [1.95, 1.2, 0.95, 0.75, 0.6, 0.5][i];
-    p.add(spike([Math.cos(a) * r, -0.15, Math.sin(a) * r], [Math.cos(a) * r * 1.7 + 0.16, high, Math.sin(a) * r * 1.7 + 0.05], [0.25, 0.18, 0.16, 0.14, 0.12, 0.1][i], 6, i * 1.9 + seed), i % 2 ? CLEAR : ICE);
+    p.add(
+      spike([Math.cos(a) * r, -0.15, Math.sin(a) * r], [Math.cos(a) * r * 1.7 + 0.16, high, Math.sin(a) * r * 1.7 + 0.05], [0.25, 0.18, 0.16, 0.14, 0.12, 0.1][i], 6, i * 1.9 + seed),
+      i % 2 ? CLEAR : ICE
+    );
   }
   if (!far) for (let i = 0; i < 3; i++) p.add(lump(seed + i, 3), SNOW, { at: [Math.cos(i * 2.1) * 0.3, 0.01, Math.sin(i * 2.1) * 0.3], scale: [0.34 - i * 0.05, 0.16, 0.28] });
   return p.build();

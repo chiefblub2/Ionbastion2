@@ -92,7 +92,10 @@ function valuesHtml(run: Run, bench: Bench) {
   const now = valuesOf(run, bench.tower, bench.level);
   const next = valuesOf(tryOn(run, bench), bench.tower, bench.level);
   const later = new Map(next.rows);
-  const rows = [...now.rows.map(([label, value]) => [label, value, later.get(label) ?? "0"]), ...next.rows.filter(([label]) => !now.rows.some(([l]) => l === label)).map(([label, value]) => [label, "0", value])];
+  const rows = [
+    ...now.rows.map(([label, value]) => [label, value, later.get(label) ?? "0"]),
+    ...next.rows.filter(([label]) => !now.rows.some(([l]) => l === label)).map(([label, value]) => [label, "0", value]),
+  ];
   // What the chosen option says itself is not repeated.
   const said = bench.pick && aboutOf(run, bench);
   const effects = next.effects.filter((t) => t !== said || now.effects.includes(t));

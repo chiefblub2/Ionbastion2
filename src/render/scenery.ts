@@ -57,9 +57,14 @@ function debris(seed: number) {
   for (let i = 0; i < 4; i++) {
     const a = i * 1.9 + seed;
     const w = 0.12 + hash01(i, seed, 82) * 0.16;
-    p.add(new BoxGeometry(w, 0.05, w * 0.7), { ...CONCRETE, color: 0x596063 }, { at: [Math.cos(a) * 0.2, 0.03 + (i % 2) * 0.04, Math.sin(a) * 0.17], rot: [(hash01(i, seed, 83) - 0.5) * 0.9, a, (hash01(i, seed, 84) - 0.5) * 0.7] });
+    p.add(
+      new BoxGeometry(w, 0.05, w * 0.7),
+      { ...CONCRETE, color: 0x596063 },
+      { at: [Math.cos(a) * 0.2, 0.03 + (i % 2) * 0.04, Math.sin(a) * 0.17], rot: [(hash01(i, seed, 83) - 0.5) * 0.9, a, (hash01(i, seed, 84) - 0.5) * 0.7] }
+    );
   }
-  for (let i = 0; i < 2; i++) p.add(limb([[-0.02, 0.04, 0.05 * i], [0.1, 0.16, 0.06], [0.16 + i * 0.08, 0.17 + i * 0.07, 0.14]], 0.009, 0.007, 4, 4), { color: 0x6b3a22, metal: 0.6, rough: 0.8 }, { rot: [0, seed + i * 2, 0] });
+  for (let i = 0; i < 2; i++)
+    p.add(limb([[-0.02, 0.04, 0.05 * i], [0.1, 0.16, 0.06], [0.16 + i * 0.08, 0.17 + i * 0.07, 0.14]], 0.009, 0.007, 4, 4), { color: 0x6b3a22, metal: 0.6, rough: 0.8 }, { rot: [0, seed + i * 2, 0] });
   for (let i = 0; i < 6; i++) p.add(gem(0.025 + hash01(i, seed, 85) * 0.025), CONCRETE, { at: [Math.cos(i * 2.4) * 0.3, 0.015, Math.sin(i * 2.4) * 0.28] });
   return p.build();
 }
@@ -71,7 +76,11 @@ function columns(seed: number) {
     const a = i * 2.4 + seed;
     const r = i ? 0.17 + (i % 3) * 0.1 : 0;
     const h = (i ? 0.25 + hash01(i, seed, 70) * 0.5 : 0.85) * (1.1 - r);
-    p.add(cyl(0.115, 0.125, h, 6).toNonIndexed(), { color: [0x35343a, 0x2a2a30, 0x403c3e][i % 3], rough: 0.75, skin: "crust" }, { at: [Math.cos(a) * r, h / 2 - 0.04, Math.sin(a) * r], rot: [0, hash01(i, seed, 71), 0] });
+    p.add(
+      cyl(0.115, 0.125, h, 6).toNonIndexed(),
+      { color: [0x35343a, 0x2a2a30, 0x403c3e][i % 3], rough: 0.75, skin: "crust" },
+      { at: [Math.cos(a) * r, h / 2 - 0.04, Math.sin(a) * r], rot: [0, hash01(i, seed, 71), 0] }
+    );
   }
   return p.build(true);
 }
@@ -156,7 +165,11 @@ function jungleTree(seed: number, far = false) {
     parts.add(gem(1, 1), { color: far ? LEAVES[i % 2] : 0x1b3a26, rough: 0.95, skin: "flesh" }, { at: [x, y, z], scale: [size * 0.95, size * 0.66, size * 0.95] });
     LEAVES.forEach((color, k) => {
       const count = far ? 9 : 26;
-      parts.add(foliage(1, count, (far ? 0.75 : 0.44) + k * 0.03, seed * 7 + i * 3 + k), { color, rough: 0.72, skin: "flesh", grain: 3 }, { at: [x, y + k * 0.015, z], scale: [size, size * 0.7, size] });
+      parts.add(
+        foliage(1, count, (far ? 0.75 : 0.44) + k * 0.03, seed * 7 + i * 3 + k),
+        { color, rough: 0.72, skin: "flesh", grain: 3 },
+        { at: [x, y + k * 0.015, z], scale: [size, size * 0.7, size] }
+      );
     });
   };
   crown(lean, tall + 0.28, 0, 0.46, 0);
@@ -342,7 +355,8 @@ export function createScenery(map: GameMap, pathDistance: (x: number, z: number)
     const x = (hash01(i, 90) - 0.5) * (map.width + 5);
     const z = (hash01(i, 91) - 0.5) * (map.height + 5);
     const out = outside(map, x, z);
-    if (out > 0.15 && out < 2.4 && pathDistance(x, z) > 1.3) rubble.push({ x, y: wildHeight(map, x, z), z, turn: hash01(i, 92) * 6.28, scale: 0.8 + hash01(i, 93) * 0.8, tint: 0.75 + hash01(i, 94) * 0.4 });
+    if (out > 0.15 && out < 2.4 && pathDistance(x, z) > 1.3)
+      rubble.push({ x, y: wildHeight(map, x, z), z, turn: hash01(i, 92) * 6.28, scale: 0.8 + hash01(i, 93) * 0.8, tint: 0.75 + hash01(i, 94) * 0.4 });
   }
   for (let i = 0; i < 80; i++) {
     const x = (hash01(i, 95) - 0.5) * (map.width + 40);
@@ -450,7 +464,10 @@ export function createNest(map: GameMap) {
     if (back > 0.12) p.add(limb([[c * r, h - 0.05, s * r], [c * (r - 0.1), h + 0.13, s * (r - 0.1)], [c * (r - 0.3), h + 0.12 + 0.06 * back, s * (r - 0.3)]], 0.05, 0.003, 6, 7), BONE);
     if (i % 2 && back > 0.3) {
       const top = 0.45 + back * 0.95 + hash01(i, 3) * 0.25;
-      p.add(limb([[c * 1.5, -0.2, s * 1.5], [c * 1.42, top * 0.55, s * 1.42], [c * 1.05, top, s * 1.05], [c * 0.42 + 0.1, top * 1.04, s * 0.42]], 0.13, 0.012, 8, 16), i % 4 === 1 ? shell : { ...flesh, color: tone.ridge });
+      p.add(
+        limb([[c * 1.5, -0.2, s * 1.5], [c * 1.42, top * 0.55, s * 1.42], [c * 1.05, top, s * 1.05], [c * 0.42 + 0.1, top * 1.04, s * 0.42]], 0.13, 0.012, 8, 16),
+        i % 4 === 1 ? shell : { ...flesh, color: tone.ridge }
+      );
     }
     if (back > 0.2) p.add(ball(0.075 + hash01(i, 5) * 0.05, 10), bio, { at: [c * (r + 0.2), h * 0.55, s * (r + 0.2)], scale: [1, 0.75, 1] });
   }

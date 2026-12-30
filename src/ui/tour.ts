@@ -47,7 +47,13 @@ export function placeBy(field: Box, text: Size, view: Size, choice = false): { s
     above: field.top - GAP - text.height - EDGE,
     below: view.height - EDGE - bottom - GAP - text.height,
   };
-  const order: Side[] = choice ? ["above", "below", "right", "left"] : bottom < 90 ? ["below", "left", "right", "above"] : bottom > view.height - 40 && view.height > 540 ? ["above", "left", "right", "below"] : ["right", "left", "above", "below"];
+  const order: Side[] = choice
+    ? ["above", "below", "right", "left"]
+    : bottom < 90
+    ? ["below", "left", "right", "above"]
+    : bottom > view.height - 40 && view.height > 540
+    ? ["above", "left", "right", "below"]
+    : ["right", "left", "above", "below"];
   const side = order.find((s) => room[s] >= 0) ?? order.reduce((a, b) => (room[b] > room[a] ? b : a));
   const within = (at: number, size: number, all: number) => Math.max(EDGE, Math.min(all - EDGE - size, at));
   const beside = side === "right" || side === "left";
@@ -110,7 +116,13 @@ export class Tour {
     if (hint.id !== old?.id && field) this.reveal(field);
     this.place();
     if (!this.focus || !byKeys() || (hint.id === old?.id && !focused)) return beside;
-    const button = hint.next ? this.el('[data-a="tour-next"]') : hint.at === "genes" ? field?.querySelector<HTMLElement>(".gene.can") : field?.matches("button") ? field : field?.querySelector<HTMLElement>("button:not(:disabled)");
+    const button = hint.next
+      ? this.el('[data-a="tour-next"]')
+      : hint.at === "genes"
+      ? field?.querySelector<HTMLElement>(".gene.can")
+      : field?.matches("button")
+      ? field
+      : field?.querySelector<HTMLElement>("button:not(:disabled)");
     button?.focus({ preventScroll: true });
     return beside;
   }

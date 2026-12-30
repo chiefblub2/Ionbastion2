@@ -14,7 +14,9 @@ import { launch, pause, windowOf } from "./browser";
  */
 type Hook = { __xeno: { game: Game; view: BoardView; command: (c: Command) => unknown; go: (run: Run) => void } };
 /** Width, height, what the notch takes at each side, how far the phone is turned (none: unknown), and the smallest a cell may be: width in front, height on average. */
-const SIZES: [number, number, number, number | undefined, number, number][] = [[667, 375, 0, 90, 20, 17], [874, 340, 59, 90, 25.5, 21], [874, 378, 62, -90, 25.5, 21], [874, 377, 62, undefined, 23.5, 20], [956, 440, 62, 90, 30, 24.5]];
+const SIZES: [number, number, number, number | undefined, number, number][] = [
+  [667, 375, 0, 90, 20, 17], [874, 340, 59, 90, 25.5, 21], [874, 378, 62, -90, 25.5, 21], [874, 377, 62, undefined, 23.5, 20], [956, 440, 62, 90, 30, 24.5],
+];
 const browser = await launch();
 const errors: string[] = [];
 mkdirSync("shots", { recursive: true });
@@ -34,7 +36,13 @@ function screens() {
   out["camp-crew"] = { ...onPaper(rifts, (r) => r.phase === "camp"), relics: ["crew", "optics"], core: 9, genomes: { chitin: 3, spore: 2, synapse: 2 } };
   const hive = meet(takeRelic((out["act-3"] = wayInto(3, 5)), out["act-3"].offers[0]), "hive");
   out["map-hive"] = onPaper(hive, (r) => r.column === 1);
-  out["camp-twin"] = { ...onPaper(hive, (r) => r.phase === "camp"), hybrids: { railgun: "chitin", mortar: "chitin", arc: "synapse", flak: "spore" }, potent: ["mortar"], twins: { arc: "spore" }, genomes: { chitin: 4, spore: 7, synapse: 5 } };
+  out["camp-twin"] = {
+    ...onPaper(hive, (r) => r.phase === "camp"),
+    hybrids: { railgun: "chitin", mortar: "chitin", arc: "synapse", flak: "spore" },
+    potent: ["mortar"],
+    twins: { arc: "spore" },
+    genomes: { chitin: 4, spore: 7, synapse: 5 },
+  };
   out.won = onPaper(rifts, (r) => r.phase === "won");
   out.result = finishMission(choose(run, 1), { ...won({}), status: "lost", core: 0 });
   return out;
@@ -91,7 +99,8 @@ const tiles = (page: Page) =>
       const t = tool.getBoundingClientRect();
       for (const [i, { is, r }] of parts.entries()) {
         if (r.left < t.left - 0.5 || r.right > t.right + 0.5 || r.top < t.top - 1 || r.bottom > t.bottom + 1) out.push(`${tool.className}: ${is} leaves the tile`);
-        for (const o of parts.slice(i + 1)) if (Math.min(r.right, o.r.right) - Math.max(r.left, o.r.left) > 0.5 && Math.min(r.bottom, o.r.bottom) - Math.max(r.top, o.r.top) > 2.5) out.push(`${tool.className}: ${is} covers ${o.is}`);
+        for (const o of parts.slice(i + 1))
+          if (Math.min(r.right, o.r.right) - Math.max(r.left, o.r.left) > 0.5 && Math.min(r.bottom, o.r.bottom) - Math.max(r.top, o.r.top) > 2.5) out.push(`${tool.className}: ${is} covers ${o.is}`);
       }
     }
     const controls = document.querySelector(".controls")!.getBoundingClientRect();
@@ -277,7 +286,8 @@ async function mission(width: number, height: number, notch: number, angle: numb
   assert.ok(!(await page.locator(".mods").isVisible()));
   const spot = await page.evaluate(() => {
     const { game, command } = (window as never as Hook).__xeno;
-    for (let i = 5 * 20 + 6; ; i++) if (!game.blocked(i % 20, Math.floor(i / 20))) return command({ type: "build", tower: "acid", x: i % 20, y: Math.floor(i / 20) }) && { x: i % 20, y: Math.floor(i / 20) };
+    for (let i = 5 * 20 + 6; ; i++)
+      if (!game.blocked(i % 20, Math.floor(i / 20))) return command({ type: "build", tower: "acid", x: i % 20, y: Math.floor(i / 20) }) && { x: i % 20, y: Math.floor(i / 20) };
   });
   await tap(spot as { x: number; y: number });
   await page.locator(".card .verdict").waitFor();
@@ -303,8 +313,13 @@ async function guide(width: number, height: number, notch: number, angle?: numbe
     shown.add(name);
     await picture(page, `${size}-guide-${shown.size}-${name}`);
     assert.deepEqual(await flaws(page), [], `${size} ${name}`);
-    const boxes = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>(".lesson, .guide, .tip, .next, .card")].filter((e) => e.checkVisibility() && (e.className !== "next" || getComputedStyle(e).position === "absolute")).map((e) => ({ is: e.className, ...e.getBoundingClientRect().toJSON() })) as { is: string; left: number; right: number; top: number; bottom: number }[]);
-    for (const [i, a] of boxes.entries()) for (const b of boxes.slice(i + 1)) assert.ok(Math.min(a.right, b.right) <= Math.max(a.left, b.left) || Math.min(a.bottom, b.bottom) <= Math.max(a.top, b.top), `${size} ${name}: ${a.is} lies on ${b.is}`);
+    const boxes = await page.evaluate(() =>
+      [...document.querySelectorAll<HTMLElement>(".lesson, .guide, .tip, .next, .card")]
+        .filter((e) => e.checkVisibility() && (e.className !== "next" || getComputedStyle(e).position === "absolute"))
+        .map((e) => ({ is: e.className, ...e.getBoundingClientRect().toJSON() })) as { is: string; left: number; right: number; top: number; bottom: number }[]);
+    for (const [i, a] of boxes.entries())
+      for (const b of boxes.slice(i + 1))
+        assert.ok(Math.min(a.right, b.right) <= Math.max(a.left, b.left) || Math.min(a.bottom, b.bottom) <= Math.max(a.top, b.top), `${size} ${name}: ${a.is} lies on ${b.is}`);
   };
   for (let i = 0; (await state()).wave < 5; i++) {
     assert.ok(i < 80, `${size}: the hints lead nowhere`);
@@ -460,7 +475,8 @@ async function menus(width: number, height: number, notch: number, angle?: numbe
     if (name !== "record") await page.tap(`[data-a="${name}"]`);
     await picture(page, `${size}-${name}`);
     assert.deepEqual(await flaws(page), [], `${size} ${name}`);
-    if (name === "record") assert.ok((await page.locator(".name > p").first().boundingBox())!.y >= 0 && (await page.locator(".best").boundingBox())!.y < height - 12, `${size}: the title does not fit`);
+    if (name === "record")
+      assert.ok((await page.locator(".name > p").first().boundingBox())!.y >= 0 && (await page.locator(".best").boundingBox())!.y < height - 12, `${size}: the title does not fit`);
     if (name === "history") assert.ok((await page.locator(".runs tr").count()) > 2);
     else {
       const { y, height: h } = (await page.locator(".screen .go").last().boundingBox())!;
@@ -495,7 +511,13 @@ const TABLETS: [number, number][] = [[1180, 820], [820, 1180], [744, 1133], [610
 /** `-- mission`, `-- guide` (the first mission by its hints) or `-- menus` runs one part, a number like `874` one size. */
 const [what = "", only = ""] = [/^[a-z]+$/, /^\d+$/].map((r) => process.argv.slice(2).find((a) => r.test(a)));
 const sizes = SIZES.filter(([w]) => !only || w === Number(only));
-const jobs = [...(what && what !== "guide" ? [] : sizes.map(([w, h, notch, angle]) => () => guide(w, h, notch, angle))), ...(what && what !== "mission" ? [] : sizes.map((s) => () => mission(...s))), ...(what && what !== "menus" ? [] : [...sizes, ...(only && only !== "402" ? [] : [[402, 740, 0] as const])].map((s) => () => menus(...(s as unknown as [number, number, number, number | undefined]))))];
+const jobs = [
+  ...(what && what !== "guide" ? [] : sizes.map(([w, h, notch, angle]) => () => guide(w, h, notch, angle))),
+  ...(what && what !== "mission" ? [] : sizes.map((s) => () => mission(...s))),
+  ...(what && what !== "menus"
+    ? []
+    : [...sizes, ...(only && only !== "402" ? [] : [[402, 740, 0] as const])].map((s) => () => menus(...(s as unknown as [number, number, number, number | undefined])))),
+];
 for (const [w, h] of TABLETS) if (!only || w === Number(only)) jobs.push(...(what && what !== "mission" ? [] : [() => tablet(w, h)]), ...(what && what !== "menus" ? [] : [() => menus(w, h, 0)]));
 const failed: unknown[] = [];
 // Three at a time: software WebGL is hungry.

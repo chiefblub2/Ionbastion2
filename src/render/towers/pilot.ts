@@ -169,7 +169,11 @@ function bomber(level: number, coat: Finish): Design {
   base.add(box(0.86, 0.08, 0.86, 0.04), DARK, { at: [0, 0.04, 0] });
   base.around(4, box(0.13, 0.18 + level * 0.02, 0.13, 0.02), coat, { radius: 0.5, at: [0, 0.1, 0], start: PI / 4 });
   // Bombs lie in the open store under the pad.
-  for (const s of SIDES) for (let i = 0; i < 2 + level; i++) base.add(ball(0.055, 11), i % 2 ? DARK : COPPER, { at: [(i - (1 + level) / 2) * 0.13, 0.14, s * 0.36] }).add(ring(0.055, 0.008, 12), EMBER, { at: [(i - (1 + level) / 2) * 0.13, 0.14, s * 0.36] });
+  for (const s of SIDES)
+    for (let i = 0; i < 2 + level; i++)
+      base
+        .add(ball(0.055, 11), i % 2 ? DARK : COPPER, { at: [(i - (1 + level) / 2) * 0.13, 0.14, s * 0.36] })
+        .add(ring(0.055, 0.008, 12), EMBER, { at: [(i - (1 + level) / 2) * 0.13, 0.14, s * 0.36] });
   for (const s of SIDES) base.add(box(0.74, 0.03, 0.03, 0.008), STEEL, { at: [0, 0.2, s * 0.42] });
   base.add(cyl(0.24, 0.3, 0.2, 20), STEEL, { at: [0, 0.17, 0] });
   rank(base, level, EMBER, 0.44, 0.06);
@@ -185,7 +189,11 @@ function bomber(level: number, coat: Finish): Design {
     // The letter every pilot looks for.
     for (const s of SIDES) head.add(box(0.2, 0.008, 0.035, 0.003), CERAMIC, { at: [x, y + 0.062, z + s * 0.07] });
     head.add(box(0.035, 0.008, 0.14, 0.003), CERAMIC, { at: [x, y + 0.062, z] });
-    for (let i = 0; i < 4; i++) head.add(box(0.05, 0.05, 0.12, 0.012), i % 2 ? HAZARD : coat, { at: [x + Math.cos(i * PI / 2 + PI / 4) * r * 0.95, y + 0.045, z + Math.sin(i * PI / 2 + PI / 4) * r * 0.95], rot: [0, -i * PI / 2 - PI / 4, 0] });
+    for (let i = 0; i < 4; i++)
+      head.add(box(0.05, 0.05, 0.12, 0.012), i % 2 ? HAZARD : coat, {
+        at: [x + Math.cos(i * PI / 2 + PI / 4) * r * 0.95, y + 0.045, z + Math.sin(i * PI / 2 + PI / 4) * r * 0.95],
+        rot: [0, -i * PI / 2 - PI / 4, 0],
+      });
     docks.push([x, y + 0.19, z]);
   }
   // A crane arm hands up the bombs.
@@ -277,8 +285,13 @@ function hunter(level: number, coat: Finish): Design {
   for (const z of two ? [-0.2, 0.2] : [0]) {
     const long = 0.36 + level * 0.02;
     // The ramp climbs forwards; a jet deflector stands behind it.
-    for (const s of SIDES) head.add(slab([[-long, 0.05], [-long + 0.1, 0.05], [long, 0.34], [long + 0.03, 0.42], [long - 0.05, 0.4], [-long, 0.12]], 0.035, 0.01), s * z < 0 ? STEEL : coat, { at: [0, 0, z + s * 0.09] });
-    for (let i = 0; i < 4 + level; i++) { const t = i / (3 + level); head.add(box(0.03, 0.02, 0.17, 0.005), i % 2 ? DARK : { ...SCAN, glow: 1.4 }, { at: [-long + 0.1 + t * (2 * long - 0.16), 0.11 + t * 0.27, z], rot: [0, 0, 0.42] }); }
+    for (const s of SIDES)
+      head.add(slab([[-long, 0.05], [-long + 0.1, 0.05], [long, 0.34], [long + 0.03, 0.42], [long - 0.05, 0.4], [-long, 0.12]], 0.035, 0.01), s * z < 0 ? STEEL : coat, { at: [0, 0, z + s * 0.09] });
+    for (let i = 0; i < 4 + level; i++) { const t = i / (3 + level); head.add(
+      box(0.03, 0.02, 0.17, 0.005),
+      i % 2 ? DARK : { ...SCAN, glow: 1.4 },
+      { at: [-long + 0.1 + t * (2 * long - 0.16), 0.11 + t * 0.27, z], rot: [0, 0, 0.42] }
+    ); }
     head.add(slab([[-long - 0.12, 0.04], [-long - 0.06, 0.04], [-long - 0.12, 0.34], [-long - 0.2, 0.36]], 0.24, 0.012), DARK, { at: [0, 0, z] });
     docks.push([0.02, 0.36, z]);
   }
@@ -286,7 +299,10 @@ function hunter(level: number, coat: Finish): Design {
   // Radar panels look up.
   for (const s of level > 1 ? SIDES : [-1]) {
     const z = s * (two ? 0.4 : 0.26);
-    head.add(box(0.04, 0.3, 0.05, 0.01), DARK, { at: [-0.1, 0.18, z] }).add(box(0.02, 0.18, 0.2, 0.008), coat, { at: [-0.08, 0.4, z], rot: [0, 0, 0.5] }).add(box(0.012, 0.13, 0.15, 0.004), GLASS, { at: [-0.066, 0.405, z], rot: [0, 0, 0.5] });
+    head
+      .add(box(0.04, 0.3, 0.05, 0.01), DARK, { at: [-0.1, 0.18, z] })
+      .add(box(0.02, 0.18, 0.2, 0.008), coat, { at: [-0.08, 0.4, z], rot: [0, 0, 0.5] })
+      .add(box(0.012, 0.13, 0.15, 0.004), GLASS, { at: [-0.066, 0.405, z], rot: [0, 0, 0.5] });
   }
   if (level > 3) for (const z of [-0.2, 0.2]) for (const s of SIDES) head.add(slab([[0.1, 0.17], [0.4, 0.31], [0.46, 0.45], [0.36, 0.42]], 0.016, 0.005), GILT, { at: [0, 0, z + s * 0.115] });
   return bay("hunter", { base, head, headY: 0.12, bulk: 0.24 }, docks);
@@ -325,7 +341,10 @@ function dish(p: Parts, [x, y, z]: Spot, h: number, r: number, light: Finish) {
 /** A round tank lying on its side. */
 function bottle(p: Parts, at: Spot, r: number, long: number, finish: Finish) {
   p.add(cyl(r, r, long, 18), finish, { at, rot: AHEAD });
-  for (const e of SIDES) p.add(ball(r, 12), finish, { at: [at[0] + (e * long) / 2, at[1], at[2]], scale: [0.6, 1, 1] }).add(ring(r * 1.03, r * 0.16, 18), ORANGE, { at: [at[0] + e * long * 0.3, at[1], at[2]], rot: [0, 0, PI / 2] });
+  for (const e of SIDES)
+    p
+      .add(ball(r, 12), finish, { at: [at[0] + (e * long) / 2, at[1], at[2]], scale: [0.6, 1, 1] })
+      .add(ring(r * 1.03, r * 0.16, 18), ORANGE, { at: [at[0] + e * long * 0.3, at[1], at[2]], rot: [0, 0, PI / 2] });
 }
 /** A turbine on its side. */
 function engine(p: Parts, [x, y, z]: Spot, r: number, long: number) {
@@ -358,7 +377,8 @@ export const PILOT_LOOKS: Looks<PilotTower, PilotPart> = {
       // Racks of spare guns stand at the foot.
       for (const z of SIDES) {
         d.base.add(box(0.1, 0.2, 0.2, 0.02), ORANGE, { at: [0.3, 0.17, z * 0.36] });
-        for (const k of [-0.05, 0.05]) d.base.add(cyl(0.028, 0.032, 0.42, 12), ALLOY, { at: [0.38, 0.23, z * 0.36 + k], rot: AHEAD }).add(cyl(0.04, 0.04, 0.05, 12), DARK, { at: [0.58, 0.23, z * 0.36 + k], rot: AHEAD });
+        for (const k of [-0.05, 0.05])
+          d.base.add(cyl(0.028, 0.032, 0.42, 12), ALLOY, { at: [0.38, 0.23, z * 0.36 + k], rot: AHEAD }).add(cyl(0.04, 0.04, 0.05, 12), DARK, { at: [0.58, 0.23, z * 0.36 + k], rot: AHEAD });
       }
     },
 
@@ -380,7 +400,8 @@ export const PILOT_LOOKS: Looks<PilotTower, PilotPart> = {
       for (const z of SIDES) {
         d.base.add(turned([[0, 0], [0.05, 0.02], [0.1, 0.12], [0.1, 0.32], [0.05, 0.44], [0, 0.47]], 18), TUNGSTEN, { at: [-0.5, 0.05, z * 0.16] });
         d.base.add(ring(0.102, 0.018, 20), ORANGE, { at: [-0.5, 0.34, z * 0.16] }).add(ball(0.03, 9), EMBER, { at: [-0.5, 0.53, z * 0.16] });
-        for (let i = 0; i < 4; i++) d.base.add(box(0.1, 0.09, 0.014, 0.004), ALLOY, { at: [-0.5 + Math.cos(i * PI / 2) * 0.07, 0.1, z * 0.16 + Math.sin(i * PI / 2) * 0.07], rot: [0, -i * PI / 2, 0] });
+        for (let i = 0; i < 4; i++)
+          d.base.add(box(0.1, 0.09, 0.014, 0.004), ALLOY, { at: [-0.5 + Math.cos(i * PI / 2) * 0.07, 0.1, z * 0.16 + Math.sin(i * PI / 2) * 0.07], rot: [0, -i * PI / 2, 0] });
       }
     },
     cluster: (d) => {
@@ -410,7 +431,10 @@ export const PILOT_LOOKS: Looks<PilotTower, PilotPart> = {
     },
     "high-volt": (d) => {
       // Ceramic insulators with an arc between them.
-      for (const z of SIDES) d.base.add(turned([[0.06, 0], [0.045, 0.06], [0.07, 0.09], [0.045, 0.13], [0.065, 0.16], [0.04, 0.2], [0.055, 0.23], [0.03, 0.29], [0, 0.3]], 14), CERAMIC, { at: [0.36, 0.1, z * 0.24] }).add(ball(0.05, 12), COPPER, { at: [0.36, 0.42, z * 0.24] });
+      for (const z of SIDES)
+        d.base
+          .add(turned([[0.06, 0], [0.045, 0.06], [0.07, 0.09], [0.045, 0.13], [0.065, 0.16], [0.04, 0.2], [0.055, 0.23], [0.03, 0.29], [0, 0.3]], 14), CERAMIC, { at: [0.36, 0.1, z * 0.24] })
+          .add(ball(0.05, 12), COPPER, { at: [0.36, 0.42, z * 0.24] });
       d.base.add(limb([[0.36, 0.42, -0.2], [0.4, 0.48, -0.08], [0.33, 0.38, 0.05], [0.36, 0.42, 0.2]], 0.017, 0.017, 6, 12), { ...VOLT, glow: 3.2 });
     },
 
@@ -440,7 +464,8 @@ export const PILOT_LOOKS: Looks<PilotTower, PilotPart> = {
       // Two pods with three heavy missiles each.
       for (const z of SIDES) {
         d.base.add(box(0.3, 0.2, 0.17, 0.02), ALLOY, { at: [0.12, 0.2, z * 0.5], rot: [0, 0, 0.4] });
-        for (const [y, k] of [[0.05, -0.04], [0.05, 0.04], [-0.045, 0]]) d.base.add(turned([[0.032, 0], [0.032, 0.1], [0, 0.19]], 12), SCAN, { at: [0.25 - y * 0.4, 0.26 + y, z * 0.5 + k], rot: [0, 0, -PI / 2 + 0.4] });
+        for (const [y, k] of [[0.05, -0.04], [0.05, 0.04], [-0.045, 0]])
+          d.base.add(turned([[0.032, 0], [0.032, 0.1], [0, 0.19]], 12), SCAN, { at: [0.25 - y * 0.4, 0.26 + y, z * 0.5 + k], rot: [0, 0, -PI / 2 + 0.4] });
         d.base.add(box(0.05, 0.215, 0.185, 0.01), ORANGE, { at: [0.06, 0.175, z * 0.5], rot: [0, 0, 0.4] });
       }
     },
@@ -454,7 +479,8 @@ export const PILOT_LOOKS: Looks<PilotTower, PilotPart> = {
     "long-beam": (d) => {
       // A row of lenses on an arm.
       d.base.add(limb([[-0.38, 0.05, 0.2], [-0.5, 0.5, 0.24], [-0.4, 0.82, 0.16], [-0.18, 0.92, 0.05]], 0.045, 0.03, 9, 14), ALLOY);
-      for (const [x, y, r] of [[-0.2, 0.9, 0.1], [-0.13, 0.86, 0.08], [-0.07, 0.82, 0.06]]) d.base.add(ring(r, 0.018, 22), ORANGE, { at: [x, y, 0.04], rot: [0, 0, 0.7] }).add(cyl(r * 0.9, r * 0.9, 0.01, 20), { ...TOW, glow: 1.2 }, { at: [x, y, 0.04], rot: [0, 0, 0.7] });
+      for (const [x, y, r] of [[-0.2, 0.9, 0.1], [-0.13, 0.86, 0.08], [-0.07, 0.82, 0.06]])
+        d.base.add(ring(r, 0.018, 22), ORANGE, { at: [x, y, 0.04], rot: [0, 0, 0.7] }).add(cyl(r * 0.9, r * 0.9, 0.01, 20), { ...TOW, glow: 1.2 }, { at: [x, y, 0.04], rot: [0, 0, 0.7] });
     },
     "strong-beam": (d) => {
       // Heavy magnets lean against the foot.

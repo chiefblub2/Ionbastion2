@@ -78,7 +78,14 @@ function wholeRun({ seed, builder, plan, from, difficulty, races, once }: RunJob
     } else if (run.phase === "reward" || run.phase === "act") run = takeOne(run, seed);
     else run = camp(run, main, plan.lab);
   }
-  return { ...out, won: run.phase === "won", hybrids: Object.values(run.hybrids), potent: run.potent?.length ?? 0, twins: Object.keys(run.twins ?? {}).length, spare: Object.values(run.genomes).reduce((a, b) => a + b, 0) };
+  return {
+    ...out,
+    won: run.phase === "won",
+    hybrids: Object.values(run.hybrids),
+    potent: run.potent?.length ?? 0,
+    twins: Object.keys(run.twins ?? {}).length,
+    spare: Object.values(run.genomes).reduce((a, b) => a + b, 0),
+  };
 }
 
 const DRILLS = [1, 2, 2, 3];

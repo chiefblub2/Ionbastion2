@@ -87,7 +87,11 @@ function minelayer(level: number, coat: Finish): Design {
   // The drum: mines stand in it like coins and look out at the top.
   const r = 0.2 + level * 0.016;
   const high = 0.24 + level * 0.04;
-  head.add(turned([[r * 0.7, 0], [r, 0.05], [r, high], [r * 1.12, high + 0.03], [r * 1.12, high + 0.07], [r * 0.9, high + 0.07], [r * 0.86, high - 0.02], [0, high - 0.02]], 26), coat, { at: [-0.1, 0.05, 0] });
+  head.add(
+    turned([[r * 0.7, 0], [r, 0.05], [r, high], [r * 1.12, high + 0.03], [r * 1.12, high + 0.07], [r * 0.9, high + 0.07], [r * 0.86, high - 0.02], [0, high - 0.02]], 26),
+    coat,
+    { at: [-0.1, 0.05, 0] }
+  );
   for (const y of [0.1, high - 0.02]) head.add(ring(r * 1.01, 0.013, 30), HAZARD, { at: [-0.1, 0.05 + y, 0] });
   mineShape(head, r * 0.78, [-0.1, 0.04 + high, 0]);
   for (let i = 0; i < 1 + level; i++) head.around(1, box(0.02, 0.05, 0.03, 0.006), EMBER, { radius: r + 0.004, at: [0, 0.05 + high * 0.5, 0], start: PI * 0.5 + i * 0.42 });
@@ -133,7 +137,10 @@ function gate(level: number, coat: Finish): Design {
     for (let i = 0; i < 2 + level; i++) head.add(ring(0.083 - i * 0.006, 0.016, 16), COPPER, { at: [-0.01, 0.17 + i * 0.075, z + side * (0.025 + i * 0.016)] });
     head.add(ball(0.055 + level * 0.006, 14), VOLT, { at: [0.02, high, z - side * 0.1] });
     if (level > 1) head.add(slab([[-0.04, 0], [0.07, 0.05], [0.03, 0.26], [-0.05, 0.2]], 0.03, 0.01), STEEL, { at: [0, high * 0.36, z + side * 0.13] });
-    if (level > 2) head.add(limb([[0, high * 0.55, z + side * 0.06], [0.02, high * 0.68, z + side * 0.2], [0.02, high * 0.92, z + side * 0.2]], 0.035, 0.014, 8, 9), coat).add(ball(0.04, 10), VOLT, { at: [0.02, high * 0.94, z + side * 0.2] });
+    if (level > 2)
+      head
+        .add(limb([[0, high * 0.55, z + side * 0.06], [0.02, high * 0.68, z + side * 0.2], [0.02, high * 0.92, z + side * 0.2]], 0.035, 0.014, 8, 9), coat)
+        .add(ball(0.04, 10), VOLT, { at: [0.02, high * 0.94, z + side * 0.2] });
     if (level > 3) head.add(ring(0.085, 0.014, 18), GILT, { at: [0.02, high, z - side * 0.1], rot: [0.9 * side, 0, 0] });
   }
   // The lightning stands still in the model; the effects make it flicker.
@@ -165,7 +172,16 @@ function vent(level: number, coat: Finish): Design {
   const head = new Parts();
   const high = 0.34 + level * 0.06;
   const wide = 0.16 + level * 0.018;
-  head.add(turned([[wide * 1.25, 0], [wide * 1.2, 0.08], [wide * 0.8, 0.16], [wide * 0.74, high * 0.6], [wide * 1.1, high], [wide * 1.2, high + 0.02], [wide * 1.2, high + 0.06], [wide, high + 0.06], [wide * 0.92, high - 0.02], [0, high - 0.04]], 26), coat);
+  head.add(
+    turned(
+      [
+        [wide * 1.25, 0], [wide * 1.2, 0.08], [wide * 0.8, 0.16], [wide * 0.74, high * 0.6], [wide * 1.1, high], [wide * 1.2, high + 0.02],
+        [wide * 1.2, high + 0.06], [wide, high + 0.06], [wide * 0.92, high - 0.02], [0, high - 0.04],
+      ],
+      26
+    ),
+    coat
+  );
   head.add(cyl(wide * 0.92, wide * 0.92, 0.02, 22), { ...ACID, glow: 1.7 }, { at: [0, high, 0] });
   // The grate over the light.
   for (let i = -2; i <= 2; i++) head.add(box(Math.sqrt(1 - (i / 2.9) ** 2) * wide * 2, 0.022, 0.026, 0.006), DARK, { at: [0, high + 0.045, i * wide * 0.36] });
@@ -248,7 +264,11 @@ function gravity(level: number, coat: Finish): Design {
   for (let i = 0; i < 4 + level * 2; i++) {
     const a = i * 2.4;
     const d = r * (1.4 + ((i * 7) % 5) * 0.25);
-    head.add(slab([[-0.03, -0.02], [0.03, -0.028], [0.035, 0.015], [-0.015, 0.032]], 0.04, 0.008), { color: 0x6d6a70, rough: 0.9 }, { at: [Math.cos(a) * d, (((i * 3) % 7) - 3) * 0.05, Math.sin(a) * d], rot: [i, i * 2, i * 3] });
+    head.add(
+      slab([[-0.03, -0.02], [0.03, -0.028], [0.035, 0.015], [-0.015, 0.032]], 0.04, 0.008),
+      { color: 0x6d6a70, rough: 0.9 },
+      { at: [Math.cos(a) * d, (((i * 3) % 7) - 3) * 0.05, Math.sin(a) * d], rot: [i, i * 2, i * 3] }
+    );
   }
   return { base, head, barrel: new Parts().add(ball(0.01, 6), WELL), headY: 0.36 + level * 0.04, barrelAt: [0, 0, 0], muzzle: 0, pitch: 0, recoil: 0, bores: [], bulk: r * 2.5 };
 }
@@ -398,7 +418,12 @@ export const TRAPPER_LOOKS: Looks<TrapperTower, TrapperPart> = {
     },
     linger: (d) => {
       // Heavy gas bottles hang around the foot.
-      d.base.around(4, turned([[0, 0], [0.07, 0], [0.085, 0.03], [0.085, 0.3], [0.05, 0.36], [0.03, 0.38], [0.03, 0.42], [0, 0.42]], 16), { color: 0xe2ebee, metal: 0.2, rough: 0.35 }, { radius: 0.5, at: [0, 0.04, 0], start: 0.15 });
+      d.base.around(
+        4,
+        turned([[0, 0], [0.07, 0], [0.085, 0.03], [0.085, 0.3], [0.05, 0.36], [0.03, 0.38], [0.03, 0.42], [0, 0.42]], 16),
+        { color: 0xe2ebee, metal: 0.2, rough: 0.35 },
+        { radius: 0.5, at: [0, 0.04, 0], start: 0.15 }
+      );
       for (const y of [0.13, 0.31]) d.base.around(4, cyl(0.091, 0.091, 0.03, 16), ORANGE, { radius: 0.5, at: [0, y, 0], start: 0.15 });
       d.base.around(4, box(0.012, 0.08, 0.05, 0.004), ACID, { radius: 0.587, at: [0, 0.22, 0], start: 0.15 });
     },
@@ -441,7 +466,10 @@ export const TRAPPER_LOOKS: Looks<TrapperTower, TrapperPart> = {
       const y = d.bores[0][0];
       for (let i = 0; i < 6; i++) {
         const a = (i / 6) * PI * 2;
-        d.barrel.add(limb([[x - 0.12, y + Math.sin(a) * 0.05, Math.cos(a) * 0.05], [x, y + Math.sin(a) * 0.13, Math.cos(a) * 0.13], [x + 0.16, y + Math.sin(a) * 0.05, Math.cos(a) * 0.05]], 0.013, 0.013, 6, 8), ALLOY);
+        d.barrel.add(
+          limb([[x - 0.12, y + Math.sin(a) * 0.05, Math.cos(a) * 0.05], [x, y + Math.sin(a) * 0.13, Math.cos(a) * 0.13], [x + 0.16, y + Math.sin(a) * 0.05, Math.cos(a) * 0.05]], 0.013, 0.013, 6, 8),
+          ALLOY
+        );
         d.barrel.add(ball(0.027, 9), ORANGE, { at: [x + 0.02, y + Math.sin(a) * 0.135, Math.cos(a) * 0.135] });
       }
       for (const [k, r] of [[-0.05, 0.1], [0.07, 0.115]]) d.barrel.add(ring(r, 0.01, 22), ALLOY, { at: [x + k, y, 0], rot: [0, 0, PI / 2] });
@@ -468,7 +496,8 @@ export const TRAPPER_LOOKS: Looks<TrapperTower, TrapperPart> = {
       const y = d.bulk + 0.1;
       d.head.add(ball(0.09, 18), VOID, { at: [0, y, 0] });
       d.head.add(ring(0.105, 0.012, 26), { ...WELL, glow: 3 }, { at: [0, y, 0], rot: [0.5, 0, 0] });
-      for (let i = 0; i < 4; i++) d.head.around(1, limb([[0.03, -0.14, 0], [0.13, 0, 0], [0.02, 0.15, 0]], 0.014, 0.014, 6, 9), i % 2 ? ORANGE : ALLOY, { radius: 0, at: [0, y, 0], start: (i * PI) / 2 });
+      for (let i = 0; i < 4; i++)
+        d.head.around(1, limb([[0.03, -0.14, 0], [0.13, 0, 0], [0.02, 0.15, 0]], 0.014, 0.014, 6, 9), i % 2 ? ORANGE : ALLOY, { radius: 0, at: [0, y, 0], start: (i * PI) / 2 });
       d.head.add(turned([[0, 0.14], [0.04, 0.15], [0.02, 0.22], [0, 0.25]], 12), TUNGSTEN, { at: [0, y, 0] });
     },
     "fast-cycle": (d) => {

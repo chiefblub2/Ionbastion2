@@ -74,7 +74,11 @@ export function runEvents(was: Run, is: Run): Tracked[] {
     const fit = (part: PartId, fitted: boolean): Tracked => ["part.fit", { tower, part, slot: PARTS[part].slot, fitted }];
     if (added.length) out.push(...added.map((p) => fit(p, true)));
     else if (!bought.length) out.push(...before.filter((p) => !after.includes(p)).map((p) => fit(p, false)));
-    const genome = is.twins?.[tower] !== was.twins?.[tower] ? is.twins?.[tower] : is.hybrids[tower] !== was.hybrids[tower] || !!is.potent?.includes(tower) !== !!was.potent?.includes(tower) ? is.hybrids[tower] : undefined;
+    const genome = is.twins?.[tower] !== was.twins?.[tower]
+      ? is.twins?.[tower]
+      : is.hybrids[tower] !== was.hybrids[tower] || !!is.potent?.includes(tower) !== !!was.potent?.includes(tower)
+      ? is.hybrids[tower]
+      : undefined;
     const step = genome && stepOf(was, tower, genome);
     if (genome && step) out.push(["mutation.buy", { tower, genome, step, price: splicePrice(was, tower, genome)!, left }]);
   }
@@ -85,7 +89,13 @@ export function runEvents(was: Run, is: Run): Tracked[] {
     if (is.phase !== "camp" && !was.campUsed) out.push(["camp.use", { used: "nothing", core, maxCore }]);
   }
   if (isOver(is) && !isOver(was))
-    out.push(["run.end", { won: is.phase === "won", builder: is.builder, races: is.races, act, column, missions: is.log.length - Number(is.phase === "lost"), difficulty: is.difficulty ?? 0, daily: !!is.daily, core: is.core, maxCore: is.maxCore, relics: is.relics, left }]);
+    out.push([
+      "run.end",
+      {
+        won: is.phase === "won", builder: is.builder, races: is.races, act, column, missions: is.log.length - Number(is.phase === "lost"),
+        difficulty: is.difficulty ?? 0, daily: !!is.daily, core: is.core, maxCore: is.maxCore, relics: is.relics, left,
+      },
+    ]);
   return out;
 }
 
@@ -187,7 +197,13 @@ export class Battle {
       }
       if (e.type === "wave") {
         const special = mission.specials?.find((w) => w.wave === e.wave - 1)?.kind;
-        out.push(["wave.start", { ...momentOf(this.game), wave: e.wave, fighting: true, ...(special && { special }), early, auto: auto && !early, waited: early ? 0 : round(now - this.ended, 1), towers: s.towers.length, drills: s.drills.length }]);
+        out.push([
+          "wave.start",
+          {
+            ...momentOf(this.game), wave: e.wave, fighting: true, ...(special && { special }), early, auto: auto && !early,
+            waited: early ? 0 : round(now - this.ended, 1), towers: s.towers.length, drills: s.drills.length,
+          },
+        ]);
         // The income of a wave starts at zero, unless it joins the one before.
         if (!early) this.base = { ...this.base, income: { drills: 0, kills: 0 } };
         this.open = true;
@@ -201,7 +217,10 @@ export class Battle {
       if (this.open) out.push(this.end(s.wave, won ? "cleared" : "lost", 0, now));
       out.push([
         "mission.end",
-        { ...momentOf(this.game), won, map: mission.map.id, waves: mission.waves.length, seconds: round(now - this.opened), kills: s.kills, mined: round(s.mined), drills: s.drills.length, dealt: rounded(s.dealt), towers: towerSums(s.towers) },
+        {
+          ...momentOf(this.game), won, map: mission.map.id, waves: mission.waves.length, seconds: round(now - this.opened), kills: s.kills,
+          mined: round(s.mined), drills: s.drills.length, dealt: rounded(s.dealt), towers: towerSums(s.towers),
+        },
       ]);
     }
     return out;

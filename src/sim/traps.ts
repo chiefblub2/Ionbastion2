@@ -94,7 +94,9 @@ export function moveTraps(game: Game, dt: number) {
       const step = Math.min(trap.roll, from, ROLL_SPEED * dt);
       trap.distance -= step;
       trap.roll -= step;
-      const met = walkers(game).filter((a) => !trap.cut.includes(a.id) && a.distance <= from + reach(a) && a.distance >= trap.distance - reach(a)).sort((a, b) => b.distance - a.distance || a.id - b.id);
+      const met = walkers(game)
+        .filter((a) => !trap.cut.includes(a.id) && a.distance <= from + reach(a) && a.distance >= trap.distance - reach(a))
+        .sort((a, b) => b.distance - a.distance || a.id - b.id);
       for (const alien of met) {
         if (!trap.count) break;
         trap.cut.push(alien.id);

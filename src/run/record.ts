@@ -89,7 +89,8 @@ export interface Receipt {
   counted: NonNullable<Run["counted"]>;
 }
 /** Whether two results tell of the same end; the day may differ when two tabs finish a run around midnight. */
-export const sameOutcome = (a: Result, b: Result) => ([a, b] as const).map((r) => JSON.stringify([r.won, r.missions, r.difficulty, r.core, r.maxCore, r.builder, r.races, !!r.daily])).every((text, _, [first]) => text === first);
+export const sameOutcome = (a: Result, b: Result) =>
+  ([a, b] as const).map((r) => JSON.stringify([r.won, r.missions, r.difficulty, r.core, r.maxCore, r.builder, r.races, !!r.daily])).every((text, _, [first]) => text === first);
 
 /** Adds what another version of the game has written into its own copy of the record. What is in both counts once. */
 export function absorb(record: RunRecord, other: RunRecord): RunRecord {
@@ -110,7 +111,16 @@ export const dayOf = (date: Date) => date.toISOString().slice(0, 10);
 export const dailySeed = (day: string) => Math.floor(streamOf(0, "daily", day)() * 2 ** 32);
 
 const isResult = (r: Result | undefined): r is Result =>
-  !!r && /^\d{4}-\d\d-\d\d$/.test(r.day) && !Number.isNaN(Date.parse(r.day)) && typeof r.won === "boolean" && [r.missions, r.core, r.maxCore].every(Number.isFinite) && Number.isInteger(r.difficulty) && r.difficulty >= 0 && r.difficulty <= MAX_DIFFICULTY && (r.builder === undefined || r.builder in BUILDERS) && (r.races === undefined || (Array.isArray(r.races) && r.races.every((x) => x in RACES)));
+  !!r
+    && /^\d{4}-\d\d-\d\d$/.test(r.day)
+    && !Number.isNaN(Date.parse(r.day))
+    && typeof r.won === "boolean"
+    && [r.missions, r.core, r.maxCore].every(Number.isFinite)
+    && Number.isInteger(r.difficulty)
+    && r.difficulty >= 0
+    && r.difficulty <= MAX_DIFFICULTY
+    && (r.builder === undefined || r.builder in BUILDERS)
+    && (r.races === undefined || (Array.isArray(r.races) && r.races.every((x) => x in RACES)));
 
 /** Reads a stored record and keeps whatever part of it is sound. */
 export function parseRecord(text: string | null): RunRecord {
