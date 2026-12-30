@@ -89,7 +89,10 @@ export function drill(level: number, coat: Finish): Design {
 
   // The pinions mesh with the rim: smaller, so faster.
   const pinion = new Parts().add(cyl(0.028, 0.028, 0.2, 10), STEEL, { at: [0, 0.29, 0] }).add(cyl(0.085, 0.085, 0.06, 18), COG, { at: [0, 0.345, 0] });
-  pinion.around(8, new BoxGeometry(0.045, 0.055, 0.04), teeth, { radius: 0.095, at: [0, 0.345, 0] }).add(cyl(0.045, 0.05, 0.05, 14), coat, { at: [0, 0.395, 0] }).add(cyl(0.028, 0.028, 0.02, 10), LAMP, { at: [0, 0.42, 0] });
+  pinion
+    .around(8, new BoxGeometry(0.045, 0.055, 0.04), teeth, { radius: 0.095, at: [0, 0.345, 0] })
+    .add(cyl(0.045, 0.05, 0.05, 14), coat, { at: [0, 0.395, 0] })
+    .add(cyl(0.028, 0.028, 0.02, 10), LAMP, { at: [0, 0.42, 0] });
   for (const a of motors) gears.push({ parts: pinion, at: [Math.cos(a) * 0.47, 0, Math.sin(a) * 0.47], move: (g, t) => void (g.rotation.y = t * TURN * 3.25) });
 
   return { base, head: new Parts(), barrel: new Parts(), headY: 0, barrelAt: [0, 0, 0], muzzle: 0, pitch: 0, recoil: 0, bores: [], bulk: 0, gears };

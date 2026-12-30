@@ -112,7 +112,11 @@ export function lead(game: Game, tower: Tower, stats: TowerLevel, spec: Squad, d
     if (!held) {
       // Towards the next alien that comes, never further than the tower's range; otherwise back to its post.
       // It falls back in front of a boss and keeps firing for as long as the tower's range allows.
-      const goal = boss ? Math.min(robot.to, Math.max(robot.distance, boss.distance + ALIENS[boss.kind].size + spec.reach * 0.7)) : next ? Math.max(robot.from, Math.min(robot.to, next.distance + reachOf(next))) : robot.post;
+      const goal = boss
+        ? Math.min(robot.to, Math.max(robot.distance, boss.distance + ALIENS[boss.kind].size + spec.reach * 0.7))
+        : next
+        ? Math.max(robot.from, Math.min(robot.to, next.distance + reachOf(next)))
+        : robot.post;
       const way = goal - robot.distance;
       if (boss || !target || !next) robot.distance += Math.max(-WALK * pass, Math.min(WALK * pass, way));
     }

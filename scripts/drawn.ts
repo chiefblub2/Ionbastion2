@@ -29,7 +29,10 @@ for (const [i, builder] of BUILDER_IDS.entries()) {
   const kinds = kindsIn(race.stages.flatMap((s) => s.waves));
   const towers = [...BUILDERS[builder].towers];
   const run = choose(homeRun(7, { builder, races: [race.id] }), 0);
-  const mission: Mission = { ...missionOf({ ...run, hybrids: Object.fromEntries(towers.slice(0, 4).map((t, k) => [t, (["chitin", "spore", "synapse"] as const)[k % 3]])) }), waves: [kinds.map((alien) => ({ alien, count: 1, interval: 1, delay: 1e6 }))] };
+  const mission: Mission = {
+    ...missionOf({ ...run, hybrids: Object.fromEntries(towers.slice(0, 4).map((t, k) => [t, (["chitin", "spore", "synapse"] as const)[k % 3]])) }),
+    waves: [kinds.map((alien) => ({ alien, count: 1, interval: 1, delay: 1e6 }))],
+  };
   const { lines, types } = await page.evaluate(({ mission, towers, kinds, boss }) => {
     const hook = (window as never as Hook).__xeno;
     hook.load(new (hook.game.constructor as new (m: Mission) => Game)(mission));
@@ -40,7 +43,9 @@ for (const [i, builder] of BUILDER_IDS.entries()) {
     s.core = 40;
     const { map } = game.mission;
     for (const d of s.deposits.slice(0, 3)) command({ type: "drill", x: d.x, y: d.y });
-    for (let y = 0; y < map.height; y++) for (let x = 0; x < map.width && s.towers.length < 24; x++) if (map.path.some((p) => Math.abs(p.x - x) + Math.abs(p.y - y) === 1)) command({ type: "build", tower: towers[s.towers.length % towers.length], x, y });
+    for (let y = 0; y < map.height; y++)
+      for (let x = 0; x < map.width && s.towers.length < 24; x++)
+        if (map.path.some((p) => Math.abs(p.x - x) + Math.abs(p.y - y) === 1)) command({ type: "build", tower: towers[s.towers.length % towers.length], x, y });
     s.towers.forEach((t, n) => n % 3 && command({ type: "upgrade", id: t.id }));
     command({ type: "wave" });
 
@@ -53,14 +58,21 @@ for (const [i, builder] of BUILDER_IDS.entries()) {
     };
     const hash = () => {
       const all: number[] = [];
-      type Any = { visible: boolean; matrixWorld: { elements: number[] }; count?: number; instanceMatrix?: { array: Float32Array }; geometry?: { attributes: Record<string, { array: Float32Array; isInstancedBufferAttribute?: boolean; itemSize: number }>; instanceCount?: number } };
+      type Any = {
+        visible: boolean;
+        matrixWorld: { elements: number[] };
+        count?: number;
+        instanceMatrix?: { array: Float32Array };
+        geometry?: { attributes: Record<string, { array: Float32Array; isInstancedBufferAttribute?: boolean; itemSize: number }>; instanceCount?: number }
+      };
       view.stage.scene.updateMatrixWorld(true);
       const add = (o: Any) => {
         if (!o.geometry) return;
         let n = bytes(2166136261, new Float32Array(o.matrixWorld.elements));
         if (o.instanceMatrix) n = bytes(n, o.instanceMatrix.array, o.count! * 64);
         const g = o.geometry;
-        for (const a of Object.values(g.attributes)) if (a.isInstancedBufferAttribute) n = bytes(n, a.array, Math.min(a.array.byteLength, o.count !== undefined ? o.count * a.itemSize * 4 : (g.instanceCount ?? 1 / 0) * a.itemSize * 4));
+        for (const a of Object.values(g.attributes))
+          if (a.isInstancedBufferAttribute) n = bytes(n, a.array, Math.min(a.array.byteLength, o.count !== undefined ? o.count * a.itemSize * 4 : (g.instanceCount ?? 1 / 0) * a.itemSize * 4));
         all.push(n);
       };
       view.stage.scene.traverseVisible(add as never);
@@ -71,7 +83,9 @@ for (const [i, builder] of BUILDER_IDS.entries()) {
     const lines: string[] = [];
     for (let f = 0; f < 1500; f++) {
       // The crowd comes in three groups, the boss with the last; it is hurt more and more, so everybody uses what they have.
-      if (f % 400 === 0) for (const [k, kind] of kinds.entries()) if (kind !== boss || f === 800) s.aliens.push({ id: s.nextId++, kind, hp: kind === boss ? 9e3 : 260, maxHp: kind === boss ? 12e3 : 400, distance: 3 + k * 0.8, pace: 1, act: 1 } as never);
+      if (f % 400 === 0)
+        for (const [k, kind] of kinds.entries())
+          if (kind !== boss || f === 800) s.aliens.push({ id: s.nextId++, kind, hp: kind === boss ? 9e3 : 260, maxHp: kind === boss ? 12e3 : 400, distance: 3 + k * 0.8, pace: 1, act: 1 } as never);
       if (f === 700) command({ type: "sell", id: s.towers[1].id });
       if (f === 200) view.preview(towers[0], { x: 3, y: 3 });
       if (f === 260) view.preview(undefined);

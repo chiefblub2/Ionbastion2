@@ -29,18 +29,39 @@ const rifts = meet(states["race-2"], "ember");
 states["map-rifts"] = rifts;
 states.boss = onPaper(rifts, (r) => r.column === 5 && r.phase === "map");
 states["camp-crew"] = { ...onPaper(rifts, (r) => r.phase === "camp"), relics: ["crew", "optics"], core: 9, genomes: { chitin: 3, spore: 2, synapse: 2 } };
-states["camp-second"] = { ...onPaper(rifts, (r) => r.phase === "camp"), hybrids: { railgun: "chitin", mortar: "chitin", arc: "synapse", flak: "spore" }, potent: ["mortar"], campUsed: "genomes", genomes: { chitin: 5, spore: 2, synapse: 3 } };
+states["camp-second"] = {
+  ...onPaper(rifts, (r) => r.phase === "camp"),
+  hybrids: { railgun: "chitin", mortar: "chitin", arc: "synapse", flak: "spore" },
+  potent: ["mortar"],
+  campUsed: "genomes",
+  genomes: { chitin: 5, spore: 2, synapse: 3 },
+};
 states["act-3"] = wayInto(3, 5);
 const hive = meet(takeRelic(states["act-3"], states["act-3"].offers[0]), "hive");
 states["map-hive"] = onPaper(hive, (r) => r.column === 1);
 states["boss-hive"] = onPaper(hive, (r) => r.column === 5 && r.phase === "map");
-states["camp-twin"] = { ...onPaper(hive, (r) => r.phase === "camp"), hybrids: { railgun: "chitin", mortar: "chitin", arc: "synapse", flak: "spore", cryo: "spore" }, potent: ["mortar", "arc"], twins: { arc: "spore", railgun: "synapse" }, genomes: { chitin: 4, spore: 7, synapse: 5 } };
+states["camp-twin"] = {
+  ...onPaper(hive, (r) => r.phase === "camp"),
+  hybrids: { railgun: "chitin", mortar: "chitin", arc: "synapse", flak: "spore", cryo: "spore" },
+  potent: ["mortar", "arc"],
+  twins: { arc: "spore", railgun: "synapse" },
+  genomes: { chitin: 4, spore: 7, synapse: 5 },
+};
 states.hive = states["hive-boss"] = { ...states["boss-hive"], column: 5, lane: 0, phase: "mission", swarm: {} };
 states["hive-mutants"] = { ...states.hive, swarm: { coldblood: 2, bloodlust: 2 } };
-states.twins = { ...states.hive, hybrids: { railgun: "chitin", mortar: "spore", arc: "synapse", acid: "chitin", flak: "spore", cryo: "synapse" }, potent: ["railgun", "mortar", "arc", "acid", "flak", "cryo"], twins: { railgun: "synapse", mortar: "chitin", arc: "spore", acid: "spore", flak: "synapse", cryo: "chitin" } };
+states.twins = {
+  ...states.hive,
+  hybrids: { railgun: "chitin", mortar: "spore", arc: "synapse", acid: "chitin", flak: "spore", cryo: "synapse" },
+  potent: ["railgun", "mortar", "arc", "acid", "flak", "cryo"],
+  twins: { railgun: "synapse", mortar: "chitin", arc: "spore", acid: "spore", flak: "synapse", cryo: "chitin" },
+};
 states.won = onPaper(rifts, (r) => r.phase === "won");
 states.rifts = states["rift-boss"] = { ...states.boss, column: 5, lane: 0, phase: "mission", swarm: { carapace: 2, overbrood: 1 } };
-states.second = { ...states.rifts, hybrids: { railgun: "chitin", mortar: "spore", arc: "synapse", acid: "chitin", flak: "spore", cryo: "synapse" }, potent: ["railgun", "mortar", "arc", "acid", "flak", "cryo"] };
+states.second = {
+  ...states.rifts,
+  hybrids: { railgun: "chitin", mortar: "spore", arc: "synapse", acid: "chitin", flak: "spore", cryo: "synapse" },
+  potent: ["railgun", "mortar", "arc", "acid", "flak", "cryo"],
+};
 states["level-4"] = { ...states.rifts, hybrids: {} };
 states["won-level"] = settle(record, { ...states.won, difficulty: 3, counted: undefined }, today).run;
 states["won-daily"] = { ...states.won, daily: today, counted: { daily: true } };
@@ -52,7 +73,8 @@ const INJECT: Record<string, string> = {
   mutants: `game.state.aliens = ["skitter", "mite", "gnawer", "broodsac", "mender", "bulwark", "burrower", "drifter"].map((kind, i) => ({ id: 900 + i, kind, hp: 9e5, maxHp: 9e5, distance: 15.4 + i * 1.12 + (kind === "burrower" ? 1.5 : 0), pace: 1, act: 1 })); const p = game.mission.map.path[19]; view.camera.look(p.x - 9.5, p.y - 6, 0.4, 0);`,
 };
 INJECT["mutants-heat"] = INJECT.mutants;
-const line = (kinds: string, gap: number, look: string) => `game.state.aliens = ${kinds}.map((kind, i) => ({ id: 900 + i, kind, hp: 9e5, maxHp: 9e5, distance: 6.4 - i * ${gap}, pace: 1, act: 1, ...(kind === "slagback" ? { crust: 9 } : {}) })); const p = game.mission.map.path[4]; view.camera.look(p.x - 9.5, p.y - 6, ${look});`;
+const line = (kinds: string, gap: number, look: string) =>
+  `game.state.aliens = ${kinds}.map((kind, i) => ({ id: 900 + i, kind, hp: 9e5, maxHp: 9e5, distance: 6.4 - i * ${gap}, pace: 1, act: 1, ...(kind === "slagback" ? { crust: 9 } : {}) })); const p = game.mission.map.path[4]; view.camera.look(p.x - 9.5, p.y - 6, ${look});`;
 INJECT.rifts = line('["cinderling", "slagback", "emberwing", "ashweaver"]', 1.15, "0.3, 0");
 INJECT["rift-boss"] = line('["tyrant"]', 1, "0.34, 0.2");
 INJECT["level-4"] = `["railgun", "mortar", "arc", "acid", "flak", "cryo"].forEach((kind, i) => { for (const level of [3, 4]) game.state.towers.push({ id: 100 + i * 9 + level, kind, x: 6 + i * 1.4, y: 3 + level * 1.1, level, cooldown: 0, spent: 0, priority: "first", damageDealt: 0, kills: 0 }); }); view.camera.look(0, 1, 0.36, 0.1);`;

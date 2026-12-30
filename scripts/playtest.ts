@@ -89,7 +89,9 @@ async function open(run?: Run) {
     page.evaluate((what) => {
       const { game } = (window as never as Hook).__xeno;
       const { map } = game.mission;
-      const spots = what === "ore" ? [...map.deposits] : map.cells.map((_, i) => ({ x: i % map.width, y: Math.floor(i / map.width) })).filter((p) => (what === "free" ? !game.blocked(p.x, p.y) : map.cells[p.y * map.width + p.x] === what));
+      const spots = what === "ore"
+        ? [...map.deposits]
+        : map.cells.map((_, i) => ({ x: i % map.width, y: Math.floor(i / map.width) })).filter((p) => (what === "free" ? !game.blocked(p.x, p.y) : map.cells[p.y * map.width + p.x] === what));
       const off = (p: { x: number; y: number }) => Math.abs(p.x - 8) + Math.abs(p.y - 5) * 1.6;
       const { x, y } = spots.sort((a, b) => off(a) - off(b))[0];
       return { x, y };
@@ -101,7 +103,8 @@ async function open(run?: Run) {
   };
   const visible = (q: string) => page.locator(q).isVisible();
   /** Waits for a hint; it follows the next picture, which may take a while with three windows at work. */
-  const hint = (text: RegExp) => page.waitForFunction((t) => [...document.querySelectorAll<HTMLElement>(".hud .lesson, .guide:not(.news)")].some((e) => e.checkVisibility() && new RegExp(t).test(e.innerText)), text.source);
+  const hint = (text: RegExp) =>
+    page.waitForFunction((t) => [...document.querySelectorAll<HTMLElement>(".hud .lesson, .guide:not(.news)")].some((e) => e.checkVisibility() && new RegExp(t).test(e.innerText)), text.source);
   /** Looks through what a mission brought, one step after the other, up to the relics. */
   const toRelics = async () => {
     while (await visible('[data-a="step"]')) await page.click('[data-a="step"]');
@@ -660,7 +663,10 @@ async function hive({ recorded, page, errors, reload, settle, state, click, find
   assert.equal(await page.locator(".runs td:first-child").count(), 3);
   step("the daily run counts once and can be shared");
   const of = await recorded();
-  assert.deepEqual(of("run.end").map((e) => [e.won, e.missions, e.difficulty, e.daily, e.builder, e.races.length]), [[true, 12, 0, false, "gunner", 3], [false, 0, 1, false, "gunner", 1], [false, 0, 0, true, "trapper", 1]]);
+  assert.deepEqual(
+    of("run.end").map((e) => [e.won, e.missions, e.difficulty, e.daily, e.builder, e.races.length]),
+    [[true, 12, 0, false, "gunner", 3], [false, 0, 1, false, "gunner", 1], [false, 0, 0, true, "trapper", 1]]
+  );
   assert.deepEqual(of("run.start").map((e) => [e.difficulty, e.daily]), [[1, false], [0, true], [0, true]]);
   assert.deepEqual(of("mutation.buy").map((e) => [e.genome, e.step]), [["spore", "add"]]);
   assert.equal(of("run.abandon").length, 0);
@@ -858,7 +864,10 @@ async function faults({ page, errors, reload, settle, state, click, find, step }
       const { view, game } = (window as never as Hook).__xeno;
       const { width, height } = game.mission.map;
       const { height: tall } = document.querySelector(".tools")!.getBoundingClientRect();
-      const covered = Array.from({ length: width * height }, (_, i) => view.project({ x: i % width, y: Math.floor(i / width) })).filter((p) => !document.elementFromPoint(p.x, p.y)?.closest(".board")).length;
+      const covered = Array.from(
+        { length: width * height },
+        (_, i) => view.project({ x: i % width, y: Math.floor(i / width) })
+      ).filter((p) => !document.elementFromPoint(p.x, p.y)?.closest(".board")).length;
       return { tall, covered };
     });
   };
@@ -1041,12 +1050,18 @@ function idsOf({ eventInfo: { runId, missionInstanceId } }: Entry) {
 async function attempts({ visit, step, faults, context }: Awaited<ReturnType<typeof visitor>>) {
   // The order in the link does not matter, and nothing in the values is changed.
   const utm = "utm_source=Facebok&utm_source=reddit&utm_medium=Paid+Social&utm_campaign=Weihnachten+%C3%96sterreich&utm_content=";
-  const one = await visit("?quality=low&utm_content=&utm_campaign=Weihnachten+%C3%96sterreich&utm_medium=Paid%20Social&utm_source=Facebok&utm_source=reddit&gclid=secret#token", "https://www.reddit.com/r/games");
+  const one = await visit(
+    "?quality=low&utm_content=&utm_campaign=Weihnachten+%C3%96sterreich&utm_medium=Paid%20Social&utm_source=Facebok&utm_source=reddit&gclid=secret#token",
+    "https://www.reddit.com/r/games"
+  );
   const landing = await one.only("session.start");
   assert.equal(landing.event, (await one.seen())[0].event);
   assert.deepEqual(landing.eventInfo.campaign, { source: "Facebok", medium: "Paid Social", name: "Weihnachten Österreich", content: "", utmQuery: utm });
   const { page: told } = landing.now;
-  assert.deepEqual(told, { fullUrl: `http://localhost:4180/?${utm}&quality=low`, hostname: "localhost", pathname: "/", queryString: `${utm}&quality=low`, referrerDomain: "reddit.com", title: "Ion Bastion 2: Xeno" });
+  assert.deepEqual(told, {
+    fullUrl: `http://localhost:4180/?${utm}&quality=low`, hostname: "localhost", pathname: "/", queryString: `${utm}&quality=low`,
+    referrerDomain: "reddit.com", title: "Ion Bastion 2: Xeno",
+  });
   // A tool that comes after the player has agreed still hears of the landing.
   assert.equal(await one.page.evaluate(() => {
     let late = 0;
@@ -1130,7 +1145,10 @@ async function attempts({ visit, step, faults, context }: Awaited<ReturnType<typ
   // Given up from within a mission.
   await three.click('.hud [data-a="menu"]', '[data-a="new"]', '[data-builder="trapper"]', '[data-a="start"]');
   const [, second] = await three.seen("run.abandon");
-  assert.deepEqual([second.now.run!.builder, !!second.now.mission, idsOf(second)], ["pilot", true, { runId: next.eventInfo.runId, missionInstanceId: (await three.seen("mission.start"))[0].eventInfo.missionInstanceId }]);
+  assert.deepEqual(
+    [second.now.run!.builder, !!second.now.mission, idsOf(second)],
+    ["pilot", true, { runId: next.eventInfo.runId, missionInstanceId: (await three.seen("mission.start"))[0].eventInfo.missionInstanceId }]
+  );
   await three.sound();
   step("a run given up is told as what it was");
   assert.deepEqual(faults, []);
@@ -1183,7 +1201,17 @@ async function others({ visit, step, faults, context }: Awaited<ReturnType<typeo
 
   // Recordings of the first version stay until they are deleted.
   await test.page.goto("http://localhost:4180/?quality=low");
-  await test.page.evaluate(() => localStorage.setItem("xeno:telemetry", JSON.stringify({ game: "ion-bastion-2-xeno", schema: 1, version: "0", state: {}, events: [{ event: "app.error", page: { fullUrl: "https://chiefblub2.github.io/Ionbastion2/?utm_source=Facebok" }, eventInfo: { time: Date.now(), message: "secret words" } }] })));
+  await test.page.evaluate(() =>
+    localStorage.setItem(
+      "xeno:telemetry",
+      JSON.stringify({
+        game: "ion-bastion-2-xeno",
+        schema: 1,
+        version: "0",
+        state: {},
+        events: [{ event: "app.error", page: { fullUrl: "https://chiefblub2.github.io/Ionbastion2/?utm_source=Facebok" }, eventInfo: { time: Date.now(), message: "secret words" } }],
+      })
+    ));
   const panel = await visit(`?telemetry&quality=low&utm_source=reddit`);
   await panel.page.click(".telemetry .chip");
   assert.match(await panel.page.locator(".telemetry .old").innerText(), /Version 1: 1 events/);
@@ -1200,7 +1228,10 @@ async function others({ visit, step, faults, context }: Awaited<ReturnType<typeo
   await panel.page.evaluate(() => {
     const real = window.matchMedia.bind(window);
     window.matchMedia = (q) => (q === "(pointer: coarse)" ? ({ matches: true } as MediaQueryList) : real(q));
-    Object.assign(navigator, { canShare: () => true, share: async ({ files }: { files: File[] }) => void Object.assign(window, { shared: [...((window as never as { shared?: string[] }).shared ?? []), await files[0].text()] }) });
+    Object.assign(navigator, {
+      canShare: () => true,
+      share: async ({ files }: { files: File[] }) => void Object.assign(window, { shared: [...((window as never as { shared?: string[] }).shared ?? []), await files[0].text()] }),
+    });
   });
   await panel.page.click(".telemetry .old button >> nth=0");
   await panel.page.click(".telemetry .save");
@@ -1305,7 +1336,10 @@ async function collectors({ visit, step, faults, context }: Awaited<ReturnType<t
     await click('[data-builder="gunner"]');
     const old = asked.filter((o) => before.includes(o.eventInfo.eventId));
     assert.deepEqual(old.map((o) => o.event), history === "all" ? [...past, "ui.click", "builder.view"] : past);
-    assert.deepEqual(asked.slice(old.length).map((o) => [o.event, o.eventInfo.builder ?? o.eventInfo.button]), ["trapper", "gunner"].flatMap((b) => [["ui.click", `builder:${b}`], ["builder.view", b]]));
+    assert.deepEqual(
+      asked.slice(old.length).map((o) => [o.event, o.eventInfo.builder ?? o.eventInfo.button]),
+      ["trapper", "gunner"].flatMap((b) => [["ui.click", `builder:${b}`], ["builder.view", b]])
+    );
     assert.equal(new Set(asked.map((o) => o.eventInfo.eventId)).size, asked.length);
     // The landing belongs to its own event.
     assert.deepEqual(asked.filter((o) => JSON.stringify(o).includes("utm_")).map((o) => o.event), past.slice(0, 1));
@@ -1376,7 +1410,13 @@ async function saves() {
       const get = <T>(r: IDBRequest<T>) => new Promise<T>((done) => (r.onsuccess = () => done(r.result)));
       const [receipts, record] = await Promise.all([get(tx.objectStore("receipts").getAll()), get(tx.objectStore("book").get("record"))]);
       db.close();
-      return { receipts: receipts.length, wins: (record as RunRecord).wins[0], runs: (record as RunRecord).runs.length, days: (record as RunRecord).runs.map((r) => r.day), pending: localStorage.getItem("xeno:pending") };
+      return {
+        receipts: receipts.length,
+        wins: (record as RunRecord).wins[0],
+        runs: (record as RunRecord).runs.length,
+        days: (record as RunRecord).runs.map((r) => r.day),
+        pending: localStorage.getItem("xeno:pending"),
+      };
     });
   const won: Run = { ...onPaper(homeRun(5), (r) => r.phase === "won"), runId: "R1" };
   const once = { receipts: 1, wins: 1, runs: 1, days: [new Date().toISOString().slice(0, 10)], pending: null };

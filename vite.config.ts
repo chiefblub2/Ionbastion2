@@ -6,7 +6,8 @@ const files = (): Plugin => ({
   apply: "build",
   transformIndexHtml: {
     order: "post",
-    handler: (_, { bundle }) => [{ tag: "script", attrs: { type: "application/json", id: "files" }, children: JSON.stringify(Object.keys(bundle ?? {}).filter((f) => !/\.(html|woff)$/.test(f)).sort()), injectTo: "body" }],
+    handler: (_, { bundle }) =>
+      [{ tag: "script", attrs: { type: "application/json", id: "files" }, children: JSON.stringify(Object.keys(bundle ?? {}).filter((f) => !/\.(html|woff)$/.test(f)).sort()), injectTo: "body" }],
   },
 });
 

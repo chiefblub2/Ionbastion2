@@ -42,4 +42,14 @@ for (let seed = first; seed <= last; seed++) {
     else run = camp(run, main);
   }
 }
-for (const key of Object.keys(rows).sort()) console.log(key.padEnd(20), "played", String(rows[key].n).padStart(3), "lost", String(rows[key].lost).padStart(2), "core lost", (rows[key].leak / rows[key].n).toFixed(1).padStart(4), rows[key].waves.length ? `by wave ${rows[key].waves.map((w) => (w / rows[key].n).toFixed(1)).join(" ")}` : "");
+for (const key of Object.keys(rows).sort())
+  console.log(
+    key.padEnd(20),
+    "played",
+    String(rows[key].n).padStart(3),
+    "lost",
+    String(rows[key].lost).padStart(2),
+    "core lost",
+    (rows[key].leak / rows[key].n).toFixed(1).padStart(4),
+    rows[key].waves.length ? `by wave ${rows[key].waves.map((w) => (w / rows[key].n).toFixed(1)).join(" ")}` : ""
+  );

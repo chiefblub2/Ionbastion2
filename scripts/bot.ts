@@ -54,7 +54,10 @@ function demand(mission: Mission, wave: number): Record<TowerKind, number> {
   const ground = 1 - air / all;
   // A hybrid is worth more, a resisted damage type less.
   const factor = (k: TowerKind) => damageFactor(mission.swarm, TOWERS[k].type ?? "kinetic", pierceOf(mission, { kind: k })) ** 2 * (mission.hybrids?.[k] ? 1.3 : 1);
-  const want: Record<Role, number> = { lead: 1, shock: 0.4 + crowd / all, air: (air / all) * 2, acid: ground * 0.5 + (armored / all) * 1.5, blast: ground * (0.5 + crowd / all / 2), slow: 0.35 + veiled / all };
+  const want: Record<Role, number> = {
+    lead: 1, shock: 0.4 + crowd / all, air: (air / all) * 2, acid: ground * 0.5 + (armored / all) * 1.5, blast: ground * (0.5 + crowd / all / 2),
+    slow: 0.35 + veiled / all,
+  };
   // A builder whose first tower cannot hit flyers needs more against them.
   if (!TOWERS[towerFor(mission.builder ?? "gunner", "lead")].targets.includes("air")) {
     want.lead *= ground;
@@ -98,7 +101,8 @@ export function play(mission: Mission, plan: Plan) {
       const inside = ([a, b]: readonly number[]) => a <= i / 2 && i / 2 <= b;
       return fire.reduce((sum, f) => sum + (f.spans.some(inside) ? f.worth : 0), 0) * (cold.some(inside) ? 0.2 : 1);
     });
-    const value = (c: { x: number; y: number }) => coverage(map, c, TOWERS[slow].levels[0].range + 0.3).reduce((sum, [a, b]) => sum + worth.slice(Math.ceil(a * 2), Math.floor(b * 2) + 1).reduce((x, y) => x + y, 0), 0);
+    const value = (c: { x: number; y: number }) =>
+      coverage(map, c, TOWERS[slow].levels[0].range + 0.3).reduce((sum, [a, b]) => sum + worth.slice(Math.ceil(a * 2), Math.floor(b * 2) + 1).reduce((x, y) => x + y, 0), 0);
     return best[slow].filter((c) => !game.blocked(c.x, c.y)).map((c) => ({ c, v: value(c) })).sort((a, b) => b.v - a.v)[0]?.c;
   };
   /** For towers that link: a cell that covers much and brings links, for pylons one across the path from another. */

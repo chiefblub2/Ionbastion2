@@ -16,7 +16,18 @@ const SPOT = { x: 5, y: 0 };
 const THERE = 6.4;
 /** A tower beside a target that never dies: it stands still, or walks past the tower again and again. */
 function range(tower: TowerKind, walks: boolean, over: Partial<Mission> = {}) {
-  const game = new Game({ id: "t", name: "T", map, ore: 1e6, core: 50, hpGrowth: 0, maxLevel: 4, builder: builderOf(tower), waves: [[{ alien: "skitter", count: 1, interval: 1, delay: 9999 }]], ...over });
+  const game = new Game({
+    id: "t",
+    name: "T",
+    map,
+    ore: 1e6,
+    core: 50,
+    hpGrowth: 0,
+    maxLevel: 4,
+    builder: builderOf(tower),
+    waves: [[{ alien: "skitter", count: 1, interval: 1, delay: 9999 }]],
+    ...over,
+  });
   const build = () => (game.command({ type: "build", tower, ...SPOT }) as { ok: true; id: number }).id;
   const kind: AlienKind = TOWERS[tower].targets.includes("ground") ? "gnawer" : "drifter";
   const events: GameEvent[] = [];
@@ -44,7 +55,10 @@ test("a wait hands on what it ran over, and being ready saves nothing up", () =>
 });
 
 /** What tells a shot, for towers that fire at their interval whenever they have a target. */
-const SHOT = { rail: "rail", shell: "launch", chain: "arc", spray: "spray", burst: "burst", frost: "frost", saw: "saw", harpoon: "harpoon", pull: "pull", pulse: "pulse", beam: "beam", relay: "relay" } as const;
+const SHOT = {
+  rail: "rail", shell: "launch", chain: "arc", spray: "spray", burst: "burst", frost: "frost", saw: "saw", harpoon: "harpoon", pull: "pull", pulse: "pulse",
+  beam: "beam", relay: "relay",
+} as const;
 const shotOf = (kind: TowerKind) => SHOT[TOWERS[kind].levels[0].attack.kind as keyof typeof SHOT];
 
 test("towers fire as often as their card says, with every level and part", () => {

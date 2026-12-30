@@ -163,7 +163,8 @@ function track(run: Run) {
 
 /** What decides between two missions; the mutations in words and the aliens only when asked for (`details`). */
 function stopCard(run: Run, stop: Stop, lane: number, icon: Icon, details: boolean) {
-  if (stop.kind === "camp") return `<article class="panel stop"><h2>Camp</h2><p>${run.relics.includes("crew") ? `Repair the core (+${repairOf(run)} HP) and take ${genomes(run)}.` : `Choose one: repair the core (+${repairOf(run)} HP) or take ${genomes(run)}.`}</p><button class="go" data-choose="${lane}">Enter camp</button></article>`;
+  if (stop.kind === "camp")
+    return `<article class="panel stop"><h2>Camp</h2><p>${run.relics.includes("crew") ? `Repair the core (+${repairOf(run)} HP) and take ${genomes(run)}.` : `Choose one: repair the core (+${repairOf(run)} HP) or take ${genomes(run)}.`}</p><button class="go" data-choose="${lane}">Enter camp</button></article>`;
   const { waves, specials } = wavesOf(run, stop.stage, lane);
   const kinds = [...new Set(waves.flat().map((g) => g.alien))] as AlienKind[];
   const swarm = forecast(run, stop);
@@ -217,7 +218,8 @@ const REWARD: Record<RewardStep, (run: Run, icon: Icon) => string> = {
     <section class="panel note next-act">${[...ACTS[run.act].news, "Tougher aliens and more ore."].map((n) => `<p>${n}</p>`).join("")}</section>`,
   relic: (run) => {
     const strong = run.phase === "act";
-    if (!run.offers.length) return `<h1>Relics not available</h1><p class="lead">The relics of this mission can't be restored. Your rewards are safe.</p><button class="go" data-a="renew">${canRenew(run) ? "Get new relics" : "Continue without a relic"}</button>`;
+    if (!run.offers.length)
+      return `<h1>Relics not available</h1><p class="lead">The relics of this mission can't be restored. Your rewards are safe.</p><button class="go" data-a="renew">${canRenew(run) ? "Get new relics" : "Continue without a relic"}</button>`;
     return `<h1>Choose a ${strong ? "strong " : ""}relic</h1><p class="lead">${strong ? "Strong relics change a rule. Active for the rest of the run." : "Active for the rest of the run."}</p>
     <div class="choices${strong ? " strong" : ""}">${run.offers.map((r) => `<button class="panel relic" data-relic="${r}"><b>${RELICS[r].name}</b><span>${RELICS[r].text}</span></button>`).join("")}</div>`;
   },
@@ -293,7 +295,8 @@ function historyHtml({ record }: Keep) {
 
 /** `asking`: the action that waits for its new key. */
 function keysHtml(keymap: Keymap, asking?: Action, refused?: boolean) {
-  const row = (a: Action) => `<li><span>${actionText(a)}</span><button class="${a === asking ? "asking" : ""}" data-key="${a}" aria-label="${actionText(a)}: ${a === asking ? "press the new key" : keymap.html(a)}">${a === asking ? "Press a key" : keymap.html(a)}</button></li>`;
+  const row = (a: Action) =>
+    `<li><span>${actionText(a)}</span><button class="${a === asking ? "asking" : ""}" data-key="${a}" aria-label="${actionText(a)}: ${a === asking ? "press the new key" : keymap.html(a)}">${a === asking ? "Press a key" : keymap.html(a)}</button></li>`;
   return `${back}<div class="page"><h1>Controls</h1><p class="lead${refused ? " bad" : ""}" role="status">${refused ? "This key can't be used. Press another one." : "Select a key to change it. Esc cancels."}</p>
     <div class="keys">${GROUPS.map(([title, list]) => `<section class="panel"><h3>${title}</h3><ul>${list.map(row).join("")}</ul></section>`).join("")}</div>
     <button class="again" data-a="usual-keys">Reset to default</button></div>`;
@@ -577,7 +580,13 @@ export class Screens {
     const title = !run || this.screen === "title";
     this.root.className = `screen${title && this.page === "title" ? " title" : ""}`;
     if (this.page !== "title") {
-      this.root.innerHTML = this.page === "new" ? newHtml({ ...keep, difficulty: this.chosen() }, open, this.icon) : this.page === "daily" ? dailyHtml(keep, open, this.icon) : this.page === "keys" ? keysHtml(this.actions.keymap, this.asking, this.refused) : historyHtml(keep);
+      this.root.innerHTML = this.page === "new"
+        ? newHtml({ ...keep, difficulty: this.chosen() }, open, this.icon)
+        : this.page === "daily"
+        ? dailyHtml(keep, open, this.icon)
+        : this.page === "keys"
+        ? keysHtml(this.actions.keymap, this.asking, this.refused)
+        : historyHtml(keep);
       return;
     }
     if (title || !run) {

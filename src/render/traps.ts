@@ -26,7 +26,8 @@ export class TrapView {
   private one = new Vector3(1, 1, 1);
 
   constructor() {
-    for (const kind of Object.keys(SHAPES) as Solid[]) this.flocks[kind] = new Flock(this.group, (cache[kind] ??= shared(SHAPES[kind]().build())), SOLID, ROOM, { castShadow: true, receiveShadow: true });
+    for (const kind of Object.keys(SHAPES) as Solid[])
+      this.flocks[kind] = new Flock(this.group, (cache[kind] ??= shared(SHAPES[kind]().build())), SOLID, ROOM, { castShadow: true, receiveShadow: true });
   }
 
   begin() {

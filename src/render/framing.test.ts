@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { framing } from "./framing";
 
 const SIZE = 100;
-const block = (x: number, y: number, w: number, h: number) => Array.from({ length: SIZE * SIZE }, (_, i) => Number(i % SIZE >= x && i % SIZE < x + w && Math.floor(i / SIZE) >= y && Math.floor(i / SIZE) < y + h));
+const block = (x: number, y: number, w: number, h: number) =>
+  Array.from({ length: SIZE * SIZE }, (_, i) => Number(i % SIZE >= x && i % SIZE < x + w && Math.floor(i / SIZE) >= y && Math.floor(i / SIZE) < y + h));
 
 describe("framing", () => {
   it("shows a small and a large block of the same shape equally large", () => {

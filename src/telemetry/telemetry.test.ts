@@ -174,7 +174,10 @@ test("a landing is told with its campaign and page before there is a game", () =
   expect(check(entry)).toEqual([]);
   expect(entry.event).toBe("session.start");
   expect(entry.eventInfo.campaign).toEqual({ source: "Facebok", medium: "Paid Social", name: "Weihnachten Österreich", utmQuery: UTM });
-  const page = { hostname: "chiefblub2.github.io", pathname: "/Ionbastion2/", title: "Ion Bastion 2: Xeno", referrerDomain: "reddit.com", queryString: `${UTM}&quality=low`, fullUrl: `${LIVE}?${UTM}&quality=low` };
+  const page = {
+    hostname: "chiefblub2.github.io", pathname: "/Ionbastion2/", title: "Ion Bastion 2: Xeno", referrerDomain: "reddit.com", queryString: `${UTM}&quality=low`,
+    fullUrl: `${LIVE}?${UTM}&quality=low`,
+  };
   expect(entry.page).toEqual(page);
   const layer = adobe();
   expect(layer.getState!("page")).toEqual(page);
@@ -242,7 +245,12 @@ function raw(schema: 1 | 2): Recording {
   ];
   return { game: "ion-bastion-2-xeno", schema, version: "0", state: { page, app: { screen: "title" } }, events: events as never };
 }
-const store = (kept: Record<string, string> = {}) => ({ kept, getItem: (k: string) => kept[k] ?? null, setItem: (k: string, v: string) => void (kept[k] = v), removeItem: (k: string) => void delete kept[k] });
+const store = (kept: Record<string, string> = {}) => ({
+  kept,
+  getItem: (k: string) => kept[k] ?? null,
+  setItem: (k: string, v: string) => void (kept[k] = v),
+  removeItem: (k: string) => void delete kept[k],
+});
 const silent = (text: string) => SECRETS.filter((s) => text.includes(s));
 
 test.each([1, 2] as const)("a file of version %i says nothing about where the player came from, nor the words of an error", async (schema) => {

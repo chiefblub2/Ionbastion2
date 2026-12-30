@@ -11,7 +11,13 @@ import "./sound-board.css";
 
 /** Development page (`/sounds.html`, not part of the build): every sound, and a crowded battle played by the real simulation. */
 const GROUPS: [title: string, ids: SoundId[]][] = [
-  ["Towers", ["rail", "launch", "blast", "arc", "spray", "burst", "frost", "saw", "cut", "lay", "gate", "vent", "harpoon", "pull", "takeoff", "strafe", "drop", "clamp", "douse", "missile", "tow", "pulse", "beam", "relay", "rifle", "flame", "baton", "chomp", "bulwark", "deploy", "wreck", "acid-burst"]],
+  [
+    "Towers",
+    [
+      "rail", "launch", "blast", "arc", "spray", "burst", "frost", "saw", "cut", "lay", "gate", "vent", "harpoon", "pull", "takeoff", "strafe", "drop",
+      "clamp", "douse", "missile", "tow", "pulse", "beam", "relay", "rifle", "flame", "baton", "chomp", "bulwark", "deploy", "wreck", "acid-burst",
+    ],
+  ],
   ["Hybrids", ["chitin", "spore", "synapse"]],
   ["Aliens", ["death-small", "death-medium", "death-large", "spores", "bite", "brood"]],
   ["Hive Matriarch", ["screech", "phase", "death-boss"]],
@@ -107,7 +113,12 @@ export function mount(root: HTMLElement, texts: Texts = TEXTS, old?: { one: Part
     el("p", texts.intro),
     el("ul", "", row(texts.battle, () => { const m = open(); fight((s) => m.play(s.cues, pan)); }, old && (() => fight((s) => old.events(s.events))))),
     ...GROUPS.map(([title, ids]) =>
-      el("section", "", el("h2", texts.groups?.[title] ?? title), el("ul", "", ...ids.map((id) => row(texts.names?.[id] ?? id, () => { running++; open().play([{ id }], pan); }, old?.one[id] && (() => { running++; old.one[id]!(); }))))),
+      el(
+        "section",
+        "",
+        el("h2", texts.groups?.[title] ?? title),
+        el("ul", "", ...ids.map((id) => row(texts.names?.[id] ?? id, () => { running++; open().play([{ id }], pan); }, old?.one[id] && (() => { running++; old.one[id]!(); }))))
+      ),
     ),
   );
   // The first gesture anywhere starts computing, so the sounds are ready soon.
@@ -141,5 +152,15 @@ async function measure(towers = 40, rate = RATE, seconds = 12) {
     jump = Math.max(jump, Math.abs(l[i] - l[i - 1]));
   }
   const round = (v: number) => Math.round(v * 10) / 10;
-  return { computeMs: Math.round(computed), cues: voices, sounds: SOUND_IDS.length, groups: Object.keys(RECIPES).length === GROUPS.flatMap((g) => g[1]).length, peak: round(peak * 100) / 100, jump: round(jump * 100) / 100, left: round(rms(l)), right: round(rms(r)), perSecond: Array.from({ length: seconds }, (_, s) => round(rms(l, s * rate, (s + 1) * rate))) };
+  return {
+    computeMs: Math.round(computed),
+    cues: voices,
+    sounds: SOUND_IDS.length,
+    groups: Object.keys(RECIPES).length === GROUPS.flatMap((g) => g[1]).length,
+    peak: round(peak * 100) / 100,
+    jump: round(jump * 100) / 100,
+    left: round(rms(l)),
+    right: round(rms(r)),
+    perSecond: Array.from({ length: seconds }, (_, s) => round(rms(l, s * rate, (s + 1) * rate))),
+  };
 }

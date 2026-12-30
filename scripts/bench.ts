@@ -22,14 +22,20 @@ const race = words.find((w) => w in RACES) as RaceId | undefined;
 const [quality = "high", mission] = words.filter((w) => w !== builder && w !== race);
 const towers = [...BUILDERS[builder ?? "gunner"].towers];
 /** The usual crowd for the Gunner against the Colony, so older numbers stay comparable. */
-const aliens = race ? kindsIn(RACES[race].stages.flatMap((s) => s.waves)).filter((k) => k !== RACES[race].boss) : (["skitter", "mite", "gnawer", "drifter", "mite", "broodsac", "skitter", "bulwark"] as const);
+const aliens = race
+  ? kindsIn(RACES[race].stages.flatMap((s) => s.waves)).filter((k) => k !== RACES[race].boss)
+  : (["skitter", "mite", "gnawer", "drifter", "mite", "broodsac", "skitter", "bulwark"] as const);
 if (quality === "leak") {
   await (await import("./leak")).checkLeaks();
   process.exit();
 }
 const browser = await launch();
 const page = await browser.newPage({ viewport: { width: 960, height: 540 } });
-const run = { ...choose(homeRun(1, { builder, ...(race && { races: [race] }) }), 0), swarm: { plating: 3, heatscale: 2, frenzy: 2, regrowth: 1 }, hybrids: Object.fromEntries(towers.map((t, i) => [t, (["chitin", "spore", "synapse"] as const)[i % 3]])) };
+const run = {
+  ...choose(homeRun(1, { builder, ...(race && { races: [race] }) }), 0),
+  swarm: { plating: 3, heatscale: 2, frenzy: 2, regrowth: 1 },
+  hybrids: Object.fromEntries(towers.map((t, i) => [t, (["chitin", "spore", "synapse"] as const)[i % 3]])),
+};
 await page.addInitScript((text) => localStorage.setItem("xeno:run", text), JSON.stringify(run));
 await page.goto(`${process.env.GAME ?? "http://localhost:4180/"}?quality=${quality}${mission ? `&mission=${mission}` : ""}`);
 await page.waitForFunction("window.__xeno");
@@ -84,7 +90,10 @@ const result = await page.evaluate(({ towers, aliens, settle }) => {
     times.push(performance.now() - t);
   }
   if (s.status !== "wave") throw new Error("the fight is over, nothing was measured");
-  return { aliens: s.aliens.length, "sim ms per tick": middle(sim), "view script ms per frame": middle(draw), "slowest of 20": draw[Math.floor(frames * 0.95)], "picture ms": times.sort((a, b) => a - b)[3], "draw calls": calls, triangles };
+  return {
+    aliens: s.aliens.length, "sim ms per tick": middle(sim), "view script ms per frame": middle(draw), "slowest of 20": draw[Math.floor(frames * 0.95)],
+    "picture ms": times.sort((a, b) => a - b)[3], "draw calls": calls, triangles,
+  };
 }, { towers, aliens: [...aliens], settle: builder || race ? 90 : 0 });
 console.log(quality, builder ?? "", race ?? "", result);
 await browser.close();

@@ -49,7 +49,21 @@ export interface StopInfo {
 /** Every event of the game with its details (`eventInfo`). `docs/data-layer.md` explains them; `events.test.ts` compares the two. */
 export interface Events {
   /* Where players stop */
-  "session.start": { schema: number; version: string; returning: boolean; runs: number; reload: boolean; installed: boolean; width: number; height: number; pixelRatio: number; touch: boolean; calm: boolean; quality: QualityLevel; /** From the link the player came with. */ campaign?: Campaign };
+  "session.start": {
+    schema: number;
+    version: string;
+    returning: boolean;
+    runs: number;
+    reload: boolean;
+    installed: boolean;
+    width: number;
+    height: number;
+    pixelRatio: number;
+    touch: boolean;
+    calm: boolean;
+    quality: QualityLevel;
+    /** From the link the player came with. */ campaign?: Campaign
+  };
   "session.pause": { screen: ScreenName; seconds: number };
   "session.resume": { screen: ScreenName; seconds: number };
   "screen.view": { screen: ScreenName; from?: ScreenName; /** Spent on the screen before. */ seconds: number };
@@ -58,12 +72,35 @@ export interface Events {
 
   /* Balance: runs and missions */
   "run.start": { seed: number; builder: BuilderId; difficulty: number; daily: boolean; first: boolean };
-  "run.end": { won: boolean; builder: BuilderId; races: RaceId[]; act: number; column: number; missions: number; difficulty: number; daily: boolean; core: number; maxCore: number; relics: RelicKind[]; left: Record<Genome, number> };
+  "run.end": {
+    won: boolean;
+    builder: BuilderId;
+    races: RaceId[];
+    act: number;
+    column: number;
+    missions: number;
+    difficulty: number;
+    daily: boolean;
+    core: number;
+    maxCore: number;
+    relics: RelicKind[];
+    left: Record<Genome, number>
+  };
   /** A builder is looked at on the page for a new run; `run.start` says who plays. */
   "builder.view": { builder: BuilderId; offered: BuilderId[]; daily: boolean };
   "race.choose": { race: RaceId; offered: RaceId[]; act: number };
   "mission.choose": StopInfo & { act: number; column: number; offered: StopInfo[] };
-  "mission.start": { map: string; act: number; column: number; elite: boolean; boss: boolean; waves: number; ore: number; core: number; /** The game was updated while the mission was open, so it starts over. */ again: boolean };
+  "mission.start": {
+    map: string;
+    act: number;
+    column: number;
+    elite: boolean;
+    boss: boolean;
+    waves: number;
+    ore: number;
+    core: number;
+    /** The game was updated while the mission was open, so it starts over. */ again: boolean
+  };
   "mission.end": Moment & {
     won: boolean;
     map: string;
@@ -123,7 +160,15 @@ export interface Events {
   /* Technology */
   "app.ready": { ms: number; quality: QualityLevel };
   /** Pictures while a wave was running. */
-  "performance.summary": { quality: QualityLevel; frames: number; average: number; /** 95 of 100 pictures took at most this many milliseconds. */ p95: number; worst: number; aliens: number; towers: number };
+  "performance.summary": {
+    quality: QualityLevel;
+    frames: number;
+    average: number;
+    /** 95 of 100 pictures took at most this many milliseconds. */ p95: number;
+    worst: number;
+    aliens: number;
+    towers: number
+  };
   "quality.change": { from: QualityLevel; to: QualityLevel };
   "app.error": {
     message: string;
@@ -138,10 +183,16 @@ export interface Events {
 export type EventName = keyof Events;
 
 /** Events nobody pressed anything for: they do not say `input`. */
-export const BY_ITSELF: ReadonlySet<EventName> = new Set<EventName>(["session.start", "session.pause", "session.resume", "screen.view", "run.end", "mission.start", "mission.end", "wave.end", "drill.lost", "hint.show", "workshop.close", "app.ready", "app.error", "performance.summary"]);
+export const BY_ITSELF: ReadonlySet<EventName> = new Set<EventName>([
+  "session.start", "session.pause", "session.resume", "screen.view", "run.end", "mission.start", "mission.end", "wave.end", "drill.lost", "hint.show",
+  "workshop.close", "app.ready", "app.error", "performance.summary",
+]);
 
 /** Events about the page or its menus. While a menu outside the run is open they belong to no run. */
-export const GENERAL: ReadonlySet<EventName> = new Set<EventName>(["session.start", "session.pause", "session.resume", "screen.view", "ui.click", "builder.view", "hint.show", "hint.skip", "hint.reset", "app.ready", "app.error"]);
+export const GENERAL: ReadonlySet<EventName> = new Set<EventName>([
+  "session.start", "session.pause", "session.resume", "screen.view", "ui.click", "builder.view", "hint.show", "hint.skip", "hint.reset", "app.ready",
+  "app.error",
+]);
 export const OUTSIDE: ReadonlySet<ScreenName> = new Set<ScreenName>(["title", "new", "daily", "history", "keys"]);
 
 /** Events that only happen in a mission, and those that only happen in a run. */
@@ -179,5 +230,13 @@ export interface Context {
     parts: Partial<Record<TowerKind, PartId[]>>;
   };
   /** Absent outside a mission. */
-  mission?: { map: string; act: number; column: number; elite: boolean; boss: boolean; /** Mutations of the aliens and their level. */ aliens: Partial<Record<MutationKind, number>>; kinds: AlienKind[] };
+  mission?: {
+    map: string;
+    act: number;
+    column: number;
+    elite: boolean;
+    boss: boolean;
+    /** Mutations of the aliens and their level. */ aliens: Partial<Record<MutationKind, number>>;
+    kinds: AlienKind[]
+  };
 }

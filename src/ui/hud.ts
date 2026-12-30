@@ -272,7 +272,11 @@ export class Hud {
     const { difficulty = 0 } = this.run;
     const aliens =
       group(difficultyName(difficulty), rulesTo(difficulty).map((text) => `<li><b>${text}</b></li>`)) +
-      group("Aliens", MUTATION_KINDS.filter((k) => swarm[k]).map((k) => `<li><b>${mutationText(k, swarm[k]!)}</b><small>${mutationName(k, swarm[k]!)}</small></li>`), towersHtml(this.game.mission, this.icon)) +
+      group(
+        "Aliens",
+        MUTATION_KINDS.filter((k) => swarm[k]).map((k) => `<li><b>${mutationText(k, swarm[k]!)}</b><small>${mutationName(k, swarm[k]!)}</small></li>`),
+        towersHtml(this.game.mission, this.icon)
+      ) +
       group("Special waves", specials.map((w) => `<li><b>${specialText(w)}</b></li>`));
     return (
       (aliens && `<div>${aliens}</div>`) +
@@ -423,7 +427,11 @@ export class Hud {
     const had = this.game.mission.swarm?.[kind] ?? 0;
     const level = Math.min(MAX_MUTATION, had + 1);
     const shares = sharesOf(dealt);
-    this.html("learns", el(this.root, ".learns"), `${damageShares(shares)}Most damage: <b class="dmg ${top}">${top}</b>. Aliens ${level === had ? `already have max ${top} resistance` : `gain ${top} resistance next mission`}.`);
+    this.html(
+      "learns",
+      el(this.root, ".learns"),
+      `${damageShares(shares)}Most damage: <b class="dmg ${top}">${top}</b>. Aliens ${level === had ? `already have max ${top} resistance` : `gain ${top} resistance next mission`}.`
+    );
     this.html("learning", bar, damageBar(shares));
   }
 
@@ -488,7 +496,8 @@ export class Hud {
         current.map(([label, value]) => row(label, value, later.get(label))).join("") +
         [...later].filter(([label]) => !current.some(([l]) => l === label)).map(([label, value]) => row(label, "0", value)).join("") +
         row("Kills", String(unit.kills));
-      if (!["frost", "mines", "pull", "stasis"].includes(now.attack.kind)) extra += `<div class="seg" role="group" aria-label="Target priority" title="Target priority (${this.keymap.html("priority")})">${PRIORITIES.map((p) => `<button data-priority="${p}" data-id="${unit.id}" class="${unit.priority === p ? "on" : ""}">${PRIORITY_NAMES[p]}</button>`).join("")}</div>`;
+      if (!["frost", "mines", "pull", "stasis"].includes(now.attack.kind))
+        extra += `<div class="seg" role="group" aria-label="Target priority" title="Target priority (${this.keymap.html("priority")})">${PRIORITIES.map((p) => `<button data-priority="${p}" data-id="${unit.id}" class="${unit.priority === p ? "on" : ""}">${PRIORITY_NAMES[p]}</button>`).join("")}</div>`;
     } else {
       const deposit = depositAt(state, unit.x, unit.y)!;
       const up = unit.level < top ? DRILL[unit.level] : undefined;
@@ -502,7 +511,8 @@ export class Hud {
         row("Ore per minute", rate(unit.level), up && rate(unit.level + 1)) +
         row("Ore left", `${deposit.left}/${deposit.total}`, more ? `+${more}` : undefined) +
         row("HP", `${Math.max(0, unit.hp)}/${drillMaxHp(mission, unit)}`, up && String(drillMaxHp(mission, { ...unit, level: unit.level + 1 })));
-      if (unit.hp < drillMaxHp(mission, unit)) extra = `<button class="act" data-a="repair" data-id="${unit.id}" title="Repair (${this.keymap.html("repair")})">Repair <b>${repairPrice(mission, unit)}</b></button>`;
+      if (unit.hp < drillMaxHp(mission, unit))
+        extra = `<button class="act" data-a="repair" data-id="${unit.id}" title="Repair (${this.keymap.html("repair")})">Repair <b>${repairPrice(mission, unit)}</b></button>`;
     }
     this.html(
       "card",

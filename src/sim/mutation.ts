@@ -63,7 +63,9 @@ export interface Genes {
   /** Fitted weapon parts, in the order of their slots. */
   parts?: PartId[];
 }
-export const genesOf = ({ hybrids, potent, twins, parts }: Pick<Mission, "hybrids" | "potent" | "twins" | "parts">, kind: TowerKind): Genes => ({ genome: hybrids?.[kind], second: potent?.includes(kind), twin: twins?.[kind], parts: parts?.[kind] });
+export const genesOf = ({ hybrids, potent, twins, parts }: Pick<Mission, "hybrids" | "potent" | "twins" | "parts">, kind: TowerKind): Genes => ({
+  genome: hybrids?.[kind], second: potent?.includes(kind), twin: twins?.[kind], parts: parts?.[kind],
+});
 
 /** All its genomes: the first at its level, a second one at level I. */
 export function graftsOf(mission: Pick<Mission, "hybrids" | "potent" | "twins">, kind: TowerKind): Graft[] {

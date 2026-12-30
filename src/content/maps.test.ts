@@ -20,5 +20,6 @@ test.each([
 });
 
 test("every map has deposits of different worth", () => {
-  for (const missions of HOMES.map((_, i) => stagesOf(i + 1))) for (const { map } of missions) expect(new Set(map.deposits.map((d) => depositSize(pathDistance(map, d)))).size, map.name).toBeGreaterThan(1);
+  for (const missions of HOMES.map((_, i) => stagesOf(i + 1)))
+    for (const { map } of missions) expect(new Set(map.deposits.map((d) => depositSize(pathDistance(map, d)))).size, map.name).toBeGreaterThan(1);
 });

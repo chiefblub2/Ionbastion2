@@ -76,9 +76,28 @@ const CONTRACT: { [K in EventName]: Shape<Events[K]> } = {
   "race.choose": { race, offered: list(race), act: count },
   "mission.choose": { ...stop, act: count, column: count, offered: list(object<StopInfo>(stop)) },
   "mission.start": { map, act: count, column: count, elite: flag, boss: flag, waves: count, ore: num, core: num, again: flag },
-  "mission.end": { ...moment, won: flag, map, waves: count, seconds: num, kills: count, mined: num, drills: count, dealt, towers: list(object<TowerSum>({ tower, count, level: count, damage: num, kills: count })) },
+  "mission.end": {
+    ...moment,
+    won: flag,
+    map,
+    waves: count,
+    seconds: num,
+    kills: count,
+    mined: num,
+    drills: count,
+    dealt,
+    towers: list(object<TowerSum>({ tower, count, level: count, damage: num, kills: count })),
+  },
   "wave.start": { ...moment, special: maybe(one(["flying", "armored", "fast", "burrowers"])), early: flag, auto: flag, waited: num, towers: count, drills: count },
-  "wave.end": { ...moment, result: one(["cleared", "early", "lost"]), kills: count, lost: num, dealt, income: object<Events["wave.end"]["income"]>({ drills: num, kills: num, bonus: num }), partial: flag },
+  "wave.end": {
+    ...moment,
+    result: one(["cleared", "early", "lost"]),
+    kills: count,
+    lost: num,
+    dealt,
+    income: object<Events["wave.end"]["income"]>({ drills: num, kills: num, bonus: num }),
+    partial: flag,
+  },
   "wave.early": { ...moment, bonus: num, alive: count },
   "tower.build": { ...at, tower, price: num, cell: one(["build", "raised", "vent", "nerve", "ice", "ruin", "path"]) },
   "tower.upgrade": { ...at, tower, level: count, price: num },
@@ -109,7 +128,10 @@ const CONTRACT: { [K in EventName]: Shape<Events[K]> } = {
   "quality.change": { from: quality, to: quality },
   "app.error": { message: text, at: maybe(text), errorCode: maybe(one(["WEBGL_UNAVAILABLE"])), stage: maybe(one(["graphics_init"])), fatal: maybe(flag) },
 };
-const META: Shape<Meta> = { time: count, schemaVersion: one([SCHEMA]), sessionId: text, sequence: count, eventId: text, runId: maybe(text), missionInstanceId: maybe(text), test: maybe(one([true])), input: maybe(one(["mouse", "touch", "key"])) };
+const META: Shape<Meta> = {
+  time: count, schemaVersion: one([SCHEMA]), sessionId: text, sequence: count, eventId: text, runId: maybe(text), missionInstanceId: maybe(text),
+  test: maybe(one([true])), input: maybe(one(["mouse", "touch", "key"])),
+};
 
 export const EVENTS = Object.keys(CONTRACT) as EventName[];
 export const detailsOf = (event: EventName) => Object.keys(CONTRACT[event]);

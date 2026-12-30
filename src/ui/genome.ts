@@ -10,7 +10,8 @@ const SIGNS: Record<Genome, string> = {
 export const genomeSign = (g: Genome) => `<svg class="sign" viewBox="0 0 24 24" aria-hidden="true">${SIGNS[g]}</svg>`;
 
 /** "2 Chitin" with its sign. */
-export const genomeChip = (g: Genome, n: number) => `<span class="genome${n ? "" : " none"}" style="--g:${GENOMES[g].color}" title="${GENOMES[g].name}: ${GENOMES[g].role}">${genomeSign(g)}${n} ${GENOMES[g].name}</span>`;
+export const genomeChip = (g: Genome, n: number) =>
+  `<span class="genome${n ? "" : " none"}" style="--g:${GENOMES[g].color}" title="${GENOMES[g].name}: ${GENOMES[g].role}">${genomeSign(g)}${n} ${GENOMES[g].name}</span>`;
 
 /** A small round mark for the picture of a mutated tower. */
 export const genomeBadge = (g: Genome) => `<em class="badge" style="--g:${GENOMES[g].color}">${genomeSign(g)}</em>`;

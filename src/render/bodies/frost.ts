@@ -13,7 +13,8 @@ const EYE = hue(0xb4c4ff, 2.6);
 /** Small and quick: a dark runner with a back full of splinters. */
 function frostling() {
   const p = new Parts();
-  for (const side of [-1, 1]) [0.12, -0.13].forEach((x, i) => jointed(p, [[x, 0.17, side * 0.06], [x - 0.04, 0.24, side * 0.14], [x + 0.03, 0, side * 0.17]], 0.034, HIDE, walk(i, side, 0.6, 0.04, 0.15)));
+  for (const side of [-1, 1])
+    [0.12, -0.13].forEach((x, i) => jointed(p, [[x, 0.17, side * 0.06], [x - 0.04, 0.24, side * 0.14], [x + 0.03, 0, side * 0.17]], 0.034, HIDE, walk(i, side, 0.6, 0.04, 0.15)));
   p.add(ball(0.1, 10), HIDE, { at: [0, 0.18, 0], scale: [1.8, 0.85, 0.9] });
   p.add(ball(0.075, 8), blue(1.3), { at: [-0.05, 0.225, 0], scale: [1.7, 0.7, 0.75] });
   p.add(ball(0.07, 9), HIDE, { at: [0.2, 0.2, 0], scale: [1.35, 0.8, 0.85] });
@@ -71,7 +72,9 @@ function revenant() {
   // The light shows between the ribs.
   p.add(ball(0.105, 12), blue(1.7), { at: [0.02, 0.56, 0], scale: [0.85, 1.25, 1] });
   p.add(limb([[-0.06, 0.36, 0], [-0.12, 0.55, 0], [-0.02, 0.76, 0]], 0.055, 0.05, 6, 6), HIDE);
-  for (let i = 0; i < 4; i++) for (const side of [-1, 1]) p.add(limb([[-0.1, 0.48 + i * 0.075, side * 0.03], [0.02, 0.5 + i * 0.07, side * (0.13 + i * 0.012)], [0.13, 0.46 + i * 0.07, side * 0.045]], 0.022, 0.012, 5, 6), i % 2 ? PALE : HIDE);
+  for (let i = 0; i < 4; i++)
+    for (const side of [-1, 1])
+      p.add(limb([[-0.1, 0.48 + i * 0.075, side * 0.03], [0.02, 0.5 + i * 0.07, side * (0.13 + i * 0.012)], [0.13, 0.46 + i * 0.07, side * 0.045]], 0.022, 0.012, 5, 6), i % 2 ? PALE : HIDE);
   p.add(ball(0.13, 12), HIDE, { at: [-0.06, 0.78, 0], scale: [0.9, 0.55, 1.5] });
   for (const side of [-1, 1]) {
     const arm: Weights = (v) => [side > 0 ? 0 : Math.PI, 0.1 * Math.max(0, 0.7 - v.y), 0, 0];
@@ -92,7 +95,8 @@ function revenant() {
 /** It carries a ring of splinters above its head; the cold around it slows towers. */
 function rimecaller() {
   const p = new Parts();
-  for (const side of [-1, 1]) [0.15, 0, -0.16].forEach((x, i) => jointed(p, [[x, 0.2, side * 0.1], [x * 1.4, 0.32, side * 0.27], [x * 1.8, 0, side * 0.34]], 0.04, HIDE, walk(i, side, 0.75, 0.1, 0.3)));
+  for (const side of [-1, 1])
+    [0.15, 0, -0.16].forEach((x, i) => jointed(p, [[x, 0.2, side * 0.1], [x * 1.4, 0.32, side * 0.27], [x * 1.8, 0, side * 0.34]], 0.04, HIDE, walk(i, side, 0.75, 0.1, 0.3)));
   p.add(ball(0.18, 14), HIDE, { at: [0, 0.24, 0], scale: [1.25, 0.7, 1] });
   p.add(limb([[-0.02, 0.28, 0], [-0.05, 0.5, 0], [0.02, 0.7, 0]], 0.12, 0.07, 8, 7), HIDE);
   for (let i = 0; i < 6; i++) {
@@ -150,7 +154,10 @@ function glacier() {
   p.add(ball(0.32, 18), HIDE, { at: [-0.02, 0.3, 0], scale: [1.35, 0.62, 1.05] });
   p.add(ball(0.29, 16), blue(1.5), { at: [-0.03, 0.4, 0], scale: [1.3, 0.55, 1.02] });
   // Blocks like broken pack ice, the largest behind the shoulders.
-  const blocks: [number, number, number, number][] = [[0.18, 0.16, 0.62, 0.15], [0.2, -0.14, 0.58, 0.15], [0.02, 0.02, 0.86, 0.2], [-0.05, 0.24, 0.66, 0.15], [-0.06, -0.24, 0.62, 0.16], [-0.2, 0.09, 0.74, 0.17], [-0.24, -0.12, 0.68, 0.16], [-0.36, 0.04, 0.52, 0.14], [0.34, 0.02, 0.5, 0.12]];
+  const blocks: [number, number, number, number][] = [
+    [0.18, 0.16, 0.62, 0.15], [0.2, -0.14, 0.58, 0.15], [0.02, 0.02, 0.86, 0.2], [-0.05, 0.24, 0.66, 0.15], [-0.06, -0.24, 0.62, 0.16],
+    [-0.2, 0.09, 0.74, 0.17], [-0.24, -0.12, 0.68, 0.16], [-0.36, 0.04, 0.52, 0.14], [0.34, 0.02, 0.5, 0.12],
+  ];
   blocks.forEach(([x, z, top, w], i) => p.add(spike([x, 0.32, z], [x * 1.12 - 0.07, top, z * 1.25], w, 6, i * 1.7), i % 3 === 2 ? PALE : ICE));
   p.add(ball(0.13, 12), HIDE, { at: [0.45, 0.28, 0], scale: [1.25, 0.85, 1.05] });
   p.add(spike([0.36, 0.38, 0], [0.64, 0.3, 0], 0.1, 5, 4), ICE);
@@ -177,8 +184,12 @@ function warden() {
   // The light in its chest and along its back.
   p.add(ball(0.26, 18), blue(1.7), { at: [0.66, 0.86, 0], scale: [0.75, 1.15, 1] });
   p.add(ball(0.36, 18), blue(1.3), { at: [-0.12, 0.92, 0], scale: [1.6, 0.6, 0.85] });
-  for (let i = 0; i < 4; i++) for (const side of [-1, 1]) p.add(limb([[0.42, 1.18 - i * 0.16, side * 0.3], [0.72, 1.12 - i * 0.16, side * 0.28], [0.88, 1 - i * 0.14, side * 0.04]], 0.05, 0.028, 6, 8), i % 2 ? PALE : ICE);
-  const spires: [number, number, number, number][] = [[0.24, 0.3, 1.75, 0.15], [0.24, -0.3, 1.66, 0.15], [0.06, 0.02, 2, 0.19], [-0.16, 0.26, 1.6, 0.16], [-0.18, -0.24, 1.7, 0.16], [-0.42, 0.06, 1.5, 0.17], [-0.62, 0.2, 1.2, 0.13], [-0.62, -0.18, 1.25, 0.13], [-0.8, 0, 1.02, 0.12], [0.4, 0.5, 1.42, 0.12], [0.4, -0.5, 1.48, 0.12]];
+  for (let i = 0; i < 4; i++)
+    for (const side of [-1, 1]) p.add(limb([[0.42, 1.18 - i * 0.16, side * 0.3], [0.72, 1.12 - i * 0.16, side * 0.28], [0.88, 1 - i * 0.14, side * 0.04]], 0.05, 0.028, 6, 8), i % 2 ? PALE : ICE);
+  const spires: [number, number, number, number][] = [
+    [0.24, 0.3, 1.75, 0.15], [0.24, -0.3, 1.66, 0.15], [0.06, 0.02, 2, 0.19], [-0.16, 0.26, 1.6, 0.16], [-0.18, -0.24, 1.7, 0.16], [-0.42, 0.06, 1.5, 0.17],
+    [-0.62, 0.2, 1.2, 0.13], [-0.62, -0.18, 1.25, 0.13], [-0.8, 0, 1.02, 0.12], [0.4, 0.5, 1.42, 0.12], [0.4, -0.5, 1.48, 0.12],
+  ];
   spires.forEach(([x, z, top, w], i) => p.add(spike([x, 0.85, z * 0.85], [x * 1.1 - 0.2, top, z * 1.45], w, 6, i * 1.3), i % 3 === 1 ? PALE : ICE));
   for (const side of [-1, 1]) {
     // Arms with a blade as long as a man.

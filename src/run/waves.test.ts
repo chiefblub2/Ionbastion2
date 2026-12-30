@@ -80,7 +80,10 @@ test("the very first mission keeps the waves its hints talk about", () => {
   for (let seed = 1; seed < 9; seed++) expect(missionOf(choose(homeRun(seed, { first: true }), 0)).waves).toEqual(stagesOf(1)[0].waves);
 });
 
-const camp = (over: Partial<Run> = {}): Run => ({ ...wayInto(2, 5), phase: "camp", act: 2, races: HOMES.slice(0, 2), campUsed: undefined, hybrids: { railgun: "chitin" }, potent: undefined, genomes: { chitin: 9, spore: 9, synapse: 9 }, ...over });
+const camp = (over: Partial<Run> = {}): Run => ({
+  ...wayInto(2, 5), phase: "camp", act: 2, races: HOMES.slice(0, 2), campUsed: undefined, hybrids: { railgun: "chitin" }, potent: undefined,
+  genomes: { chitin: 9, spore: 9, synapse: 9 }, ...over,
+});
 
 test("a second dose costs more, needs the second act and is lost with the genome", () => {
   const run = camp();

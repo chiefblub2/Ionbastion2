@@ -94,13 +94,25 @@ const CASTS = [
   ]),
   cast(HEALTH[1], [
     [["sandling"], ["locust"], ["scarab", "skimmer"], ["locust", "delver"], ["skimmer"], ["locust", "scarab"], ["delver", "sandling"], ["locust", "skimmer"], ["delver", "scarab", "locust"]],
-    [["skimmer"], ["sandling", "locust"], ["delver"], ["scarab", "sandling"], ["locust", "skimmer"], ["delver", "scarab"], ["locust", "sandling"], ["skimmer", "scarab"], ["locust", "delver", "skimmer"]],
+    [
+      ["skimmer"], ["sandling", "locust"], ["delver"], ["scarab", "sandling"], ["locust", "skimmer"], ["delver", "scarab"], ["locust", "sandling"],
+      ["skimmer", "scarab"], ["locust", "delver", "skimmer"],
+    ],
     [["scarab"], ["skimmer"], ["locust", "sandling"], ["delver", "skimmer"], ["scarab", "locust"], ["sandling", "skimmer"], ["delver", "locust"], ["scarab"], ["locust", "scarab", "skimmer"]],
   ]),
   cast(HEALTH[2], [
-    [["locust"], ["dustcaller", "sandling"], ["scarab", "skimmer"], ["dustcaller", "delver"], ["locust", "skimmer"], ["dustcaller", "scarab"], ["delver", "locust"], ["dustcaller", "sandling", "skimmer"], ["dustcaller", "delver", "scarab", "locust"]],
-    [["sandling"], ["dustcaller", "scarab"], ["locust", "delver"], ["skimmer"], ["dustcaller", "locust"], ["scarab", "delver"], ["dustcaller", "skimmer"], ["sandling", "locust"], ["dustcaller", "delver", "scarab", "skimmer"]],
-    [["skimmer"], ["dustcaller", "locust"], ["sandling", "scarab"], ["dustcaller", "delver"], ["scarab", "locust"], ["dustcaller", "sandling", "skimmer"], ["delver"], ["dustcaller", "scarab"], ["dustcaller", "locust", "delver", "skimmer"]],
+    [
+      ["locust"], ["dustcaller", "sandling"], ["scarab", "skimmer"], ["dustcaller", "delver"], ["locust", "skimmer"], ["dustcaller", "scarab"],
+      ["delver", "locust"], ["dustcaller", "sandling", "skimmer"], ["dustcaller", "delver", "scarab", "locust"],
+    ],
+    [
+      ["sandling"], ["dustcaller", "scarab"], ["locust", "delver"], ["skimmer"], ["dustcaller", "locust"], ["scarab", "delver"], ["dustcaller", "skimmer"],
+      ["sandling", "locust"], ["dustcaller", "delver", "scarab", "skimmer"],
+    ],
+    [
+      ["skimmer"], ["dustcaller", "locust"], ["sandling", "scarab"], ["dustcaller", "delver"], ["scarab", "locust"], ["dustcaller", "sandling", "skimmer"],
+      ["delver"], ["dustcaller", "scarab"], ["dustcaller", "locust", "delver", "skimmer"],
+    ],
   ]),
   cast(HEALTH[3], [
     [["scarab", "sandling"], ["dustcaller", "locust"], ["skimmer"], ["delver", "scarab"], ["dustcaller", "locust", "sandling"], ["skimmer", "scarab"], ["dustcaller", "delver", "locust"]],

@@ -59,6 +59,10 @@ assert.deepEqual(blind.entries.map((e) => e.event), ["session.start", "app.error
 assert.equal(blind.entries[1].eventInfo.errorCode, "WEBGL_UNAVAILABLE");
 console.log("ok a visit without graphics");
 
-if (process.env.TRACE) writeFileSync(process.env.TRACE, JSON.stringify({ firstEntry: entries[0], pageState: state, withoutGraphics: blind.entries }, (key, v) => (["time", "width", "height", "pixelRatio", "ms"].includes(key) ? undefined : v), 1));
+if (process.env.TRACE)
+  writeFileSync(
+    process.env.TRACE,
+    JSON.stringify({ firstEntry: entries[0], pageState: state, withoutGraphics: blind.entries }, (key, v) => (["time", "width", "height", "pixelRatio", "ms"].includes(key) ? undefined : v), 1)
+  );
 await browser.close();
 rmSync(dist, { recursive: true });

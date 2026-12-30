@@ -39,7 +39,10 @@ export function spine(seed: number, far = false) {
     p.add(limb([[t * 0.86, y + 0.05, 0], [t * 0.9 - 0.04, y + 0.15, 0], [t * 0.94 - 0.1, y + 0.2, 0]], 0.036, 0.008, 5, 3), BONE);
     for (const side of [-1, 1]) {
       const long = 0.36 - Math.abs(t) * 0.22 + hash01(i, seed, 202 + side) * 0.06;
-      p.add(limb([[t * 0.86, y, side * 0.06], [t * 0.94, y + 0.07, side * long * 0.7], [t * 0.98, y - 0.08, side * long], [t * 0.96, -0.08, side * long * 0.92]], 0.036, 0.016, far ? 4 : 6, far ? 4 : 8), i % 2 ? BONE : OLD);
+      p.add(
+        limb([[t * 0.86, y, side * 0.06], [t * 0.94, y + 0.07, side * long * 0.7], [t * 0.98, y - 0.08, side * long], [t * 0.96, -0.08, side * long * 0.92]], 0.036, 0.016, far ? 4 : 6, far ? 4 : 8),
+        i % 2 ? BONE : OLD
+      );
     }
   }
   return p.build();
@@ -83,7 +86,11 @@ export function eggs() {
   const p = new Parts();
   p.add(ball(0.42, 14), DEEP, { at: [0, -0.08, 0], scale: [1, 0.34, 1] });
   for (const [x, z, size, tilt] of [[0, 0, 1, 0.1], [0.24, 0.1, 0.72, -0.3], [-0.2, 0.17, 0.8, 0.35], [-0.08, -0.24, 0.66, 0.2], [0.17, -0.21, 0.55, -0.35]]) {
-    p.add(turned([[0, 0], [0.09, 0.02], [0.14, 0.12], [0.13, 0.24], [0.07, 0.34], [0.035, 0.36]], 14), { color: 0xc49a80, rough: 0.4, skin: "flesh" }, { at: [x, 0.02, z], scale: size, rot: [tilt * 0.4, 0, tilt] });
+    p.add(
+      turned([[0, 0], [0.09, 0.02], [0.14, 0.12], [0.13, 0.24], [0.07, 0.34], [0.035, 0.36]], 14),
+      { color: 0xc49a80, rough: 0.4, skin: "flesh" },
+      { at: [x, 0.02, z], scale: size, rot: [tilt * 0.4, 0, tilt] }
+    );
     p.add(ball(0.04, 8), PALE, { at: [x - Math.sin(tilt) * 0.35 * size, 0.02 + 0.345 * size, z], scale: [1, 0.6, 1] });
     p.around(4, limb([[0.11, 0.02, 0], [0.15, 0.13, 0.03], [0.12, 0.27, 0.01]], 0.016, 0.006, 4, 4), MEAT, { radius: 0, at: [0, 0.02, 0], start: x * 9 });
   }
@@ -187,7 +194,16 @@ export function createChest(map: GameMap) {
     // The muscle that carries them runs along the edge of the board.
     const x = (z: number, k: number) => side * (w + 2.2 + 0.25 * Math.sin(z * 0.9 + k));
     for (const [k, lift, thick] of [[0, 0.02, 0.42], [2, 0.3, 0.2], [4, -0.12, 0.3]])
-      bone.add(limb(Array.from({ length: 9 }, (_, i): P => [x(-h - 2 + i * 1.7, k) + side * k * 0.16, wildHeight(map, x(-h - 2 + i * 1.7, k), -h - 2 + i * 1.7) + lift, -h - 2 + i * 1.7]), thick, thick * 0.7, 9, 40), k === 2 ? DEEP : MEAT);
+      bone.add(
+        limb(
+          Array.from({ length: 9 }, (_, i): P => [x(-h - 2 + i * 1.7, k) + side * k * 0.16, wildHeight(map, x(-h - 2 + i * 1.7, k), -h - 2 + i * 1.7) + lift, -h - 2 + i * 1.7]),
+          thick,
+          thick * 0.7,
+          9,
+          40
+        ),
+        k === 2 ? DEEP : MEAT
+      );
   }
   // Vessels lie over the walls behind the ribs.
   for (let i = 0; i < 9; i++) {

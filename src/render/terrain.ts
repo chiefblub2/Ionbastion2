@@ -300,7 +300,12 @@ function platforms(map: GameMap) {
       }
       parts.add(box(0.54, 0.05, 0.54, 0.02), { ...old, color: 0x8a7252 }, { at: [x, 0.02, z] });
       parts.add(ring(0.19, 0.018, 24), { color: 0xffb648, rough: 0.35, metal: 0.4, glow: 0.8 }, { at: [x, 0.05, z] });
-      for (let k = 0; k < 4; k++) parts.add(box(0.1, 0.02, 0.025, 0.006), { color: 0xffb648, rough: 0.35, metal: 0.4, glow: 0.8 }, { at: [x + Math.cos(k * 1.571 + 0.785) * 0.1, 0.05, z + Math.sin(k * 1.571 + 0.785) * 0.1], rot: [0, -k * 1.571 - 0.785, 0] });
+      for (let k = 0; k < 4; k++)
+        parts.add(
+          box(0.1, 0.02, 0.025, 0.006),
+          { color: 0xffb648, rough: 0.35, metal: 0.4, glow: 0.8 },
+          { at: [x + Math.cos(k * 1.571 + 0.785) * 0.1, 0.05, z + Math.sin(k * 1.571 + 0.785) * 0.1], rot: [0, -k * 1.571 - 0.785, 0] }
+        );
       return;
     }
     if (cell !== "raised") return;
@@ -308,7 +313,11 @@ function platforms(map: GameMap) {
       // The end of a bone breaks through the floor, worn flat.
       const [bone, meat] = [{ color: 0xc4bcae, rough: 0.62, skin: "concrete" as const }, { color: 0x55272a, rough: 0.45, skin: "flesh" as const }];
       const top = RAISED_HEIGHT;
-      parts.add(turned([[0.52, -0.05], [0.49, 0.05], [0.465, 0.15], [0.46, top - 0.08], [0.45, top - 0.03], [0.42, top], [0.34, top + 0.005], [0.31, top - 0.02], [0, top - 0.02]], 28), bone, { at: [x, 0, z] });
+      parts.add(
+        turned([[0.52, -0.05], [0.49, 0.05], [0.465, 0.15], [0.46, top - 0.08], [0.45, top - 0.03], [0.42, top], [0.34, top + 0.005], [0.31, top - 0.02], [0, top - 0.02]], 28),
+        bone,
+        { at: [x, 0, z] }
+      );
       for (let k = 0; k < 9; k++) {
         const a = k * 0.698 + x;
         const at = (r: number, y: number, bend: number): [number, number, number] => [x + Math.cos(a + bend) * r, y, z + Math.sin(a + bend) * r];

@@ -504,7 +504,10 @@ export const TISSUE = patch(standard(), "pulse", true) as MeshStandardMaterial;
 export const PLANT = patch(standard(), "sway", true) as MeshStandardMaterial;
 /** Aliens: chitin that shifts its colour with the angle. */
 export const CHITIN = patch(
-  new MeshPhysicalMaterial({ vertexColors: true, iridescence: 0.85, iridescenceIOR: 1.7, iridescenceThicknessMinimum: 180, iridescenceThicknessMaximum: 420, clearcoat: 0.5, clearcoatRoughness: 0.35 }),
+  new MeshPhysicalMaterial({
+    vertexColors: true, iridescence: 0.85, iridescenceIOR: 1.7, iridescenceThicknessMinimum: 180, iridescenceThicknessMaximum: 420, clearcoat: 0.5,
+    clearcoatRoughness: 0.35,
+  }),
   "limb",
   true,
 ) as MeshPhysicalMaterial;

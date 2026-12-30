@@ -117,7 +117,10 @@ export class Crowd {
     const heavy = air ? 0 : Math.max(0, def.size - 0.3);
     if (heavy && !sunk && dt && Math.floor(stride / Math.PI) !== Math.floor((stride - def.speed * alien.pace * dt * STRIDE[alien.kind]) / Math.PI)) {
       const side = Math.cos(stride) > 0 ? 1 : -1;
-      fx.step(new Vector3(worldX(this.map, p.x) - Math.sin(heading) * (lane + side * def.size * 0.8), 0.04 - PATH_DEPTH, worldZ(this.map, p.y) + Math.cos(heading) * (lane + side * def.size * 0.8)), def.size);
+      fx.step(
+        new Vector3(worldX(this.map, p.x) - Math.sin(heading) * (lane + side * def.size * 0.8), 0.04 - PATH_DEPTH, worldZ(this.map, p.y) + Math.cos(heading) * (lane + side * def.size * 0.8)),
+        def.size
+      );
     }
     return {
       kind: alien.kind,
@@ -180,7 +183,8 @@ export class Crowd {
       const hidden = isBelow(alien);
       if (hidden) beats.each(0.35, alien.id, 1, () => fx.dirt(foot(0.05)));
       const crust = alien.crust && alien.crust / (def.crust ?? phaseOf(alien)?.crust?.hits ?? alien.crust);
-      if ((crust || alien.hp < alien.maxHp) && !hidden && !def.phases) bars.put(pose.x, barHeight(def, pose, !!alien.leap), pose.z, 0.24 + def.size * 0.75, crust || alien.hp / alien.maxHp, crust ? "crust" : "alien");
+      if ((crust || alien.hp < alien.maxHp) && !hidden && !def.phases)
+        bars.put(pose.x, barHeight(def, pose, !!alien.leap), pose.z, 0.24 + def.size * 0.75, crust || alien.hp / alien.maxHp, crust ? "crust" : "alien");
       const { shield, aura } = def;
       if (shield) beats.each(0.3, alien.id, 2, () => fx.veil(foot(0.1), shield.radius));
       if (aura && !alien.ice && !hidden) beats.each(0.55, alien.id, 3, () => fx.gust(foot(0.1), aura.radius, aura.what));

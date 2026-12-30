@@ -48,7 +48,14 @@ function attackRows(a: Attack, factor: number): Rows {
     case "douse":
       return [["Drones", num(a.drones)], ["Damage per second", num(a.dps * factor)], ["Duration", `${fine(a.duration)} s`], ["Splash radius", fine(a.radius)], flight(a.speed)];
     case "tow":
-      return [["Drones", num(a.drones)], ["Slow", percent(1 - a.factor)], ["Slow duration", `${fine(a.duration)} s`], ["Slow radius", fine(a.radius)], ["Damage to slowed aliens", `+${percent(a.expose)}`], flight(a.speed)];
+      return [
+        ["Drones", num(a.drones)],
+        ["Slow", percent(1 - a.factor)],
+        ["Slow duration", `${fine(a.duration)} s`],
+        ["Slow radius", fine(a.radius)],
+        ["Damage to slowed aliens", `+${percent(a.expose)}`],
+        flight(a.speed),
+      ];
     case "pulse":
       return [["Fire rate per link", `+${percent(a.haste)}`]];
     case "beam":
@@ -76,7 +83,8 @@ function attackRows(a: Attack, factor: number): Rows {
   }
 }
 const nth = (n: number) => `${n}${n === 2 ? "nd" : n === 3 ? "rd" : "th"}`;
-const squad = (a: Extract<Attack, { robots: number }>): Rows => [["Robots", num(a.robots)], ["Robot HP", num(a.hp)], ["Blocks", `${a.holds} alien${a.holds > 1 ? "s" : ""}${a.robots > 1 ? " each" : ""}`], ["Rebuilt after", `${fine(a.rebuild)} s`]];
+const squad = (a: Extract<Attack, { robots: number }>): Rows =>
+  [["Robots", num(a.robots)], ["Robot HP", num(a.hp)], ["Blocks", `${a.holds} alien${a.holds > 1 ? "s" : ""}${a.robots > 1 ? " each" : ""}`], ["Rebuilt after", `${fine(a.rebuild)} s`]];
 const flight = (speed: number): Rows[number] => ["Drone speed", fine(speed)];
 
 /** What a tower does once per interval when it is no shot. */
@@ -120,17 +128,33 @@ const FIT: { [K in keyof Fit]: (v: number, tower: TowerKind) => string } = {
   chill: (v, tower) => (attackOf(tower) === "pull" ? `pulls ${percent(v - 1)} further` : `${percent(v - 1)} stronger slow`),
   hp: (v) => `${signed(v - 1)} robot HP`,
   rebuild: (v) => `robots are rebuilt ${percent(v - 1)} faster`,
-  count: (v, tower) => ({ guard: `blocks ${v} more alien${v > 1 ? "s" : ""}`, saw: `cuts ${v} more alien${v > 1 ? "s" : ""}`, mines: `+${v} mines at a time`, gate: `+${v} charges`, bombs: `+${v} bomb per flight` })[attackOf(tower) as string]!,
+  count: (v, tower) =>
+    ({
+      guard: `blocks ${v} more alien${v > 1 ? "s" : ""}`,
+      saw: `cuts ${v} more alien${v > 1 ? "s" : ""}`,
+      mines: `+${v} mines at a time`,
+      gate: `+${v} charges`,
+      bombs: `+${v} bomb per flight`,
+    })[attackOf(tower) as string]!,
   expose: (v) => `slowed aliens take ${percent(v)} more damage`,
   pierce: (v) => `pierces ${v} more alien${v > 1 ? "s" : ""}`,
   armor: (v) => `ignores ${percent(v)} of armor`,
   jumps: (v, tower) => attackOf(tower) === "relay" ? `strikes from ${v} more linked tower` : (v > 0 ? `+${v} chain jump` : `${-v} chain jump less`),
   keep: (v) => `each jump loses ${percent(v)} less damage`,
-  radius: (v, tower) => attackOf(tower) === "relay" ? `${signed(v - 1)} strike range` : attackOf(tower) === "beam" ? `${signed(v - 1)} beam width` : `${signed(v - 1)} ${{ spray: "splash", cloud: "cloud", harpoon: "net", douse: "splash", tow: "slow", pump: "splash", flame: "flame", crawl: "blast" }[attackOf(tower) as string] ?? "blast"} radius`,
+  radius: (v, tower) =>
+    attackOf(tower) === "relay"
+      ? `${signed(v - 1)} strike range`
+      : attackOf(tower) === "beam"
+      ? `${signed(v - 1)} beam width`
+      : `${signed(v - 1)} ${{ spray: "splash", cloud: "cloud", harpoon: "net", douse: "splash", tow: "slow", pump: "splash", flame: "flame", crawl: "blast" }[attackOf(tower) as string] ?? "blast"} radius`,
   minRange: (v) => `${signed(v - 1)} minimum range`,
   range: (v) => `${v > 0 ? "+" : "−"}${fine(Math.abs(v))} range`,
-  duration: (v, tower) => attackOf(tower) === "harpoon" ? `keeps flyers down ${percent(v - 1)} longer` : `${{ spray: "damage", douse: "damage", pump: "damage", crawl: "damage", baton: "stun", cloud: "cloud" }[attackOf(tower) as string] ?? "slow"} lasts ${percent(v - 1)} longer`,
-  rate: (v, tower) => `${{ gate: "recharges", bombs: "takes off", clamp: "hits", douse: "sprays", mines: "lays mines", pull: "pulls", flame: "attacks", baton: "attacks" }[attackOf(tower) as string] ?? "fires"} ${percent(Math.abs(v - 1))} ${v > 1 ? "faster" : "slower"}`,
+  duration: (v, tower) =>
+    attackOf(tower) === "harpoon"
+      ? `keeps flyers down ${percent(v - 1)} longer`
+      : `${{ spray: "damage", douse: "damage", pump: "damage", crawl: "damage", baton: "stun", cloud: "cloud" }[attackOf(tower) as string] ?? "slow"} lasts ${percent(v - 1)} longer`,
+  rate: (v, tower) =>
+    `${{ gate: "recharges", bombs: "takes off", clamp: "hits", douse: "sprays", mines: "lays mines", pull: "pulls", flame: "attacks", baton: "attacks" }[attackOf(tower) as string] ?? "fires"} ${percent(Math.abs(v - 1))} ${v > 1 ? "faster" : "slower"}`,
   speed: (v) => `drones fly ${percent(v - 1)} faster`,
   ramp: (v) => `hits in a row add ${percent(v - 1)} more damage`,
   bond: (v, tower) => `each link gives ${percent(v - 1)} more ${attackOf(tower) === "pump" ? "acid damage" : "fire rate"}`,

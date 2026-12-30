@@ -26,7 +26,11 @@ function hoodoo(seed: number, far = false) {
   for (let i = 0; i < layers; i++) {
     const t = i / (layers - 1);
     const wide = 0.32 - 0.17 * Math.sin(t * 2.6) + (t > 0.85 ? 0.13 : 0) + (hash01(i, seed, 220) - 0.5) * 0.08;
-    p.add(lump(seed + i * 3, far ? 1 : 3), i % 2 ? RED : STONE, { at: [Math.sin(i * 1.3 + seed) * 0.04, t * tall, Math.cos(i * 1.7) * 0.04], scale: [wide, (tall / layers) * 0.78, wide * 0.92], rot: [0, i * 1.4, 0] });
+    p.add(lump(seed + i * 3, far ? 1 : 3), i % 2 ? RED : STONE, {
+      at: [Math.sin(i * 1.3 + seed) * 0.04, t * tall, Math.cos(i * 1.7) * 0.04],
+      scale: [wide, (tall / layers) * 0.78, wide * 0.92],
+      rot: [0, i * 1.4, 0],
+    });
   }
   if (!far) p.add(lump(seed + 40, 3), SAND, { at: [0.05, -0.04, 0], scale: [0.55, 0.16, 0.5] });
   return p.build();
@@ -96,7 +100,10 @@ function thorns() {
     const a = i * 2.4;
     const r = 0.1 + (i % 3) * 0.05;
     const [c, s] = [Math.cos(a), Math.sin(a)];
-    p.add(limb([[0, 0, 0], [c * r * 0.6, 0.1 + (i % 4) * 0.03, s * r * 0.6], [c * r * 1.3, 0.13 + (i % 4) * 0.045, s * r * 1.3]], 0.012, 0.002, 3, 3), { color: i % 2 ? 0x6b5236 : 0x8a6d48, rough: 0.9 });
+    p.add(
+      limb([[0, 0, 0], [c * r * 0.6, 0.1 + (i % 4) * 0.03, s * r * 0.6], [c * r * 1.3, 0.13 + (i % 4) * 0.045, s * r * 1.3]], 0.012, 0.002, 3, 3),
+      { color: i % 2 ? 0x6b5236 : 0x8a6d48, rough: 0.9 }
+    );
   }
   return p.build();
 }

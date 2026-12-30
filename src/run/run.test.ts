@@ -60,7 +60,18 @@ test("every hybrid marks what it hits", () => {
   const map = { ...REACH };
   for (const tower of TOWER_KINDS) {
     for (const genome of GENOME_KINDS) {
-      const game = new Game({ id: "t", name: "T", map, ore: 9999, core: 20, hpGrowth: 0, toughness: 50, builder: builderOf(tower), hybrids: { [tower]: genome }, waves: [[{ alien: "mite", count: 1, interval: 1, delay: 9999 }]] });
+      const game = new Game({
+        id: "t",
+        name: "T",
+        map,
+        ore: 9999,
+        core: 20,
+        hpGrowth: 0,
+        toughness: 50,
+        builder: builderOf(tower),
+        hybrids: { [tower]: genome },
+        waves: [[{ alien: "mite", count: 1, interval: 1, delay: 9999 }]],
+      });
       game.command({ type: "build", tower, x: 6, y: 2 });
       game.command({ type: "wave" });
       const aliens = [11, 11.5, 12].map((d) => spawn(game, TOWERS[tower].targets.includes("ground") ? "gnawer" : "drifter", d));
@@ -248,7 +259,17 @@ test("stored runs survive, damaged ones read as none", () => {
 });
 
 test("a hybrid's paralysis never locks an alien for good", () => {
-  const game = new Game({ id: "t", name: "T", map: REACH, ore: 9999, core: 20, hpGrowth: 0, toughness: 99, hybrids: { railgun: "synapse" }, waves: [[{ alien: "mite", count: 1, interval: 1, delay: 9999 }]] });
+  const game = new Game({
+    id: "t",
+    name: "T",
+    map: REACH,
+    ore: 9999,
+    core: 20,
+    hpGrowth: 0,
+    toughness: 99,
+    hybrids: { railgun: "synapse" },
+    waves: [[{ alien: "mite", count: 1, interval: 1, delay: 9999 }]],
+  });
   for (const x of [5, 6, 7]) for (const y of [1, 2]) game.command({ type: "build", tower: "railgun", x, y });
   game.command({ type: "wave" });
   const alien = spawn(game, "bulwark", 10);

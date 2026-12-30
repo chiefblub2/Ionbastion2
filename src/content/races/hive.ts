@@ -99,14 +99,32 @@ const CASTS = [
     [["carrier"], ["larva", "shade"], ["ravager"], ["ravager", "boneguard"], ["carrier", "larva"], ["shade", "boneguard"], ["ravager", "larva"], ["shade", "carrier", "boneguard"]],
   ]),
   cast(HEALTH[1], [
-    [["ravager"], ["carrier", "larva"], ["shade", "boneguard"], ["carrier", "ravager"], ["boneguard", "shade"], ["shade", "carrier"], ["ravager", "boneguard", "larva"], ["carrier", "boneguard"], ["ravager", "carrier", "shade"]],
-    [["shade"], ["carrier", "larva"], ["ravager", "larva"], ["carrier", "shade"], ["ravager", "boneguard"], ["boneguard", "ravager"], ["shade", "carrier"], ["ravager", "boneguard"], ["carrier", "shade", "ravager"]],
-    [["larva"], ["carrier", "shade"], ["ravager", "carrier"], ["boneguard", "shade"], ["carrier", "larva"], ["shade", "boneguard"], ["ravager", "carrier"], ["shade", "larva", "boneguard"], ["carrier", "boneguard", "ravager"]],
+    [
+      ["ravager"], ["carrier", "larva"], ["shade", "boneguard"], ["carrier", "ravager"], ["boneguard", "shade"], ["shade", "carrier"],
+      ["ravager", "boneguard", "larva"], ["carrier", "boneguard"], ["ravager", "carrier", "shade"],
+    ],
+    [
+      ["shade"], ["carrier", "larva"], ["ravager", "larva"], ["carrier", "shade"], ["ravager", "boneguard"], ["boneguard", "ravager"], ["shade", "carrier"],
+      ["ravager", "boneguard"], ["carrier", "shade", "ravager"],
+    ],
+    [
+      ["larva"], ["carrier", "shade"], ["ravager", "carrier"], ["boneguard", "shade"], ["carrier", "larva"], ["shade", "boneguard"], ["ravager", "carrier"],
+      ["shade", "larva", "boneguard"], ["carrier", "boneguard", "ravager"],
+    ],
   ]),
   cast(HEALTH[2], [
-    [["shade"], ["binder", "ravager"], ["binder", "boneguard"], ["carrier", "shade"], ["binder", "boneguard", "larva"], ["carrier", "ravager"], ["binder", "shade", "larva"], ["carrier", "ravager"], ["binder", "ravager", "boneguard", "carrier"]],
-    [["ravager"], ["binder", "larva"], ["carrier", "larva"], ["binder", "shade", "boneguard"], ["carrier", "shade"], ["binder", "ravager"], ["carrier", "boneguard"], ["binder", "shade", "ravager"], ["binder", "carrier", "ravager", "larva"]],
-    [["carrier"], ["binder", "shade"], ["ravager", "larva"], ["binder", "carrier", "ravager"], ["boneguard", "shade"], ["binder", "shade", "carrier"], ["ravager", "carrier"], ["binder", "boneguard", "shade"], ["binder", "shade", "ravager", "carrier"]],
+    [
+      ["shade"], ["binder", "ravager"], ["binder", "boneguard"], ["carrier", "shade"], ["binder", "boneguard", "larva"], ["carrier", "ravager"],
+      ["binder", "shade", "larva"], ["carrier", "ravager"], ["binder", "ravager", "boneguard", "carrier"],
+    ],
+    [
+      ["ravager"], ["binder", "larva"], ["carrier", "larva"], ["binder", "shade", "boneguard"], ["carrier", "shade"], ["binder", "ravager"],
+      ["carrier", "boneguard"], ["binder", "shade", "ravager"], ["binder", "carrier", "ravager", "larva"],
+    ],
+    [
+      ["carrier"], ["binder", "shade"], ["ravager", "larva"], ["binder", "carrier", "ravager"], ["boneguard", "shade"], ["binder", "shade", "carrier"],
+      ["ravager", "carrier"], ["binder", "boneguard", "shade"], ["binder", "shade", "ravager", "carrier"],
+    ],
   ]),
   cast(HEALTH[3], [
     [["ravager", "larva"], ["binder", "shade"], ["carrier", "ravager"], ["binder", "boneguard", "ravager"], ["shade", "larva"], ["carrier", "ravager"], ["binder", "boneguard", "shade"]],

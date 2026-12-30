@@ -42,5 +42,8 @@ export function someRecord(today: string): RunRecord {
   const won = onPaper(homeRun(3), (r) => r.phase === "won");
   const lost = (missions: number, extra: Partial<Run> = {}): Run => ({ ...won, phase: "lost", core: 0, log: won.log.slice(0, missions), ...extra });
   const day = (back: number) => new Date(Date.parse(today) - back * 864e5).toISOString().slice(0, 10);
-  return [lost(4), lost(9), won, lost(6, { difficulty: 1 }), { ...won, difficulty: 1, core: 11 }, lost(2, { difficulty: 2 }), { ...won, difficulty: 2, core: 6 }, lost(8, { daily: today })].reduce((record, run, i) => settle(record, run, day(8 - i)).record, newRecord());
+  return [
+    lost(4), lost(9), won, lost(6, { difficulty: 1 }), { ...won, difficulty: 1, core: 11 }, lost(2, { difficulty: 2 }), { ...won, difficulty: 2, core: 6 },
+    lost(8, { daily: today }),
+  ].reduce((record, run, i) => settle(record, run, day(8 - i)).record, newRecord());
 }
