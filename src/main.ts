@@ -1,6 +1,3 @@
-import { BUILDER_IDS } from "./content/builders";
-import { ACTS } from "./content/act";
-import { HOMES, PLACES, stageOf, stagesOf } from "./content/races";
 import "@fontsource/chakra-petch/latin-400.css";
 import "@fontsource/chakra-petch/latin-600.css";
 import "@fontsource/chakra-petch/latin-700.css";
@@ -9,31 +6,29 @@ import "./ui/screens.css";
 import "./ui/workshop.css";
 import "./ui/phone.css";
 import { Advisor } from "./advisor";
+import { Sound } from "./audio/sound";
+import { Cockpit } from "./cockpit";
+import { ACTS } from "./content/act";
+import { BUILDER_IDS } from "./content/builders";
+import { HOMES, PLACES, stageOf, stagesOf } from "./content/races";
 import { Hand } from "./hand";
 import { bindBoard } from "./input";
 import { Keyboard } from "./keyboard";
 import { Loop } from "./loop";
 import { keepOffline } from "./offline";
-import { Sound } from "./audio/sound";
+import { Play } from "./play";
 import { modelIcons } from "./render/icons";
-import { QUALITY, type QualityLevel, loadQuality, saveQuality } from "./render/quality";
-import { Showcase } from "./render/showcase";
 import { device } from "./render/stage";
-import { BoardView } from "./render/view";
-import { UNSAVED, adaptText, earlyText, incomeText } from "./ui/facts";
-import { type Journal, newJournal, replay } from "./run/journal";
-import { type Run, actOf, buyPart, choose, chooseRace, finishMission, fitPart, gather, leaveCamp, missionOf, newRun, newsOf, renewOffers, repair, splice, stopOf, takeRelic } from "./run/run";
-import { KEPT_RUNS, dailySeed, dayOf, isOver } from "./run/record";
-import { Results } from "./run/results";
-import { JOURNAL_KEY, RECORD_KEY, RUN_KEY, dropJournal, forget, hinted, knows, loadJournal, loadRun, learn, losing, pendingRuns, readFlag, saveJournal, saveRun, untrained, writeFlag } from "./run/storage";
-import { Game, STEP } from "./sim/game";
-import { genesOf, towerFactor } from "./sim/mutation";
-import type { Command, GameEvent, Point } from "./sim/types";
-import { CALM, COMPACT, UPRIGHT, explainOnTap, touching, watchNotch } from "./ui/device";
+import { KEPT_RUNS, dailySeed } from "./run/record";
+import { type Run, buyPart, choose, chooseRace, fitPart, gather, leaveCamp, newRun, renewOffers, repair, splice, takeRelic } from "./run/run";
 import { wayInto } from "./run/sample";
+import { forget, hinted, knows, learn, losing, pendingRuns, readFlag, untrained, writeFlag } from "./run/storage";
+import { Session, today } from "./session";
+import { Game } from "./sim/game";
 import { newId } from "./telemetry/id";
 import { Telemetry, harmless } from "./telemetry/telemetry";
-import { Hud, type Tool, toolsOf } from "./ui/hud";
+import { CALM, COMPACT, UPRIGHT, explainOnTap, touching, watchNotch } from "./ui/device";
+import { type Tool, toolsOf } from "./ui/hud";
 import { type Action, Keymap } from "./ui/keymap";
 import { Screens } from "./ui/screens";
 
@@ -49,41 +44,17 @@ const builder = BUILDER_IDS.find((b) => b === query.get("builder"));
 const wanted = PLACES[query.get("mission") ?? ""];
 const asked = wanted && stageOf(+(query.get("act") ?? HOMES.indexOf(wanted.race) + 1) || 1, wanted.race, wanted.stage);
 const single = asked && { ...asked, ...(builder && { builder }) };
-/** Whether a mission stands alone on the page (`?mission=`), until the player goes into a run. */
-let alone = !!single;
-/** Runs of older versions have no ID yet. */
-const named = (r: Run): Run => (r.runId ? r : { ...r, runId: newId() });
-const stored = () => {
-  const r = loadRun();
-  return r && named(r);
-};
-let run = stored();
-const today = () => dayOf(new Date());
-let journal: Journal | undefined;
-let level: QualityLevel = loadQuality();
-let game: Game;
-let view: BoardView;
-/** Stands in for the board while the workshop is open. */
-let showcase: Showcase | undefined;
-let shown = "";
-let hud!: Hud;
-let paused = false;
-let speed = 1;
-let debt = 0;
-/** Waves that start by themselves: whether the player wants it, and how long this pause has lasted. */
-let auto = readFlag("auto") === "on";
-let waited = 0;
-/** Whether the player has made the build menu small. */
-let slim = readFlag("slim") === "on";
-const AUTO_DELAY = 5;
-/** Whether the wave about to start was not the player's doing. */
-let unasked = false;
-/** Fills the data layer (`docs/data-layer.md`); nothing leaves the device. */
-const telemetry = harmless(() => new Telemetry(() => ({ game, run: alone ? undefined : run, quality: level, test: alone }), query));
+const act = Number(query.get("act"));
+/** Testing: a run as this act usually finds it. */
+const trial: Run | undefined = act > 1 && ACTS[act - 1] ? { ...wayInto(act, Number(query.get("seed") ?? 1), { builder }), counted: {}, runId: newId(), test: true } : undefined;
+
 /** Whether the first picture was drawn, and whether the game had to stop for good. */
 let ready = false;
 let gone = false;
 let halt = () => {};
+
+/** Fills the data layer (`docs/data-layer.md`); nothing leaves the device. */
+const telemetry = harmless(() => new Telemetry(() => ({ game: play.game, run: session.mine, quality: cockpit.level, test: session.alone }), query));
 // Only what breaks in the game itself, not in an extension of the browser.
 addEventListener("error", (e) => {
   if (!e.filename.startsWith(location.origin)) return;
@@ -92,21 +63,62 @@ addEventListener("error", (e) => {
 });
 addEventListener("unhandledrejection", (e) => String(e.reason?.stack).includes(location.origin) && telemetry.error(e.reason));
 
-/** Finished runs on their way into the record. */
-const results = new Results({
-  today,
-  counted: (counted) => {
-    if (run?.runId === counted.runId) run = counted;
-  },
-  changed: () => screens.update(alone ? undefined : run),
+const keymap = new Keymap(readFlag("keys"), (text) => {
+  writeFlag("keys", text);
+  cockpit.hud.keys();
 });
-if (run) saveRun((run = results.close(run)));
-const act = Number(query.get("act"));
-/** Testing: a run as this act usually finds it. Kept out of the way of the player's own run until a choice is made. */
-const trial: Run | undefined = act > 1 && ACTS[act - 1] ? { ...wayInto(act, Number(query.get("seed") ?? 1), { builder }), counted: {}, runId: newId(), test: true } : undefined;
-if (trial) run = trial;
+const play: Play = new Play(telemetry, {
+  loaded: () => {
+    advisor.reset();
+    hand.empty();
+    cockpit.show();
+  },
+  done: (tick, c) => session.note(tick, c),
+  answered: (c, result) => {
+    if (!result.ok) cockpit.hud.refuse(result.reason);
+    // What the tower in hand does was said when it was picked up.
+    else if ((c.type === "build" || c.type === "drill") && !play.paused) cockpit.hud.quiet();
+    hand.refresh();
+  },
+});
+const session: Session = new Session(play, telemetry, {
+  show: (screen, run) => screens.show(screen, run),
+  play: () => {
+    screens.hide();
+    cockpit.hide(false);
+    cockpit.view.camera.reset();
+  },
+  leave: () => {
+    hand.pick(undefined);
+    cockpit.hide(true);
+  },
+  away: () => screens.open,
+  held: () => cockpit.hud.toast(touching() ? "Paused. Tap ▶ to continue" : `Paused. Press ${keymap.label("pause")} to continue`, false, Infinity),
+  restarted: () => cockpit.hud.toast("The game was updated. This mission restarts", true),
+  changed: () => screens.update(session.mine),
+}, { single: !!single, trial });
+const cockpit: Cockpit = new Cockpit(app, keymap, telemetry, {
+  game: () => play.game,
+  about: () => session.about,
+  shown: () => {
+    hand.refresh();
+    Object.assign(window, { __xeno: { game: play.game, view: cockpit.view, command: play.command.bind(play), pick: (tool?: Tool) => hand.pick(tool), enter: () => session.enter(), load: (next: Game) => play.load(next), go: (run: Run) => session.go(run), exhibit: () => cockpit.showcase } });
+  },
+  command: (c) => play.command(c),
+  pick: (tool) => hand.pick(tool),
+  deselect: () => hand.pick(undefined),
+  pause,
+  speed: () => play.faster(),
+  next: () => session.finish(),
+  place: () => hand.confirm(),
+  heed: (hint) => advisor.heed(hint),
+  skip: (hint) => advisor.skip(hint),
+  menu: () => session.title(),
+  sound: () => sound.toggle(),
+  auto: () => play.toggleAuto(),
+});
 // The landing counts even when the graphics below fail.
-telemetry.start(Math.min(KEPT_RUNS, results.record.runs.length + pendingRuns().length), !!run, query.has("telemetry"));
+telemetry.start(Math.min(KEPT_RUNS, session.results.record.runs.length + pendingRuns().length), !!session.run, query.has("telemetry"));
 
 try {
   device();
@@ -117,87 +129,66 @@ try {
   keepOffline("blocked");
   throw error;
 }
-const board = document.createElement("div");
-board.className = "board";
-app.append(board);
+app.append(cockpit.board);
 const sound = new Sound();
 const advisor = new Advisor(telemetry);
 const hand = new Hand({
-  game: () => game,
-  view: () => view,
+  game: () => play.game,
+  view: () => cockpit.view,
   touching,
-  command,
+  command: (c) => play.command(c),
   refused: (c, why) => {
     telemetry.after(c, why);
-    hud.refuse(why);
+    cockpit.hud.refuse(why);
   },
-});
-const keymap = new Keymap(readFlag("keys"), (text) => {
-  writeFlag("keys", text);
-  hud.keys();
 });
 const keyboard = new Keyboard(keymap, () => !screens.open, press);
 const loop = new Loop({
   draw,
-  resting: (still) => (screens.open && (still || !showcase)) || (still && (paused || game.state.status !== "wave") && !keyboard.busy),
-  note: () => level,
+  resting: (still) => (screens.open && (still || !cockpit.showcase)) || (still && !play.running && !keyboard.busy),
+  note: () => cockpit.level,
   giveUp,
 });
 halt = () => loop.stop();
-/** Whether the player knows that nothing can be saved here. */
-let warned = false;
 
+/** The run the player has a choice in, and the step it takes with it. */
+const step = (next: (run: Run) => Run) => session.go(next(session.run!));
 const screens = new Screens(app, {
   start: (difficulty, builder) => {
     writeFlag("difficulty", String(difficulty));
     writeFlag("builder", builder);
     // The seed is the one place where chance enters; everything after follows from it.
-    begin(newRun(crypto.getRandomValues(new Uint32Array(1))[0], { first: untrained(run), difficulty, builder }));
+    session.begin(newRun(crypto.getRandomValues(new Uint32Array(1))[0], { first: untrained(session.run), difficulty, builder }));
   },
   daily: (builder) => {
     writeFlag("builder", builder);
-    begin(newRun(dailySeed(today()), { daily: today(), builder }));
+    session.begin(newRun(dailySeed(today()), { daily: today(), builder }));
   },
   viewBuilder: (builder, daily) => telemetry.tell("builder.view", { builder, offered: BUILDER_IDS, daily }),
   race: (race) => {
-    go(chooseRace(run!, race));
+    step((run) => chooseRace(run, race));
     // The first act begins with a single mission and nothing to spend.
-    if (run!.act === 1) go(choose(run!, 0));
+    if (session.run!.act === 1) step((run) => choose(run, 0));
   },
   copy: (text) => Promise.resolve(navigator.clipboard?.writeText(`${text}\n${location.origin}${location.pathname}`)).then(() => !!navigator.clipboard, () => false),
-  resume: () => {
-    join();
-    telemetry.resume(run!);
-    enter();
-  },
-  choose: (lane) => go(choose(run!, lane)),
-  relic: (relic) => go(takeRelic(run!, relic)),
-  renew: () => go(renewOffers(run!)),
-  retry: () => void results.balance(),
+  resume: () => session.resume(),
+  choose: (lane) => step((run) => choose(run, lane)),
+  relic: (relic) => step((run) => takeRelic(run, relic)),
+  renew: () => step(renewOffers),
+  retry: () => void session.results.balance(),
   splice: (tower, genome) => {
     learn("shop");
-    go(splice(run!, tower, genome));
+    step((run) => splice(run, tower, genome));
   },
   buy: (tower, part) => {
     learn("shop");
-    go(buyPart(run!, tower, part));
+    step((run) => buyPart(run, tower, part));
   },
-  fit: (tower, part) => go(fitPart(run!, tower, part)),
-  gather: (genome) => go(gather(run!, genome)),
+  fit: (tower, part) => step((run) => fitPart(run, tower, part)),
+  gather: (genome) => step((run) => gather(run, genome)),
   preview: (tower, option, affordable) => telemetry.tell("workshop.preview", { tower, option, affordable }),
-  exhibit: (what) => {
-    if (!what) {
-      showcase?.dispose();
-      showcase = undefined;
-      return;
-    }
-    showcase ??= new Showcase(board, QUALITY[level], () => app.querySelector(".turntable")?.getBoundingClientRect(), CALM.matches);
-    // The same tower again, just paid for, keeps standing as it is.
-    const next = JSON.stringify([what.kind, what.level, what.genes]);
-    if (next !== shown || !showcase.filled) showcase.show(what);
-    shown = next;
-  },
-  turn: (by) => showcase?.turn(by),
+  exhibit: cockpit.exhibit,
+  turn: (by) => cockpit.showcase?.turn(by),
   hinted: (id) => telemetry.hinted(id),
   learn,
   skip: advisor.skip,
@@ -206,232 +197,27 @@ const screens = new Screens(app, {
     telemetry.tell("hint.reset", {});
   },
   keymap,
-  repair: () => go(repair(run!)),
-  leave: () => go(leaveCamp(run!)),
-  title: () => title(),
-}, (kind, genes) => modelIcons([[kind, genes]])(kind, genes), () => ({ record: results.record, saving: results.saving, unsaved: losing(), knows, hinted: hinted(), touch: touching(), today: today(), difficulty: Number(readFlag("difficulty")) || 0, builder: BUILDER_IDS.find((b) => b === readFlag("builder")) ?? "gunner" }));
+  repair: () => step(repair),
+  leave: () => step(leaveCamp),
+  title: () => session.title(),
+}, (kind, genes) => modelIcons([[kind, genes]])(kind, genes), () => ({ record: session.results.record, saving: session.results.saving, unsaved: losing(), knows, hinted: hinted(), touch: touching(), today: today(), difficulty: Number(readFlag("difficulty")) || 0, builder: BUILDER_IDS.find((b) => b === readFlag("builder")) ?? "gunner" }));
 
-/** A daily run may be played again with the same seed, so nothing of the last mission may be left. */
-function begin(next: Run) {
-  join();
-  if (run && !isOver(run)) telemetry.abandon(run, run.phase === "mission" ? (journal ?? loadJournal())?.attempt : undefined);
-  journal = undefined;
-  dropJournal();
-  run = named(next);
-  telemetry.begin(run);
-  go(run.phase === "race" ? run : choose(run, 0));
-}
-
-/** The page is about the player's run from now on. */
-function join() {
-  if (!alone) return;
-  alone = false;
-  telemetry.leave();
-}
-
-function go(next: Run) {
-  join();
-  const was = run!;
-  run = results.close(named(next));
-  saveRun(run);
-  telemetry.step(was, run);
-  enter();
-  if (results.saving === "saving") void results.balance();
-}
-
-/** Shows whatever the run stands at. A wave under way waits until the player is ready. */
-function enter() {
-  if (run!.phase !== "mission") return screens.show("run", run);
-  open();
-  if (game.state.status !== "wave") return;
-  paused = true;
-  hud.toast(touching() ? "Paused. Tap ▶ to continue" : `Paused. Press ${keymap.label("pause")} to continue`, false, Infinity);
-}
-
-function open() {
-  const mission = missionOf(run!);
-  if (game?.mission.id === mission.id && journal && game.state.status !== "won" && game.state.status !== "lost") return play();
-  const saved = loadJournal();
-  const restored = saved && replay(mission, saved);
-  journal = restored ? { ...saved, attempt: saved.attempt ?? newId() } : newJournal(mission, newId());
-  load(restored ?? new Game(mission));
-  // From now on a reload goes on with this attempt.
-  keep();
-  const again = saved?.mission === mission.id && !restored;
-  telemetry.mission(restored ? "restored" : again ? "again" : "new", journal.attempt!);
-  play();
-  if (again && saved.entries.length) hud.toast("The game was updated. This mission restarts", true);
-}
-
-function play() {
-  screens.hide();
-  hud.hide(false);
-  fit();
-  view.camera.reset();
-}
-
-function title() {
-  keep();
-  hand.pick(undefined);
-  hud.hide(true);
-  fit();
-  screens.show("title", run);
-}
-
-/** Leaves an ended mission. */
-function finish() {
-  if (!run || !journal) {
-    load(new Game(game.mission));
-    return telemetry.mission("new", newId());
-  }
-  journal = undefined;
-  if (game.state.status === "won") writeFlag("trained", "yes");
-  hud.hide(true);
-  fit();
-  hand.pick(undefined);
-  telemetry.leave();
-  go(finishMission(run, game.state));
-}
-
-/** Stores the mission under way, so a reload picks it up at the same tick. */
-function keep() {
-  if (!journal) return;
-  journal.tick = game.state.tick;
-  journal.hash = game.hash();
-  saveJournal(journal);
-}
-/** Whoever played last in another tab goes on there; this one lets go of the run, so the two never overwrite each other. */
-addEventListener("storage", (e) => {
-  if (single || e.newValue === e.oldValue) return;
-  if (e.key === RECORD_KEY) results.reread();
-  else if (e.key === RUN_KEY || e.key === null || (e.key === JOURNAL_KEY && journal && e.newValue)) {
-    journal = undefined;
-    // The mission of this tab does not belong to that run.
-    telemetry.leave();
-    run = stored();
-    title();
-  }
-});
-addEventListener("pagehide", keep);
-document.addEventListener("visibilitychange", () => document.hidden && keep());
-setInterval(() => game.state.status === "wave" && !paused && !screens.open && keep(), 4000);
-
-function command(c: Command) {
-  const tick = game.state.tick;
-  telemetry.before(c);
-  const result = game.command(c);
-  if (result.ok && journal) {
-    journal.entries.push([tick, c]);
-    keep();
-  }
-  telemetry.after(c, result.ok ? undefined : result.reason);
-  if (!result.ok) hud.refuse(result.reason);
-  // What the tower in hand does was said when it was picked up.
-  else if ((c.type === "build" || c.type === "drill") && !paused) hud.quiet();
-  hand.refresh();
-  return result;
-}
-
-/** Hints lead through the first mission, until it has been won once. */
-const guided = () => !!journal && !!run?.first && run.act === 1 && run.column === 0;
-
-/** Gives the board the room the interface leaves. */
-const fit = () => {
-  view.resize(hud.insets(), hud.covered());
-  showcase?.resize();
-};
-
-function show() {
-  const hidden = hud?.hidden ?? false;
-  view?.dispose();
-  hud?.dispose();
-  view = new BoardView(board, game, QUALITY[level]);
-  hud = new Hud(app, game, keymap, {
-    command,
-    pick: (tool) => hand.pick(tool),
-    deselect: () => hand.pick(undefined),
-    pause,
-    speed: faster,
-    next: finish,
-    place: () => hand.confirm(),
-    whole: () => view.camera.reset(),
-    heed: advisor.heed,
-    skip: advisor.skip,
-    menu: title,
-    sound: () => sound.toggle(),
-    auto: toggleAuto,
-    slim: toggleSlim,
-    grown: () => fit(),
-    quality: () => {
-      const from = level;
-      telemetry.performance();
-      level = level === "high" ? "low" : level === "low" ? "medium" : "high";
-      telemetry.tell("quality.change", { from, to: level });
-      saveQuality(level);
-      show();
-    },
-  }, (tool) => {
-    const look = (t: Tool): Parameters<typeof modelIcons>[0][number] => (t === "drill" ? [t] : [t, genesOf(game.mission, t)]);
-    return modelIcons(toolsOf(game.mission).map(look))(...look(tool));
-  }, journal && run ? {
-    guide: guided(),
-    learns: run.act < ACTS.length || run.column < actOf(run).length - 1,
-    news: newsOf(run, stopOf(run)),
-    relics: run.relics,
-    difficulty: run.difficulty,
-  } : {});
-  hud.slim(slim);
-  hud.hide(hidden);
-  fit();
-  // A new view knows nothing yet of what the player holds or has selected.
-  hand.refresh();
-  Object.assign(window, { __xeno: { game, view, command, pick: (tool?: Tool) => hand.pick(tool), enter, load, go, exhibit: () => showcase } });
-}
+session.watch();
 
 function pause() {
-  paused = !paused;
-  if (!paused) hud.quiet();
-  telemetry.pause(paused);
+  play.pause();
+  if (!play.paused) cockpit.hud.quiet();
 }
 
-function faster() {
-  speed = speed === 3 ? 1 : speed + 1;
-  telemetry.speed(speed);
-}
-
-function toggleAuto() {
-  auto = !auto;
-  writeFlag("auto", auto ? "on" : "off");
-}
-
-function toggleSlim() {
-  slim = !slim;
-  writeFlag("slim", slim ? "on" : "off");
-  hud.slim(slim);
-  fit();
-}
-
-/** The first wave of a mission waits for the player, and so does the first mission of all. */
-const starting = () => auto && !guided() && !advisor.hint?.next && !paused && !screens.open && !document.hidden && !UPRIGHT.matches && game.state.status === "ready" && game.state.wave > 0;
-
-function load(next: Game) {
-  game = next;
-  advisor.reset();
-  hand.empty();
-  paused = false;
-  debt = 0;
-  show();
-}
-
-bindBoard(board, {
-  view: () => view,
+bindBoard(cockpit.board, {
+  view: () => cockpit.view,
   hover: (at) => hand.point(at),
   click: (at, again) => {
-    hud.fold();
+    cockpit.hud.fold();
     hand.click(at, again);
   },
   tap: (at) => {
-    hud.fold();
+    cockpit.hud.fold();
     hand.tap(at);
   },
   cancel: () => hand.pick(undefined),
@@ -439,14 +225,15 @@ bindBoard(board, {
 
 function press(action: Action | "escape", e: KeyboardEvent) {
   const { hint } = advisor;
+  const { hud, view } = cockpit;
   /** The next cell; the first one is where the hint points. */
-  const step = (right: number, down: number) => {
+  const walk = (right: number, down: number) => {
     // From now on the player is on the board and no longer on a button.
     (document.activeElement as HTMLElement | null)?.blur();
     hand.step(right, down, hint?.cells?.[0]);
   };
   if (action.startsWith("tool")) {
-    const next = toolsOf(game.mission)[Number(action.slice(4)) - 1];
+    const next = toolsOf(play.game.mission)[Number(action.slice(4)) - 1];
     return hand.pick(hand.tool === next ? undefined : next);
   }
   switch (action) {
@@ -456,25 +243,25 @@ function press(action: Action | "escape", e: KeyboardEvent) {
     case "pause":
       return pause();
     case "wave":
-      return void command({ type: "wave" });
+      return void play.command({ type: "wave" });
     case "speed":
-      return faster();
+      return play.faster();
     case "auto":
-      return guided() ? undefined : toggleAuto();
+      return session.guided ? undefined : play.toggleAuto();
     case "mods":
       return hud.modifiers();
     case "slim":
-      return COMPACT.matches ? undefined : toggleSlim();
+      return COMPACT.matches ? undefined : cockpit.toggleSlim();
     case "meter":
       return void (loop.meter.hidden = !loop.meter.hidden);
     case "cellUp":
-      return step(0, -1);
+      return walk(0, -1);
     case "cellDown":
-      return step(0, 1);
+      return walk(0, 1);
     case "cellLeft":
-      return step(-1, 0);
+      return walk(-1, 0);
     case "cellRight":
-      return step(1, 0);
+      return walk(1, 0);
     case "place":
       return hint?.next && !hand.aims ? advisor.heed(hint) : hand.enter(e.shiftKey);
     case "upgrade":
@@ -496,53 +283,42 @@ function giveUp() {
   app.querySelector("button")!.onclick = () => location.reload();
 }
 
+/** One picture: first the game goes on, then everybody shows and tells what has happened. */
 function draw(now: number, passed: number) {
+  const { game } = play;
+  const { hud, view, board, showcase } = cockpit;
   const real = Math.min(0.1, passed / 1000);
-  if (game.state.status === "wave" && !paused && !screens.open) telemetry.frame(passed);
-  if (screens.open) view.camera.turn(CALM.matches ? 0 : real * 0.03);
+  const away = screens.open;
+  if (play.running && !away) telemetry.frame(passed);
+  if (away) view.camera.turn(CALM.matches ? 0 : real * 0.03);
   else keyboard.steer(view.camera, real);
-  const waits = paused || (UPRIGHT.matches && !hud.hidden);
-  waited = starting() ? waited + real : 0;
-  if (waited >= AUTO_DELAY) {
-    unasked = true;
-    command({ type: "wave" });
-  }
-  const dt = waits || screens.open || game.state.status !== "wave" ? 0 : real * speed;
-  debt += dt;
-  while (debt >= STEP) {
-    game.tick();
-    debt -= STEP;
-  }
-  if (game.state.status !== "wave") debt = 0;
-  const events = game.drain();
+  const waits = play.paused || (UPRIGHT.matches && !hud.hidden);
+  const { events, dt, unasked } = play.advance(real, { waits, away, free: !session.guided && !advisor.hint?.next && !document.hidden && !UPRIGHT.matches });
   telemetry.read(events, unasked);
-  unasked = false;
-  telemetry.see(screens.open ? screens.name : "mission", screens.auto);
+  telemetry.see(away ? screens.name : "mission", screens.auto);
   view.consume(events);
   sound.play(events, game, waits, (at) => (view.project(at).x / board.clientWidth) * 2 - 1);
-  announce(events);
-  if (!warned && losing() && !hud.hidden && !screens.open) {
-    warned = true;
-    hud.toast(UNSAVED, true, 6000);
-  }
+  cockpit.announce(events);
+  if (events.some((e) => e.type === "drill-lost") && !hand.selected) hand.refresh();
+  if (!away) cockpit.warn();
   if (showcase) showcase.render(real);
-  else view.render(debt / STEP, dt, real);
+  else view.render(play.between, dt, real);
   if (!ready) {
     ready = true;
-    telemetry.tell("app.ready", { ms: Math.round(performance.now()), quality: level });
+    telemetry.tell("app.ready", { ms: Math.round(performance.now()), quality: cockpit.level });
     keepOffline("ok");
   }
-  const { hint } = advisor.look(now, game, hand, { on: !!journal, away: screens.open || UPRIGHT.matches, guided: guided() });
+  const { hint } = advisor.look(now, game, hand, { on: session.inMission, away: away || UPRIGHT.matches, guided: session.guided });
   hud.update({
     hint,
     spotlight: hint?.cells?.length ? view.box(hint.cells) : undefined,
     tool: hand.tool,
     selected: hand.selected,
-    paused,
-    speed,
-    quality: level,
-    auto,
-    countdown: waited ? Math.max(1, Math.ceil(AUTO_DELAY - waited)) : undefined,
+    paused: play.paused,
+    speed: play.speed,
+    quality: cockpit.level,
+    auto: play.auto,
+    countdown: play.countdown,
     sound: sound.volume,
     labels: hand.labels(),
     zoomed: view.camera.moved,
@@ -550,48 +326,23 @@ function draw(now: number, passed: number) {
   });
 }
 
-/** What the interface says about events. */
-function announce(events: GameEvent[]) {
-  for (const e of events) {
-    if (e.type === "mine") hud.float(view.project(e.at, 0.9), `+${e.amount}`, "ore");
-    if (e.type === "hit" && e.factor < 1) resisted(e.at);
-    if (e.type === "spray" && towerFactor(game.mission, game.state.towers.find((t) => t.id === e.tower)!) < 1) resisted(e.to);
-    if (e.type === "adapt") hud.toast(adaptText(e.damage), true, 3000);
-    if (e.type === "shielded") hud.toast(`Core Shield: ${e.left} left`, false, 2600);
-    if (e.type === "early") hud.toast(earlyText(e), false, 3600);
-    if (e.type === "wave-clear") hud.toast(incomeText(e), false, 3600);
-    if (e.type === "drill-lost") {
-      hud.toast("Drill destroyed", true);
-      if (!hand.selected) hand.refresh();
-    }
-  }
-}
-
-/** Says now and then that a shot was resisted: often enough to be seen, never a rain of words. */
-let said = 0;
-function resisted(at: Point) {
-  if (performance.now() - said < 2000) return;
-  said = performance.now();
-  hud.float(view.project(at, 0.8), "Resisted", "resisted");
-}
-
 loop.meter.hidden = !query.has("fps");
 app.append(loop.meter);
 explainOnTap(app);
-load(new Game(single ?? stagesOf(1)[0]));
-new ResizeObserver(fit).observe(board);
-watchNotch(fit);
+play.load(new Game(single ?? stagesOf(1)[0]));
+new ResizeObserver(cockpit.fit).observe(cockpit.board);
+watchNotch(cockpit.fit);
 // Safari zooms the page with two fingers unless every such gesture is refused.
 for (const type of ["gesturestart", "gesturechange"]) addEventListener(type, (e) => e.preventDefault(), { passive: false });
 // Phones take the graphics chip away from pages in the background; starting over is the reliable way back.
-board.querySelector("canvas")!.addEventListener("webglcontextrestored", () => {
-  keep();
+cockpit.board.querySelector("canvas")!.addEventListener("webglcontextrestored", () => {
+  session.keep();
   location.reload();
 });
 if (trial) {
   screens.show("run", trial);
-  hud.hide(true);
-} else if (!single) title();
+  cockpit.hud.hide(true);
+} else if (!single) session.title();
 if (single) telemetry.mission("new", newId());
 loop.start();
-void results.balance();
+void session.results.balance();
