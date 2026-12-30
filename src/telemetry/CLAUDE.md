@@ -1,0 +1,13 @@
+# Data layer
+
+- `docs/data-layer.md` explains every event; `src/telemetry/events.ts` holds their types, and a test compares the two. Nothing leaves the device, and `playtest.ts` fails on any request to another host. Sending anything needs a consent question and a privacy page first.
+- `Publisher.track` in `telemetry/layer.ts` is the only way into `window.adobeDataLayer`. It notes event and state at once, lets an event wait that a listening tool sets off, and sends the whole state after a failed push. Adobe's library loads after the start and merges state: lists are replaced, whatever is gone from an object must be `null` (`delta`).
+- IDs come from `newId` (`telemetry/id.ts`), never from the seeds. `Run.runId` and `Journal.attempt` are given by `session.ts` and stored with the game; the rules never read them. `alone` there means a mission outside any run (`?mission=`): the player's stored run must not show in its events.
+- `telemetry/contract.ts` holds the check of every detail of all events, for tests, `playtest.ts`, development and `?telemetry`; players only get the check of IDs in `diagnostics.ts`. Faults name a path, never a value, and never become events.
+- `campaign.ts` and `page.ts` read the address; parameters that are not on their lists never get into the data layer. Campaign values are taken as they are: no check of spelling, case or length, anywhere.
+- `Telemetry` is made and `session.start` told before `device()` in `main.ts`, so nothing in it may need a `Game` or graphics before `mission`. `fail` tells the one failure that ends the page; nothing is told after it.
+- The queue in `layer.ts` is bounded (`CAPACITY`, `BATCH`, `DEEPEST`); `weightOf` in `events.ts` says what is lost first. A new event that says how something ended belongs into `OUTCOMES`.
+- `telemetry/collector.ts` is how a tool would be connected; the game uses it nowhere. `redact` in `panel.ts` cleans everything that is stored or handed on; a new detail that says who the player is or where he came from belongs into `PRIVATE`.
+- `telemetry/snapshot.ts` is pure and turns differences into events: `runEvents` compares two runs, `commandEvent` a command with what was before it, `Battle` sums up the waves from the drained events. So a new choice of a run or a new command needs its event there, and nothing in the simulation.
+- `Telemetry` (`telemetry.ts`) is what `main.ts` and its parts call, through `harmless`: an error in it is only logged, and `playtest.ts` fails on it. A mission rebuilt after a reload is `restored` and repeats nothing.
+- `?telemetry` shows and records the events (`panel.ts`); only then are they stored.

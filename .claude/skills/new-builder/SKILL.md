@@ -68,4 +68,4 @@ A `Kit`: towers with four levels, three genomes each (`crack`, `spores`, `stun` 
 
 ## 7. Finish
 
-`npm test`, `npm run build`, `playtest.ts`, `phone.ts -- mission 874` with the new builder, tables in README.md and docs/design.md, rules in CLAUDE.md.
+`npm test`, `npm run build`, `playtest.ts`, `phone.ts -- mission 874` with the new builder, tables in README.md and docs/design.md, rules in the `CLAUDE.md` of the folder they are about.

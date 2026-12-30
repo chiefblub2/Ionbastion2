@@ -58,4 +58,4 @@ Every rule needs an answer that every builder has: another damage type, slowing,
 
 ## 7. Finish
 
-`npm test`, `npm run build`, `sound-check.ts`, `bench.ts -- high`, `playtest.ts`, the tables in README.md and docs/design.md, rules in CLAUDE.md.
+`npm test`, `npm run build`, `sound-check.ts`, `bench.ts -- high`, `playtest.ts`, the tables in README.md and docs/design.md, rules in the `CLAUDE.md` of the folder they are about.
